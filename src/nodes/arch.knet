@@ -1,0 +1,171 @@
+# 架构与系统域：不是画方框图，而是决定「什么放在一起、什么必须分开、错了怎么退」。
+
+### arch.modular | 模块化、内聚与耦合
+kind=capability layer=2 domain=arch depth=3 level=4 vol=stable
+summary=按变化原因聚合代码，让改一个需求只动一个模块，依赖只朝稳定方向。
+why=耦合高的系统改一处崩三处，最后没人敢改，只能加 if。
+cando=指出一个模块里的两种变化原因并拆开; 画出依赖方向并找出一处反向依赖
+prereq=cs.tree(soft); math.graph(soft)
+anchor=A3:S1
+
+### arch.layer | 分层与依赖倒置
+kind=capability layer=2 domain=arch depth=3 level=4 vol=stable
+summary=把协议、业务、基础设施分层，业务层定义接口、基础设施实现接口。
+why=业务依赖数据库驱动时，换存储或写测试都要动业务代码。
+cando=把一个直连数据库的 service 改成依赖接口; 说明依赖倒置与分层的区别
+prereq=arch.modular(hard)
+anchor=A3:S1
+
+### arch.boundary | 限界上下文与领域边界
+kind=capability layer=2 domain=arch depth=4 level=5 vol=slow
+summary=按业务语言与一致性边界划分服务，而不是按技术分层或团队人数。
+why=边界画错，服务拆得再漂亮也只是把单体调用改成了网络调用。
+cando=为订单与库存画出上下文边界与交互方式; 指出一处「共享数据库」造成的边界泄漏
+prereq=arch.modular(hard); p.user(soft)
+anchor=A3:S1
+source=Domain-Driven Design 第 14 章 保持模型完整性|https://www.domainlanguage.com/ddd/|exact
+
+### arch.api-contract | 契约设计与演进
+kind=capability layer=2 domain=arch depth=3 level=4 vol=stable
+summary=先定契约再并行开发，契约要能加字段、能弃字段、能版本并存。
+why=契约没定就并行开发，联调时会发现三方理解完全不同。
+cando=写出一个含错误与分页的契约; 说明一次破坏性变更的迁移路径
+prereq=be.http(hard); arch.boundary(soft)
+anchor=A1:S4
+
+### arch.monolith | 单体与模块化单体
+kind=capability layer=2 domain=arch depth=3 level=4 vol=stable
+summary=单进程部署、模块内调用，用清晰的模块边界换取事务简单与运维简单。
+why=大多数团队的问题不是「不够微服务」，而是单体内部没有边界。
+cando=说明模块化单体在什么规模下够用; 指出一个不该拆服务的信号
+prereq=arch.layer(hard)
+anchor=A3:S0
+
+### arch.microservices | 微服务与分布式代价
+kind=capability layer=2 domain=arch depth=4 level=4 vol=slow
+summary=独立部署与独立扩缩容，代价是网络不可靠、事务变复杂、排障变难。
+why=只看到「解耦」看不到「分布式」，拆完会发现故障率上升一个量级。
+cando=列出拆分的三项真实收益与三项新增成本; 说明一个不该拆的模块
+prereq=arch.monolith(hard); arch.boundary(hard)
+anchor=A3:S1
+
+### arch.event-driven | 事件驱动与最终一致
+kind=capability layer=2 domain=arch depth=4 level=4 vol=slow
+summary=用事件解耦生产与消费，接受最终一致并处理重复、乱序与丢失。
+why=事件让系统更松，但「什么时候一致」变成必须显式设计的东西。
+cando=为一个下单流程设计事件与消费者; 说明重复消费如何做到幂等
+prereq=arch.microservices(soft); be.async(hard)
+anchor=A3:S4
+
+### arch.cqrs | 读写分离与 CQRS
+kind=capability layer=2 domain=arch depth=4 level=4 vol=slow
+summary=写模型负责规则与一致性，读模型为查询优化，两者通过事件同步。
+why=读写共用一张表时，复杂查询会反过来污染写模型。
+cando=判断一个场景是否值得 CQRS; 说明读写延迟对产品的影响
+prereq=arch.event-driven(soft); db.replica(soft)
+anchor=A3:S4
+
+### arch.saga | 分布式事务与补偿
+kind=capability layer=2 domain=arch depth=4 level=5 vol=slow
+summary=把大事务拆成一组本地事务，失败时按相反顺序执行补偿。
+why=跨服务强一致几乎不可用，没有补偿设计就会出现「钱扣了单没下」。
+cando=为一次跨服务下单写出补偿链; 说明补偿失败后的兜底与人工介入
+prereq=arch.microservices(hard); be.transaction(hard)
+anchor=A3:S4
+
+### arch.outbox | 事务性发件箱
+kind=capability layer=2 domain=arch depth=4 level=4 vol=slow
+summary=业务写与消息写进同一本地事务，再由投递器异步发出，保证不丢。
+why=「先写库再发消息」在两步之间宕机就丢消息，「先发后写」会发空消息。
+cando=设计一张 outbox 表与投递器; 说明至少一次投递下消费端要做什么
+prereq=arch.saga(soft); be.transaction(hard)
+anchor=A3:S4
+
+### arch.idempotent-consumer | 幂等消费与去重
+kind=capability layer=2 domain=arch depth=3 level=4 vol=stable
+summary=用业务唯一键或消费记录表做去重，保证同一消息处理多次结果一致。
+why=消息中间件普遍至少一次投递，消费端不幂等就会重复扣款。
+cando=为一个消费者设计去重键; 说明去重表与业务表的写入顺序
+prereq=arch.outbox(hard)
+anchor=A3:S4
+
+### arch.capacity | 容量评估与压测
+kind=capability layer=2 domain=arch depth=4 level=4 vol=stable
+summary=用 QPS、并发、数据量与资源曲线估算瓶颈，靠压测验证而不是拍脑袋。
+why=不做容量评估，大促时的第一波流量就是压测。
+cando=为一个接口估算峰值 QPS 与所需实例; 说明压测结果与线上差异的来源
+prereq=math.stat(hard)
+anchor=A3:S0
+
+### arch.scale | 水平扩展与有状态服务
+kind=capability layer=2 domain=arch depth=4 level=4 vol=stable
+summary=无状态服务加副本即可扩展，有状态服务要先解决会话、缓存与分片。
+why=把 session 放本地内存的服务，加机器反而会让用户随机掉线。
+cando=判断一个服务能否直接水平扩展; 说明有状态部分的三种外置方案
+prereq=arch.capacity(hard)
+anchor=A3:S5
+
+### arch.ha | 高可用与冗余设计
+kind=capability layer=2 domain=arch depth=4 level=4 vol=stable
+summary=用多副本、跨可用区、熔断与隔离消除单点，接受部分降级。
+why=「没有单点」是设计出来的，不是监控出来的。
+cando=画出一个链路并标出单点; 说明熔断与限流的区别
+prereq=arch.scale(soft); db.replica(hard)
+anchor=A3:S5
+
+### arch.cap | CAP 与一致性权衡
+kind=foundation layer=3 domain=arch depth=4 level=4 vol=stable
+summary=网络分区时必须在一致性与可用性之间取舍，延迟也是分区的一种表现。
+why=把 CAP 当「三选二」背，就会在设计时选错默认行为。
+cando=说明 CP 与 AP 在订单与动态场景的不同选择; 解释为什么大多数系统实际是「分区时选 C」
+prereq=math.logic(soft); cs.net.tcp(soft)
+anchor=A3:S4
+source=Brewer's CAP Theorem|https://www.infoq.com/articles/cap-twelve-years-later-how-the-rules-have-changed/|exact
+
+### arch.cache-arch | 多级缓存架构
+kind=capability layer=2 domain=arch depth=4 level=4 vol=stable
+summary=本地缓存加分布式缓存加 CDN，按数据变化频率分层并统一失效策略。
+why=多级缓存不一致会变成「有的用户看到新价，有的看到旧价」。
+cando=为一个热点数据设计三级缓存与失效路径; 说明本地缓存为什么最难一致
+prereq=db.cache-pattern(hard); arch.layer(soft)
+anchor=A3:S5
+
+### arch.gateway | 网关与边界职责
+kind=capability layer=2 domain=arch depth=3 level=3 vol=stable
+summary=在入口统一做鉴权、限流、路由、日志与协议转换。
+why=每个服务各写一遍鉴权，迟早会出现一个漏写的。
+cando=列出网关该做与不该做的职责; 说明网关单点怎么消除
+prereq=be.http(hard); be.ratelimit(soft)
+anchor=A3:S5
+
+### arch.observability | 可观测性体系
+kind=capability layer=2 domain=arch depth=4 level=4 vol=stable
+summary=指标、日志、追踪三者关联，能回答「哪个请求、哪一跳、为什么慢」。
+why=只有监控没有追踪，知道系统病了但不知道病灶在哪。
+cando=把一次慢请求从指标定位到具体 span; 说明三者如何用同一个 id 关联
+prereq=be.logging(hard); ops.monitor(soft)
+anchor=A3:S5
+
+### arch.tech-debt | 技术债与偿还策略
+kind=capability layer=2 domain=arch depth=3 level=4 vol=stable
+summary=把债务显性化（影响、利息、偿还成本），按业务节奏分批还。
+why=不记债务，它就会在某个需求里一次性收取代价。
+cando=为一个模块列出三项债务并估息; 说明什么债务可以长期不还
+prereq=arch.modular(soft); craft.refactor(soft)
+anchor=A3:S0
+
+### arch.evolution | 演进式架构与绞杀者
+kind=capability layer=2 domain=arch depth=4 level=5 vol=slow
+summary=用新老并存、流量渐移、可回退的方式替换系统，而不是一次性重写。
+why=大爆炸重写会同时失去旧系统的隐性规则与新系统的交付节奏。
+cando=画出一条绞杀式迁移路径; 说明每个阶段的回退点
+prereq=arch.tech-debt(hard); craft.legacy(soft)
+anchor=A3:S6
+
+### arch.cost | 成本架构与单位经济
+kind=capability layer=2 domain=arch depth=3 level=3 vol=slow
+summary=把架构选择换算成单位成本（每请求、每用户、每 GB），纳入设计评审。
+why=技术选型不看成本，规模化后毛利会被基础设施吃掉。
+cando=为一个方案算出单位成本并与替代方案对比; 指出一处「用钱换时间」的合理点
+prereq=arch.capacity(soft); ops.cost(soft)
+anchor=A3:S0

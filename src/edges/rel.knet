@@ -1,0 +1,187 @@
+# 关联边（不是先修边）：用于把树织成网。格式：from | type | to
+# type: implements / alternative / part-of / uses / contrast / diagnoses / evolves / bridges
+# alternative、contrast、bridges 是对称边，工具会自动去重。
+
+# ---- implements：具体实现某机制 ----
+fe.mp.login | implements | sec.oauth2
+be.http | implements | cs.net.http
+sec.jwt | implements | cs.crypto-asym
+sec.password | implements | cs.crypto-hash
+db.index | implements | cs.bst
+db.ann | implements | db.vector
+db.redis | implements | cs.hash-table
+db.sharding | implements | cs.hash-table
+ops.container | implements | cs.os-process
+ops.k8s | implements | ops.container
+ops.ci | implements | craft.test
+ai.rag | implements | ml.embedding
+ai.structured-output | implements | ai.prompt
+ai.mcp | implements | ai.function-calling
+ai.stream | implements | cs.net.http
+ml.transformer | implements | ml.attention
+
+# ---- alternative：同一问题的另一种解 ----
+be.http | alternative | be.rpc
+ai.rag | alternative | ml.long-context
+ai.rag | alternative | ml.sft
+arch.monolith | alternative | arch.microservices
+ops.container | alternative | ops.serverless
+fe.mp.cloud | alternative | ops.serverless
+sec.jwt | alternative | sec.cookie
+db.sharding | alternative | db.replica
+ml.moe | alternative | ml.distill
+
+# ---- contrast：常被混为一谈，必须对照理解 ----
+ml.metric | contrast | ai.eval.metric
+ai.prompt | contrast | ai.rag
+arch.cap | contrast | arch.ha
+db.mvcc | contrast | cs.lock
+ml.kv-cache | contrast | db.cache-pattern
+ai.cache | contrast | db.cache-pattern
+ops.slo | contrast | ops.monitor
+sec.oauth2 | contrast | sec.jwt
+cs.net.http2 | contrast | cs.net.http
+
+# ---- part-of：场景由功能组成 ----
+fe.mp.login | part-of | scene.mp.onboarding
+fe.mp.auth | part-of | scene.mp.onboarding
+fe.mp.camera | part-of | scene.mp.ai-photo
+fe.mp.upload | part-of | scene.mp.ai-photo
+be.upload-sign | part-of | scene.mp.ai-photo
+ai.llm.api | part-of | scene.mp.ai-photo
+ai.vision | part-of | scene.mp.ai-photo
+ai.structured-output | part-of | scene.mp.ai-photo
+ai.cost | part-of | scene.mp.ai-photo
+ai.fallback | part-of | scene.mp.ai-photo
+db.object | part-of | scene.mp.ai-photo
+be.ratelimit | part-of | scene.mp.ai-photo
+fe.mp.review | part-of | scene.mp.release
+ops.release.mp | part-of | scene.mp.release
+p.funnel | part-of | scene.mp.observe
+fe.track | part-of | scene.mp.observe
+ai.obs | part-of | scene.mp.observe
+ops.monitor | part-of | scene.mp.observe
+sec.privacy | part-of | scene.mp.compliance
+sec.cn-regulation | part-of | scene.mp.compliance
+db.etl | part-of | scene.rag.ingest
+ai.rag.chunking | part-of | scene.rag.ingest
+ai.rag.embedding | part-of | scene.rag.ingest
+ai.rag.retrieval | part-of | scene.rag.qa
+ai.rag.citation | part-of | scene.rag.qa
+arch.boundary | part-of | scene.arch.split
+arch.saga | part-of | scene.arch.split
+ops.gray | part-of | scene.arch.split
+
+# ---- uses：运行时依赖（区别于学习依赖）----
+ai.rag | uses | db.vector
+ai.rag.retrieval | uses | db.search
+ai.stream | uses | fe.web.stream
+be.async | uses | db.redis
+be.webhook | uses | be.idempotency
+be.payment | uses | be.webhook
+fe.mp.upload | uses | db.object
+db.cdn | uses | db.object
+ai.agent | uses | ai.mcp
+ml.inference | uses | ml.kv-cache
+ml.quantization | uses | ml.gpu
+ai.latency | uses | ml.inference
+ai.obs | uses | ops.trace
+ai.guardrail | uses | sec.content-safety
+ai.guardrail.pii | uses | db.privacy
+fe.track | uses | be.logging
+ops.trace | uses | be.logging
+ops.monitor | uses | be.logging
+be.authn | uses | sec.jwt
+be.authz | uses | sec.rbac
+arch.gateway | uses | be.ratelimit
+db.cache-consistency | uses | db.redis
+ai.vision | uses | ai.llm.api
+ai.speech | uses | ai.llm.api
+scene.mp.ai-photo | uses | ai.fallback
+
+# ---- diagnoses：A 是排查 B 的手段 ----
+ops.trace | diagnoses | be.timeout
+ops.log | diagnoses | be.error
+craft.debug | diagnoses | fe.error
+ai.obs | diagnoses | ai.latency
+db.index | diagnoses | db.sql
+ops.slo | diagnoses | ops.alert
+ml.metric | diagnoses | ml.overfit
+
+# ---- evolves：技术演进的后继 ----
+cs.net.http2 | evolves | cs.net.http
+arch.microservices | evolves | arch.monolith
+ai.mcp | evolves | ai.function-calling
+ai.agent | evolves | ai.function-calling
+ml.transformer | evolves | ml.rnn
+ml.lora | evolves | ml.sft
+db.vector | evolves | db.search
+ops.serverless | evolves | ops.container
+
+# ---- bridges：同一概念跨域桥接 ----
+p.metric | bridges | fe.track
+p.experiment | bridges | math.abtest
+ai.cost | bridges | ops.cost
+cs.complexity | bridges | arch.capacity
+math.stat | bridges | ops.monitor
+sec.privacy | bridges | db.privacy
+craft.adr | bridges | arch.evolution
+ml.embedding | bridges | ai.rag.embedding
+math.numeric | bridges | ml.quantization
+cs.binary | bridges | be.idgen
+
+
+# ---- 第二轮补充：把能力节点接进网络 ----
+be.layering | implements | arch.layer
+fe.web.css | implements | ui.layout
+fe.web.component | implements | ui.component
+db.mvcc | implements | db.transaction
+ops.log | uses | be.logging
+ml.lora | implements | ml.sft
+
+be.idempotency | contrast | be.retry
+ml.classic | contrast | ml.transformer
+ml.distill | contrast | ml.quantization
+be.version | contrast | be.error
+be.validation | contrast | be.error
+cs.bst | contrast | cs.hash-table
+
+be.validation | uses | be.error
+be.transaction | uses | be.concurrency
+be.scheduler | uses | be.async
+be.payment | uses | be.msg
+fe.mp.state | uses | fe.web.storage
+fe.mp.request | uses | fe.error
+arch.cache-arch | uses | db.redis
+ai.cost | uses | ml.tokenizer
+ml.inference | uses | ml.quantization
+ml.inference | uses | ml.gpu
+ml.multimodal | uses | ml.cnn
+ops.secret | uses | sec.secrets
+
+be.authz | part-of | scene.mp.onboarding
+be.feature-flag | part-of | ops.gray
+fe.mp.subpackage | part-of | ops.release.mp
+fe.mp.share | part-of | scene.mp.observe
+fe.error | part-of | scene.mp.observe
+db.mvcc | part-of | db.transaction
+db.quality | part-of | ai.flywheel
+db.migration | part-of | ops.rollback
+ops.monitor | part-of | ops.alert
+ops.log | part-of | ops.trace
+ops.secret | part-of | sec.secrets
+sec.xss | part-of | sec.owasp
+sec.csrf | part-of | sec.owasp
+sec.sqli | part-of | sec.owasp
+sec.ssrf | part-of | sec.owasp
+arch.capacity | part-of | ops.slo
+craft.incident | part-of | ops.runbook
+ml.kv-cache | part-of | ml.inference
+ml.quantization | part-of | ml.inference
+ml.gpu | part-of | ml.inference
+
+p.acceptance | bridges | craft.test
+craft.estimate | bridges | arch.capacity
+db.warehouse | bridges | p.metric
+sec.audit | bridges | ops.audit
+ml.classic | bridges | db.warehouse

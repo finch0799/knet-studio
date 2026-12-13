@@ -1,0 +1,110 @@
+# 产品与需求域：把「想做的事」收敛成可验收的交付范围。层 2 = 可执行动作。
+
+### p.user | 用户、场景与任务
+kind=capability layer=2 domain=product depth=2 level=3 vol=stable
+summary=说清谁在什么处境下要完成什么任务，以及他现在怎么凑合解决的。
+why=不写清用户与任务，后面每个功能都会变成「我觉得有用」，需求会无限膨胀。
+cando=写出一页用户任务说明（角色、触发、现状、成功标准）; 指出一个功能背后的真实任务
+root=做产品从理解用户开始，没有前置技能
+anchor=A1:S0
+source=Jobs to be Done 访谈法|https://jtbd.info/|inferred
+
+### p.interview | 用户访谈与需求挖掘
+kind=capability layer=2 domain=product depth=3 level=3 vol=stable
+summary=问过去发生的事而不是问未来想要什么，从具体行为里提取需求。
+why=直接问「你想要吗」得到的都是礼貌的假答案，按假答案做功能是最大的浪费。
+cando=写出五个不诱导的访谈问题; 从一次访谈记录里区分事实、情绪与推测
+prereq=p.user(hard); math.sampling(soft)
+anchor=A1:S0
+source=The Mom Test 第 2 章|https://www.momtestbook.com/|exact
+
+### p.competitor | 竞品与替代方案分析
+kind=capability layer=2 domain=product depth=2 level=2 vol=slow
+summary=不是列功能表，而是看别人怎么解决同一个任务、代价是什么、哪一步没做好。
+why=竞品分析做成功能清单，就会得出「他有的我们也要有」，直接导致范围失控。
+cando=为一个任务画出三种替代方案与各自代价; 指出一个竞品做得差但你能做好的环节
+prereq=p.user(soft)
+anchor=A1:S0
+source=Competitive Strategy 第 2 章|https://www.simonandschuster.com/|inferred
+
+### p.scope | 范围与 MVP 切分
+kind=capability layer=2 domain=product depth=3 level=4 vol=stable
+summary=用一条端到端最小闭环验证核心假设，把「必须有」和「以后再说」分开写。
+why=范围不收口，工期就是无底洞。MVP 不是功能少，而是闭环完整、假设可验证。
+cando=写出一个能上线的最小闭环与三条不做清单; 判断一个需求属于闭环内还是闭环外
+prereq=p.user(hard)
+anchor=A1:S0; A2:S0
+source=精益创业 第 3 章|https://theleanstartup.com/|inferred
+
+### p.prioritize | 优先级与取舍
+kind=capability layer=2 domain=product depth=2 level=3 vol=stable
+summary=用影响面、信心、成本做显式排序，并记录放弃了什么。
+why=没有排序规则，优先级就由谁声音大决定，团队会同时做五件事然后都不完成。
+cando=用 RICE 给五个需求排序并说明分歧点; 写出一个「主动不做」的决定与理由
+prereq=p.scope(hard); p.metric(soft)
+anchor=A1:S0
+source=RICE 优先级模型|https://www.intercom.com/blog/rice-simple-prioritization-for-product-managers/|exact
+
+### p.metric | 北极星指标与指标体系
+kind=capability layer=2 domain=product depth=3 level=3 vol=stable
+summary=选一个能代表用户获得价值的指标，再拆成可归因的过程指标与护栏指标。
+why=指标选错，团队会优化数字而不是优化价值，且通常以伤害用户为代价。
+cando=为一个产品定义北极星指标与三个过程指标; 指出一个会被刷的指标并给护栏
+prereq=p.user(hard); math.stat(soft)
+anchor=A1:S0
+source=Lean Analytics 第 3 章|https://leananalyticsbook.com/|inferred
+
+### p.funnel | 漏斗与转化分析
+kind=capability layer=2 domain=product depth=3 level=3 vol=stable
+summary=把用户路径拆成有序步骤，看每一步的流失与耗时。
+why=只盯总量会掩盖结构性问题：新增涨了但留存崩了，漏斗能定位到具体一步。
+cando=画出一次核心任务的五步漏斗并埋点; 从漏斗数据指出最该修的一步
+prereq=p.metric(hard); math.sampling(soft)
+anchor=A1:S9
+source=Lean Analytics 第 5 章|https://leananalyticsbook.com/|inferred
+
+### p.ia | 信息架构与导航
+kind=capability layer=2 domain=product depth=3 level=3 vol=stable
+summary=按用户心智而不是按组织结构给内容分组，决定层级、入口与命名。
+why=信息架构错了，用户找不到功能，再好的实现也等于没做。
+cando=为一个应用画出三层信息架构; 用卡片分类结果修正一组命名
+prereq=p.user(soft)
+anchor=A1:S1
+source=Information Architecture 第 4 章|https://www.oreilly.com/library/view/information-architecture-4th/9781491913529/|inferred
+
+### p.prototype | 低保真原型与走查
+kind=capability layer=2 domain=product depth=2 level=2 vol=stable
+summary=用线框把主路径和异常路径串起来，在写代码前先走一遍。
+why=原型阶段改一次只要十分钟，代码写完后改一次要三天。
+cando=用线框画出主路径加三种异常态; 组织一次五分钟可用性走查并记录问题
+prereq=p.ia(hard); p.scope(soft)
+anchor=A1:S1
+source=Sketching User Experiences 第 3 章|https://www.elsevier.com/books/|inferred
+
+### p.acceptance | 验收标准与完成定义
+kind=capability layer=2 domain=product depth=2 level=3 vol=stable
+summary=把「做完了」写成可观察的判据：输入、行为、输出、边界。
+why=没有验收标准，返工就是常态，且争议会变成对「我以为」的争论。
+cando=为一个功能写出五条可判定的验收标准; 把一条模糊需求改写成可测试描述
+prereq=p.scope(hard); craft.test(soft)
+anchor=A1:S7
+source=实例化需求 第 2 章|https://gojko.net/books/specification-by-example/|inferred
+
+### p.experiment | 实验设计与分流
+kind=capability layer=2 domain=product depth=3 level=3 vol=slow
+summary=先定假设与成功指标，再定分流单位、样本量与停止规则。
+why=先上线再找指标，就会在噪声里挑一个好看的数字当成结论。
+cando=为一个改版写出假设、指标与样本量; 指出一个实验里的分流污染
+prereq=math.abtest(hard); p.metric(hard)
+anchor=A1:S9
+source=Trustworthy Online Controlled Experiments 第 3 章|https://experimentguide.com/|exact
+
+### p.feedback | 反馈收集与闭环
+kind=capability layer=2 domain=product depth=2 level=2 vol=stable
+summary=把分散的吐槽变成结构化标签，定期回看并让用户看到改动。
+why=没有闭环的反馈渠道会迅速失效，用户第二次就不说了。
+cando=设计一个三档反馈入口与标签体系; 把十条反馈归纳成两个可执行问题
+prereq=p.metric(soft); fe.track(soft)
+anchor=A1:S9
+source=Continuous Discovery Habits 第 6 章|https://www.producttalk.org/|inferred
+

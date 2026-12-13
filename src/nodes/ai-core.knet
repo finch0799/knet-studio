@@ -1,0 +1,209 @@
+# 模型与算法域：层 3 = 机制（能解释模型为什么这样跑），层 4 = 硬件与数值约束。
+
+### ml.classic | 经典机器学习：回归、树与集成
+kind=foundation layer=3 domain=ai-core depth=3 level=3 vol=stable
+summary=用特征加模型拟合目标，线性回归、决策树、随机森林、梯度提升是工业主力。
+why=大量业务问题不需要大模型，表格数据上 GBDT 仍然常常打赢神经网络。
+cando=为一个表格任务选模型并说明理由; 解释随机森林为什么比单棵树稳
+prereq=math.optim(hard); math.stat(soft)
+source=The Elements of Statistical Learning 第 15 章|https://hastie.su.domains/ElemStatLearn/|exact
+
+### ml.overfit | 过拟合、偏差方差与正则
+kind=foundation layer=3 domain=ai-core depth=4 level=4 vol=stable
+summary=模型记住了训练集的噪声，表现为训练好验证差，用正则、早停、更多数据缓解。
+why=只报训练指标等于没报指标，很多「效果不错」的模型上线就崩。
+cando=用学习曲线判断高偏差还是高方差; 给出三种正则手段并说明代价
+prereq=ml.classic(hard); math.optim(soft)
+source=Understanding the Bias-Variance Tradeoff|http://scott.fortmann-roe.com/docs/BiasVariance.html|exact
+
+### ml.metric | 评估指标：P/R/F1/AUC
+kind=foundation layer=3 domain=ai-core depth=3 level=3 vol=stable
+summary=按业务代价选择指标：类别不平衡看 PR 曲线，排序看 AUC，生成看人工。
+why=指标选错，模型会朝错误方向优化，且上线后无法解释为什么「不准」。
+cando=为一个不平衡分类问题选指标并说明理由; 解释 AUC 高但业务效果差的情况
+prereq=math.stat(hard); ml.classic(soft)
+source=Pattern Recognition and Machine Learning 第 1 章|https://link.springer.com/book/10.1007/978-0-387-45528-0|exact
+
+### ml.data-label | 标注、数据质量与分布偏移
+kind=foundation layer=3 domain=ai-core depth=3 level=3 vol=stable
+summary=定义标注规范、一致性检验与抽样复核，训练分布要覆盖线上分布。
+why=标注口径不一致时，模型学到的是一半人一半人的平均，谁都不满意。
+cando=写出一份标注规范与一致性指标; 指出一次训练与线上分布不一致
+prereq=math.sampling(hard); ml.metric(soft)
+source=Labeling best practices|https://www.lightly.ai/|inferred
+
+### ml.tokenizer | 分词与 BPE
+kind=foundation layer=3 domain=ai-core depth=3 level=3 vol=slow
+summary=把文本切成子词单元，用词表与合并规则在覆盖率与序列长度之间取平衡。
+why=中文、代码、多语言的分词差异直接影响成本、上下文长度与效果。
+cando=说清 BPE 的一次合并过程; 解释同一段中文为什么 token 数会变
+prereq=cs.encoding(soft); math.prob(soft)
+source=Neural Machine Translation of Rare Words with Subword Units|https://arxiv.org/abs/1508.07909|exact
+
+### ml.embedding | 表示学习与嵌入空间
+kind=foundation layer=3 domain=ai-core depth=4 level=4 vol=slow
+summary=把对象映射成稠密向量，让语义相近的东西在空间中距离更近。
+why=检索、聚类、去重、推荐、RAG 的上限，都由嵌入质量决定。
+cando=解释余弦相似度与点积的差别与归一化影响; 说明嵌入模型换代的迁移成本
+prereq=math.linear(hard); ml.classic(soft)
+source=Word2Vec 论文|https://arxiv.org/abs/1301.3781|exact
+
+### ml.attention | 注意力机制
+kind=foundation layer=3 domain=ai-core depth=4 level=4 vol=slow
+summary=用 Query 与 Key 的相似度给 Value 加权，让每个位置直接读取全局信息。
+why=不懂注意力就算不清为什么长上下文贵、为什么位置与掩码会决定输出。
+cando=手算一次 3 个 token 的注意力权重; 解释因果掩码的作用
+prereq=math.linear(hard); math.calculus(soft)
+source=Attention Is All You Need|https://arxiv.org/abs/1706.03762|exact
+
+### ml.transformer | Transformer 结构
+kind=foundation layer=3 domain=ai-core depth=5 level=4 vol=slow
+summary=多层自注意力加前馈网络，配合残差与归一化，可并行训练、可扩展。
+why=今天几乎所有大模型都是它的变体，参数量、层数、宽度决定了能力与成本。
+cando=画出一次前向的形状变化; 说明残差与 LayerNorm 各自解决什么问题
+prereq=ml.attention(hard); ml.embedding(hard)
+source=Attention Is All You Need|https://arxiv.org/abs/1706.03762|exact
+
+### ml.position | 位置编码与外推
+kind=foundation layer=3 domain=ai-core depth=4 level=3 vol=slow
+summary=注意力本身无序，用绝对或相对位置编码注入顺序，RoPE 支持一定外推。
+why=上下文一拉长，位置外推失败会导致「开头记得、结尾乱答」。
+cando=解释 RoPE 的相对位置性质; 说明长度外推为什么会掉点
+prereq=ml.transformer(hard); math.function(soft)
+source=RoFormer 论文|https://arxiv.org/abs/2104.09864|exact
+
+### ml.pretrain | 自监督预训练
+kind=foundation layer=3 domain=ai-core depth=4 level=3 vol=slow
+summary=用下一词预测或掩码还原从海量文本里学统计规律，得到通用底座。
+why=预训练数据与目标决定了模型的默认偏见与知识截止，微调改不动这些。
+cando=说清下一词预测的损失形式; 解释数据截止日期对回答的影响
+prereq=ml.transformer(hard); ml.tokenizer(soft)
+source=Language Models are Few-Shot Learners|https://arxiv.org/abs/2005.14165|exact
+
+### ml.sft | 监督微调
+kind=foundation layer=3 domain=ai-core depth=4 level=3 vol=slow
+summary=用「指令-回答」对继续训练，把补全模型变成会听从指令的助手。
+why=微调数据质量与多样性，比数量更能决定助手是否好用、是否会说废话。
+cando=设计一份微调数据规范; 说明灾难性遗忘的成因与缓解
+prereq=ml.pretrain(hard); ml.data-label(soft)
+source=InstructGPT 论文|https://arxiv.org/abs/2203.02155|exact
+
+### ml.alignment | 对齐：RLHF 与 DPO
+kind=foundation layer=3 domain=ai-core depth=5 level=3 vol=slow
+summary=用人类偏好训练奖励模型或用偏好对直接优化策略，让输出更符合意图与规范。
+why=对齐决定了模型「愿不愿答、怎么拒答」，也是安全与价值观的落点。
+cando=说清 RLHF 三阶段与 DPO 的差别; 解释对齐税是什么
+prereq=ml.sft(hard); math.optim(soft)
+source=DPO 论文|https://arxiv.org/abs/2305.18290|exact
+
+### ml.lora | 参数高效微调（LoRA）
+kind=foundation layer=3 domain=ai-core depth=4 level=3 vol=fast
+summary=冻结原权重，只训练低秩旁路矩阵，用极少参数逼近全量微调。
+why=让单卡也能定制模型，但秩与目标层选错会学不进去或过拟合。
+cando=解释低秩分解为什么有效; 给出 rank 与学习率的选择依据
+prereq=ml.sft(hard); math.decomp(soft)
+source=LoRA 论文|https://arxiv.org/abs/2106.09685|exact
+
+### ml.decoding | 采样与解码策略
+kind=foundation layer=3 domain=ai-core depth=4 level=4 vol=slow
+summary=温度、top-p、top-k、beam 在确定性与多样性之间取舍。
+why=同一提示词输出不同，多半是采样参数；调错会出现胡言乱语或机械重复。
+cando=解释温度趋近 0 与趋近 1 的表现; 为抽取任务与创意任务各选一组参数
+prereq=ml.transformer(hard); math.info(hard)
+source=The Curious Case of Neural Text Degeneration|https://arxiv.org/abs/1904.09751|exact
+
+### ml.kv-cache | KV 缓存与显存占用
+kind=foundation layer=3 domain=ai-core depth=4 level=4 vol=slow
+summary=缓存已算过的 Key/Value，避免逐 token 重算，代价是显存随上下文线性增长。
+why=并发与长上下文成本的核心变量，不理解就调不好吞吐与价格。
+cando=估算 8k 上下文的 KV 显存; 说明 PagedAttention 解决了什么
+prereq=ml.transformer(hard); cs.os-memory(soft)
+source=vLLM PagedAttention 论文|https://arxiv.org/abs/2309.06180|exact
+
+### ml.quantization | 量化与推理加速
+kind=foundation layer=3 domain=ai-core depth=4 level=3 vol=fast
+summary=用 int8/int4 表示权重与激活，牺牲少量精度换显存与速度。
+why=量化是本地部署与低成本推理的主要手段，但会放大数值不稳定。
+cando=说清 PTQ 与 QAT 的差别; 解释为什么量化后长上下文更容易崩
+prereq=math.numeric(hard); cs.binary(soft)
+source=GPTQ 论文|https://arxiv.org/abs/2210.17323|exact
+
+### ml.distill | 蒸馏与小模型
+kind=foundation layer=3 domain=ai-core depth=4 level=3 vol=slow
+summary=用大模型的输出分布训练小模型，把能力压缩到更低成本。
+why=大部分线上请求不需要最强模型，蒸馏与路由是降本的主要路径。
+cando=设计一个蒸馏数据方案; 说明软标签为什么比硬标签信息多
+prereq=ml.sft(hard); math.info(soft)
+source=Distilling the Knowledge in a Neural Network|https://arxiv.org/abs/1503.02531|exact
+
+### ml.moe | 混合专家（MoE）
+kind=foundation layer=3 domain=ai-core depth=5 level=3 vol=fast
+summary=每层多个专家网络，按路由只激活少数几个，用稀疏激活换参数量。
+why=MoE 决定了「总参数很大但单次算得少」，也带来负载不均与通信开销。
+cando=解释稀疏激活如何降低单 token 计算; 说明专家负载不均的后果
+prereq=ml.transformer(hard)
+source=Switch Transformers|https://arxiv.org/abs/2101.03961|exact
+
+### ml.long-context | 长上下文与检索的取舍
+kind=foundation layer=3 domain=ai-core depth=4 level=3 vol=fast
+summary=扩上下文窗口能塞更多材料，但注意力成本平方增长且中间信息易被忽略。
+why=「全都塞进去」既贵又常常更差，这是 RAG 仍然必要的原因。
+cando=比较长上下文与 RAG 在成本、时效、可解释性上的差异; 说明 lost in the middle 现象
+prereq=ml.transformer(hard); ml.position(soft)
+source=Lost in the Middle|https://arxiv.org/abs/2307.03172|exact
+
+### ml.diffusion | 扩散模型
+kind=foundation layer=3 domain=ai-core depth=5 level=3 vol=slow
+summary=学习从噪声逐步去噪的过程，用多步迭代生成图像或音频。
+why=图像生成的延迟、成本与可控性，都由采样步数与条件注入方式决定。
+cando=说清前向加噪与反向去噪的关系; 解释采样步数与质量的权衡
+prereq=math.prob(hard); ml.cnn(soft)
+source=Denoising Diffusion Probabilistic Models|https://arxiv.org/abs/2006.11239|exact
+
+### ml.cnn | 卷积网络与视觉骨干
+kind=foundation layer=3 domain=ai-core depth=4 level=3 vol=stable
+summary=用局部感受野与权重共享提取图像特征，层次化堆叠得到语义。
+why=视觉分类、检测、OCR 的骨干仍是 CNN 或其变体，端上推理尤其依赖它。
+cando=算一层卷积的输出尺寸与参数量; 解释权重共享带来的归纳偏置
+prereq=math.linear(hard); cs.cache-locality(soft)
+source=Deep Learning 第 9 章 卷积网络|https://www.deeplearningbook.org/|exact
+
+### ml.multimodal | 多模态对齐
+kind=foundation layer=3 domain=ai-core depth=4 level=4 vol=fast
+summary=把图像、文本映射到同一空间，用对比学习或交叉注意力建立对应。
+why=识图、看图问答、图文检索的效果，取决于对齐质量而不是单模态强度。
+cando=解释 CLIP 的对比学习目标; 说明图像分辨率对识别细粒度的影响
+prereq=ml.embedding(hard); ml.transformer(soft)
+source=CLIP 论文|https://arxiv.org/abs/2103.00020|exact
+
+### ml.inference | 推理服务与批处理
+kind=foundation layer=3 domain=ai-core depth=4 level=4 vol=slow
+summary=连续批处理、显存复用、请求调度决定吞吐与尾延迟。
+why=同样的模型，服务化方式不同，成本能差三倍，P99 能差十倍。
+cando=解释 continuous batching 为什么提升吞吐; 说明首 token 延迟与总延迟的取舍
+prereq=ml.transformer(soft); cs.os-process(soft)
+source=vLLM 论文|https://arxiv.org/abs/2309.06180|exact
+
+### ml.gpu | GPU、显存与并行
+kind=foundation layer=4 domain=ai-core depth=4 level=3 vol=slow
+summary=靠大量并行核心做矩阵乘，显存带宽与容量往往比算力更先成为瓶颈。
+why=估成本、估并发、判断能不能本地跑，都要先算显存而不是算参数。
+cando=估算一个 7B 模型推理所需显存; 说明张量并行与流水并行的区别
+prereq=cs.os-memory(hard); math.linear(soft)
+source=CUDA 编程指南|https://docs.nvidia.com/cuda/cuda-c-programming-guide/|exact
+
+### ml.hallucination | 幻觉的成因
+kind=foundation layer=3 domain=ai-core depth=4 level=4 vol=slow
+summary=模型在缺乏依据时仍生成流畅答案，源于训练目标奖励「像真的」而非「是真的」。
+why=不理解成因就会用「加一句不要编造」来对付，效果有限且不可测。
+cando=区分知识缺失型与指令冲突型幻觉; 给出三种可度量的缓解手段
+prereq=ml.decoding(soft); math.prob(hard)
+source=Survey of Hallucination in NLG|https://arxiv.org/abs/2202.03629|exact
+
+### ml.rnn | 序列模型（RNN / LSTM）
+kind=foundation layer=3 domain=ai-core depth=3 level=2 vol=stable
+summary=按时间步递归处理序列，隐状态传递历史信息，难以并行且长依赖易衰减。
+why=理解它才能理解 Transformer 为什么取代它，以及流式场景为何又回到状态模型。
+cando=说明梯度消失的成因; 比较 RNN 与 Transformer 的并行性
+prereq=math.calculus(soft); ml.embedding(soft)
+source=Deep Learning 第 10 章 序列建模|https://www.deeplearningbook.org/|exact

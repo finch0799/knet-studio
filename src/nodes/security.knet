@@ -1,0 +1,171 @@
+# 安全与合规域：不是「加个 HTTPS」，而是把攻击面、数据边界与法规约束写进设计。
+
+### sec.oauth2 | OAuth2 授权码流程
+kind=foundation layer=3 domain=security depth=4 level=3 vol=stable
+summary=用授权码在「用户授权」与「客户端取令牌」之间加一次后端交换，避免令牌暴露在前端。
+why=小程序登录、第三方登录、开放平台接入都以它为骨架，流程错一步就是账号劫持。
+cando=画出授权码流程并标出 code 只能使用一次的位置; 说明隐式流程为什么被弃用
+prereq=cs.net.http(hard); cs.crypto-asym(hard); sec.jwt(soft)
+anchor=A1:S4
+source=RFC 6749|https://www.rfc-editor.org/rfc/rfc6749|exact
+
+### sec.oidc | OpenID Connect
+kind=foundation layer=3 domain=security depth=4 level=2 vol=stable
+summary=在 OAuth2 之上加身份层，用 ID Token 声明「你是谁」。
+why=只做 OAuth2 只能拿到授权，拿不到可信身份，容易把「能访问」当成「是本人」。
+cando=说清 access token 与 id token 的职责差异; 说明 nonce 防的是什么
+prereq=sec.oauth2(hard); sec.jwt(hard)
+anchor=A1:S4
+source=OpenID Connect Core|https://openid.net/specs/openid-connect-core-1_0.html|exact
+
+### sec.jwt | JWT 结构与校验
+kind=foundation layer=3 domain=security depth=3 level=3 vol=stable
+summary=header.payload.signature 三段式，签名保证不可篡改，但载荷默认可读。
+why=把敏感信息写进 JWT、或忘记校验 alg，是最常见的两个致命错误。
+cando=手工解出一个 JWT 并指出哪段可伪造; 说明 alg=none 攻击怎么发生
+prereq=cs.crypto-asym(hard); cs.encoding(soft)
+anchor=A1:S4
+source=RFC 7519|https://www.rfc-editor.org/rfc/rfc7519|exact
+
+### sec.cookie | Cookie、SameSite 与会话保持
+kind=foundation layer=3 domain=security depth=3 level=3 vol=stable
+summary=浏览器自动携带的键值对，用 HttpOnly、Secure、SameSite 控制可访问性与跨站行为。
+why=会话 cookie 配错，等于把登录态送给任何诱导点击的页面。
+cando=为一组 cookie 写出安全属性; 解释 SameSite=Lax 与 Strict 的差别
+prereq=cs.net.http(hard)
+anchor=A1:S4
+source=MDN Set-Cookie|https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Headers/Set-Cookie|exact
+
+### sec.rbac | 权限模型（RBAC / ABAC）
+kind=foundation layer=3 domain=security depth=3 level=4 vol=stable
+summary=用角色聚合权限，或用属性与策略表达更细粒度条件，默认拒绝。
+why=权限模型设计成 if-else，半年后没人说得清谁能看什么。
+cando=为一个多租户系统设计角色与资源边界; 说明越权与提权的区别
+prereq=math.set(hard); math.logic(soft)
+anchor=A1:S4
+source=NIST RBAC|https://csrc.nist.gov/projects/role-based-access-control|exact
+
+### sec.owasp | OWASP Top 10 与攻击面
+kind=foundation layer=3 domain=security depth=3 level=3 vol=slow
+summary=按风险排序的 Web 应用常见漏洞清单，是威胁建模的起点而不是终点。
+why=不知道常见攻击面，安全就只剩下「加个验证码」。
+cando=对照清单指出自己系统里的三项风险; 为一个接口画出攻击面
+prereq=cs.net.http(soft)
+anchor=A1:S10
+source=OWASP Top 10|https://owasp.org/www-project-top-ten/|exact
+
+### sec.xss | XSS 与输出编码
+kind=foundation layer=3 domain=security depth=3 level=3 vol=stable
+summary=把用户输入当代码执行，分存储型、反射型与 DOM 型，靠上下文编码与 CSP 防御。
+why=一个富文本评论框就能偷走所有读者的会话。
+cando=构造一次存储型 XSS 并修复; 说明为什么前端过滤不够
+prereq=cs.net.http(soft); cs.encoding(soft)
+anchor=A1:S10
+source=OWASP 跨站脚本|https://owasp.org/www-community/attacks/xss/|exact
+
+### sec.csrf | CSRF 与跨站请求
+kind=foundation layer=3 domain=security depth=3 level=3 vol=stable
+summary=借用户已登录的凭证发起非本意请求，用 SameSite、CSRF token 与来源校验防御。
+why=接口用 cookie 鉴权又只允许 POST，看起来安全，实际可被表单跨站提交。
+cando=构造一次 CSRF 并给出两种修法; 说明为什么 JWT 放 header 能天然缓解
+prereq=sec.cookie(hard)
+anchor=A1:S10
+source=OWASP 跨站请求伪造|https://owasp.org/www-community/attacks/csrf|exact
+
+### sec.sqli | SQL 注入与参数化
+kind=capability layer=2 domain=security depth=2 level=3 vol=stable
+summary=把输入拼进 SQL 导致语义改变，唯一可靠解法是参数化查询。
+why=拼接字符串的「小工具」会在某个凌晨变成拖库入口。
+cando=构造一次注入并改成参数化; 说明 ORM 拼接为什么会重新引入风险
+prereq=db.sql(hard)
+anchor=A1:S10
+source=OWASP SQL 注入|https://owasp.org/www-community/attacks/SQL_Injection|exact
+
+### sec.ssrf | SSRF 与服务端请求伪造
+kind=foundation layer=3 domain=security depth=4 level=3 vol=stable
+summary=诱导服务端去请求内网地址，绕过网络边界读取元数据或内部接口。
+why=「传个 URL 我帮你抓取」是 AI 与爬虫类功能的标准入口，也是标准漏洞。
+cando=构造一次指向内网的请求并给出白名单修复; 说明云元数据地址为什么危险
+prereq=cs.net.http(hard)
+anchor=A1:S10
+source=OWASP SSRF|https://owasp.org/www-community/attacks/Server_Side_Request_Forgery|exact
+
+### sec.threat-model | 威胁建模
+kind=capability layer=2 domain=security depth=3 level=4 vol=stable
+summary=画数据流、标信任边界、列 STRIDE 威胁，再排优先级。
+why=事后渗透测试只能发现已有问题，威胁建模能在设计阶段删掉一整类风险。
+cando=为一个登录流程画出信任边界与三类威胁; 给出一条「设计上消除」的修复
+prereq=sec.owasp(soft)
+anchor=A1:S10
+source=Threat Modeling Manifesto|https://www.threatmodelingmanifesto.org/|exact
+
+### sec.password | 密码存储与慢哈希
+kind=capability layer=2 domain=security depth=3 level=3 vol=stable
+summary=用 bcrypt/argon2 加盐慢哈希，绝不明文或可逆加密存储。
+why=一次库泄露，弱哈希会让大部分用户密码在几小时内被还原。
+cando=解释为什么 MD5 加盐仍然不够; 给出一个合理的成本因子
+prereq=cs.crypto-hash(hard)
+anchor=A1:S4
+source=OWASP 密码存储备忘|https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html|exact
+
+### sec.secrets | 密钥与凭据管理
+kind=capability layer=2 domain=security depth=3 level=3 vol=stable
+summary=密钥进密钥管理服务或环境变量，按环境隔离、可轮换、可审计。
+why=密钥进 Git 历史后，删掉文件也没用，必须轮换。
+cando=设计一次密钥轮换流程; 指出仓库里三处硬编码凭据
+prereq=cs.crypto-asym(soft); be.config(soft)
+anchor=A1:S10
+
+### sec.encryption | 传输加密与存储加密
+kind=capability layer=2 domain=security depth=3 level=3 vol=stable
+summary=传输用 TLS 并禁弱套件，存储对敏感字段做字段级加密与密钥分离。
+why=「内网不用加密」是最常见的错误假设，横向移动时它第一个被打穿。
+cando=列出一份需要字段级加密的清单; 说明密钥与数据分开存放的理由
+prereq=cs.crypto-asym(hard); cs.net.tls(soft)
+anchor=A1:S10
+
+### sec.supply-chain | 依赖与供应链安全
+kind=capability layer=2 domain=security depth=3 level=3 vol=fast
+summary=锁定版本、审计依赖、校验来源，警惕恶意包与投毒。
+why=一个被投毒的小依赖可以在构建时读走所有环境变量。
+cando=做一次依赖审计并给出处置; 说明锁文件与镜像摘要的作用
+prereq=craft.git(soft); sec.secrets(soft)
+anchor=A1:S10
+source=SLSA 供应链框架|https://slsa.dev/|exact
+
+### sec.privacy | 隐私合规：最小必要与告知同意
+kind=capability layer=2 domain=security depth=3 level=4 vol=slow
+summary=只采集完成任务所需的数据，明确告知用途，提供撤回与删除路径。
+why=超范围采集会让整个产品在审核或监管检查时被一票否决。
+cando=写出一张数据采集清单并标注必要性; 指出一处缺少撤回路径的采集
+prereq=sec.cn-regulation(soft)
+anchor=A1:S10
+source=个人信息保护法 第 6 条|https://www.gov.cn/xinwen/2021-08/20/content_5632486.htm|exact
+
+### sec.cn-regulation | 算法备案与生成式 AI 管理
+kind=capability layer=2 domain=security depth=3 level=3 vol=fast
+summary=面向公众提供生成式 AI 服务需备案、标识生成内容、审核训练数据与安全评估。
+why=不做备案与内容标识，应用可能无法上架或被要求下架。
+cando=列出一份上线前合规清单（备案、标识、审核、应急）; 说明深度合成标识的要求
+root=合规要求来自外部法规，没有内部前置节点
+anchor=A1:S10
+source=生成式人工智能服务管理暂行办法|https://www.cac.gov.cn/2023-07/13/c_1690898327029107.htm|exact
+
+### sec.content-safety | 内容安全审核
+kind=capability layer=2 domain=security depth=3 level=3 vol=fast
+summary=对文本、图片、语音做机审加人审，覆盖涉政、涉黄、暴恐与违禁品。
+why=UGC 与生成内容一旦漏审，平台责任直接落到产品方。
+cando=为一个上传入口设计三级审核流程; 说明误杀申诉通道的必要性
+prereq=sec.owasp(soft)
+anchor=A1:S10
+source=微信小程序 内容安全|https://developers.weixin.qq.com/miniprogram/dev/api-backend/open-api/sec-check/security.msgSecCheck.html|exact
+
+### sec.audit | 审计日志与不可抵赖
+kind=capability layer=2 domain=security depth=3 level=3 vol=stable
+summary=记录谁在何时对什么做了什么，只追加、防篡改、可检索。
+why=出事时没有审计日志，就无法界定影响范围与责任。
+cando=为一个敏感操作补齐审计字段; 说明审计日志与业务日志的差别
+prereq=be.logging(hard)
+anchor=A1:S10
+
+

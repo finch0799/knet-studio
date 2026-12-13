@@ -1,0 +1,306 @@
+=== topics.json ===  count: 4412
+--- sample record (first) ---
+{
+ "id": "cnm_p015",
+ "name": "上下前后左右",
+ "domain": "综合与实践",
+ "grade": 1,
+ "semester": "上",
+ "chapter": "一年级上册 综合与实践 数学游戏",
+ "type": "application",
+ "description": "会用上、下、前、后、左、右描述物体的相对位置。",
+ "mastery_criteria": [
+  "能用上下前后左右说出物体在哪里",
+  "知道换一个观察的人，左右可能不一样"
+ ],
+ "diagnostic_question": {
+  "question": "面向黑板站好，你正对着的那一边叫什么？",
+  "answer": "前面"
+ },
+ "external": false,
+ "standards": [
+  {
+   "id": "cms-2022:1.IP.04",
+   "confidence": "exact"
+  }
+ ]
+}
+
+--- field coverage (field: count / 4412) ---
+  id: 4412
+  name: 4412
+  domain: 4412
+  grade: 4412
+  semester: 4412
+  chapter: 4412
+  type: 4412
+  description: 4412
+  mastery_criteria: 4412
+  diagnostic_question: 4412
+  external: 4412
+  standards: 4412
+  subject: 3529
+  catalog_status: 175
+  root_reason: 154
+  lesson: 110
+  frames: 110
+  mathLinks: 89
+  catalog_note: 65
+
+--- id prefixes ---
+[["cnm", 883], ["cnc", 827], ["cne", 791], ["cns", 404], ["cnp", 269], ["cnd", 269], ["cnh", 254], ["cnb", 201], ["cng", 178], ["cnz", 153], ["cnk", 147], ["cna", 36]]
+
+--- type distribution ---
+[["conceptual", 1674], ["reasoning", 982], ["procedural", 898], ["application", 765], ["modeling", 93]]
+
+--- subject distribution ---
+[[null, 883], ["chinese", 827], ["english", 791], ["science", 404], ["physics", 269], ["morality", 269], ["history", 254], ["biology", 201], ["geography", 178], ["politics", 153], ["chemistry", 147], ["ai_literacy", 36]]
+
+--- grade distribution ---
+[[1, 206], [10, 345], [11, 282], [12, 280], [13, 218], [14, 232], [15, 84], [16, 51], [2, 185], [3, 277], [4, 271], [5, 290], [6, 270], [7, 500], [8, 517], [9, 404]]
+
+--- domain top 25 ---
+[["数与代数", 440], ["阅读理解", 413], ["图形与几何", 278], ["语法", 210], ["读写", 196], ["词汇", 193], ["运动和相互作用", 161], ["日常表达", 160], ["物质科学", 146], ["古诗文积累", 135], ["生命科学", 125], ["统计与概率", 114], ["习作基础", 108], ["地球与宇宙科学", 90], ["自然地理基础", 63], ["中国古代史", 61], ["文言文阅读", 61], ["综合与实践", 51], ["公民与国家", 51], ["能量", 50], ["识字写字", 48], ["物质的性质与应用", 48], ["技术与工程", 43], ["遗传与进化", 40], ["国情教育", 40]]
+
+--- external distribution ---
+[[false, 4412]]
+
+--- catalog_status ---
+[[null, 4237], ["official_toc", 110], ["body_checked_no_lesson", 65]]
+
+--- mastery_criteria length dist ---
+[[2, 4126], [3, 286]]
+
+--- chapter samples ---
+  cnm_p015 | None | g1上 | 综合与实践 | 一年级上册 综合与实践 数学游戏 | 上下前后左右
+  cnm_p022 | None | g1上 | 综合与实践 | 一年级上册 综合与实践 数学游戏 | 找一找、分一分
+  cnm_p001 | None | g1上 | 数与代数 | 一年级上册 第1单元 5以内数的认识和加、减法 | 1到5各数的认识
+  cne_p230 | english | g4下 | 日常表达 | 四年级下册 第2单元 Family rules | 用 have to 说家规
+  cne_p231 | english | g4下 | 读写 | 四年级下册 第2单元 Family rules | 读懂家规短文
+  cne_p088 | english | g4下 | 词汇 | 四年级下册 第3单元 Time for school | 一天中的活动
+  cnc_j101 | chinese | g8下 | 阅读理解 | 八年级下册 第2单元 科技之光 | 阅读《时间的脚印》
+  cnc_j102 | chinese | g8下 | 习作基础 | 八年级下册 第2单元 科技之光 | 写作：说明的顺序
+  cnc_j103 | chinese | g8下 | 习作基础 | 八年级下册 第2单元 科技之光 | 专题：绿水青山，低碳生活
+
+--- records with extra fields ---
+  [lesson] {"id": "cnd_j001", "name": "把初中安排写成可执行计划", "lesson": "开启初中生活"}
+  [lesson] {"id": "cnd_j002", "name": "适应初中新变化", "lesson": "开启初中生活"}
+  [frames] {"id": "cnd_j001", "name": "把初中安排写成可执行计划", "frames": "奏响中学序曲；规划初中生活"}
+  [frames] {"id": "cnd_j002", "name": "适应初中新变化", "frames": "奏响中学序曲；规划初中生活"}
+  [mathLinks] {"id": "cnp_001", "name": "长度和时间的测量", "mathLinks": [{"id": "cnm_p121", "reason": "读数要估读、结果要保留到分度值下一位，用到小数和近似数。"}, {"id": "cnm_p129", "reason": "多次测量取平均值减小误差。"}]}
+  [mathLinks] {"id": "cnp_003", "name": "运动的快慢", "mathLinks": [{"id": "cnm_p215", "reason": "速度、路程、时间是正比例、反比例关系，常用比例解题。"}, {"id": "cnm_p144", "reason": "由 v = s/t 变形求 s、t 要用等式的性质。"}]}
+  [catalog_note] {"id": "cne_j053", "name": "交通方式", "catalog_note": "已核七上 Reading Plus 第3单元书页77和七上第6单元书页64，以及七下正文。浮动学校补充阅读、作息短文里的 walk to school，以及语法附录里的 at the bus stop、on the way to，都不是交通方式词汇课。在已核范围内未见可改挂课业。这不是「书里没教交通」。"}
+  [catalog_note] {"id": "cne_j054", "name": "How 问交通", "catalog_note": "同一批已核页：书页77有 So how do I go to school?，但是浮动学校补充阅读里的句子，不是 how / how long / how far 的课业。书页64的步行句和介词例句也不构成 How 问交通课。在已核范围内未见可改挂课业。"}
+  [root_reason] {"id": "cnm_p001", "name": "1到5各数的认识", "root_reason": "一年级认数从 1 到 5 开始，前面没有更早的小学知识点。"}
+  [root_reason] {"id": "cne_p001", "name": "英语字母表", "root_reason": "三年级英语从认读字母表开始，前面没有更早的小学英语知识点。"}
+  [subject] {"id": "cne_p001", "name": "英语字母表", "subject": "english"}
+  [subject] {"id": "cne_p002", "name": "字母的大写和小写", "subject": "english"}
+
+
+=== dependencies.json ===  count: 7068
+--- samples ---
+{
+ "topicId": "cnm_p002",
+ "prerequisiteId": "cnm_p001",
+ "strength": "hard",
+ "reason": "学习「5以内数的大小」需要先掌握「1到5各数的认识」。"
+}
+{
+ "topicId": "cnm_p003",
+ "prerequisiteId": "cnm_p001",
+ "strength": "hard",
+ "reason": "学习「几和第几」需要先掌握「1到5各数的认识」。"
+}
+{
+ "topicId": "cnm_p004",
+ "prerequisiteId": "cnm_p001",
+ "strength": "hard",
+ "reason": "学习「5以内数的分与合」需要先掌握「1到5各数的认识」。"
+}
+--- field coverage --- [["topicId", 7068], ["prerequisiteId", 7068], ["strength", 7068], ["reason", 7068]]
+--- strength --- [["hard", 3802], ["soft", 3266]]
+--- extra keys --- []
+--- reason length --- [[0, 95], [10, 856], [20, 2385], [30, 1646], [40, 1316], [50, 391], [60, 270], [70, 78], [80, 5], [90, 26]]
+--- dangling edges: 0 []
+
+
+=== cn-curriculum-standards.json ===
+type: dict keys: ['source', 'items', 'english', 'physics', 'physics_senior', 'chinese', 'science', 'morality', 'history', 'geography', 'biology', 'chemistry', 'chemistry_senior', 'geography_senior', 'history_senior', 'biology_senior', 'chinese_senior', 'politics_senior', 'ai_literacy']
+{"source": {"title": "义务教育数学课程标准（2022年版2025年修订）", "issuer": "中华人民共和国教育部", "year": 2022, "stage": "义务教育第一至第四学段（1～9年级）；普通高中必修课程与选择性必修课程", "section": "四、课程内容 · 【内容要求】", "url": "http://www.moe.gov.cn/srcsite/A26/s8001/202204/W020220510531636118932.pdf", "notice_url": "http://www.moe.gov.cn/srcsite/A26/s8001/202204/t20220420_619921.html", "retrieved": "2026-10-17（第四学段）；2026-10-19（第一至三学段）；2026-10-20（高中）；2026-10-21（按 2025 修订版复核第一至三学段）；2026-11-06（人教社数学电子书印刷页18与高中2020年修订版PDF印刷页）", "note": "条文取自教育部官网发布的课标 PDF（该 PDF 为扫描图像，文本由抓取服务识别得到；已用原页图像抽查印刷页 63、65，与识别文本逐字一致，但未做全文逐字比对）。每条对应课标内容要求中的一个带圈序号条款（数与代数、图形与几何）或一个编号条款（统计与概率、综合与实践），按课标原顺序编号。排版处理：带圈序号去掉并记入 clause 字段；LaTeX 公式改写为普通文本（如 a²-b²、k≠0）；脚注并入正文括号或 elective 字段；跨页条款已合并。仅收录【内容要求】，不含【学业要求】和【教学提示】。第一至三学段条目据公开转写整理（21世纪教育网预览 http://zy.21cnjy.com/20610065 ，检索 2026-10-19），不是教育部 PDF 的逐页核对，page_or_ref 为「待核」，verbatim 为 false。第四学段条目正文未改。 高中必修条目据《普通高中数学课程标准（2017年版2025年修订）》五个主题的公开转述整理，不是逐页核对的原文，verbatim 为 false，page_or_ref 为「待核」。编号 cms-2017:H.<模块>.NN 是本图谱按主题编的，不是教育部原编号。 选择性必修条目续接同一套编号（函数 FUN.18 起，几何与代数 GA.13 起，概率与统计 PS.09 起，建模与探究 MI.03 起），仍是公开转述，verbatim 为 false，page_or_ref 为「待核」。 ‖ 2026-10-21：第一至第三学段按《义务教育数学课程标准（2022年版2025年修订）》【内容要求】复核，补入 2022 版原数据漏收的 4 条（3.NA 数量关系 (6)；3.SP 数据的收集、整理与表达 (3)(4)(5)）；原 3.SP.03/04（随机现象发生的可能性 (1)(2)）按条款顺序重编为 3.SP.06/07，引用它们的知识点已同步改号。所依据的修订版全文为公开转写（字符级抽取），个别符号（如不等号）与脚注有缺失，已剔除脚注并按上下文校正；未与教育部 PDF 逐页核对，新增条目一律 verbatim:false、page_or_ref 为「待核」。复核未见模块、主题与学段划分改动；本次未改动任何知识点、先修边与题目。 ‖ 2026-11-06：抽查人教社电子书《义务教育数学课程标准（2022年版）》印刷页18（https://www.pep.com.cn/ebook/2022yjkcbz/sx/mobile/index.html ，files/large/25.jpg）。第一学段数与运算（1）–（6）与库存一致，库存去掉了例1、例2、例3。其余第一至第三学段页码仍是 2026-10-21 所记，这次没有逐页重看。高中 80 条对照人教社转载的 2020 年修订版 PDF 印刷页（https://www.pep.com.cn/xw/zt/rjwy/gzkb2020/202205/P020220517519489596282.pdf），不是 2025 年修订版逐条重核，verbatim 仍为 false。", "page_numbering": "page_or_ref 为课标正文的印刷页码（PDF 文件页码 = 印刷页码 + 7）。", "elective_note": "课标中标有“*”的条款为选学内容，不作为考试要求；整条为选学的在条目上标注 \"elective\": true，条款中夹带的选学分句保留原文“*”号。", "verbatim_policy": "全部条目均为课标原文（verbatim 缺省为 true）；如有重组，需在条目上显式写 \"verbatim\": false。", "high_school": {"title": "普通高中数学课程标准（2017年版2025年修订）", "issuer": "中华人民共和国教育部", "year": 2025, "revision_note": "2026-10-22 起改引 2025 年日常修订版（2025-10 发布实施）。条目编号 cms-2017:H.* 不变；条文仍是按 2017年版2020年修订 文本整理的，没有与 2025 年修订版逐条重新核对。下面的 url、reference_pdf 仍是 2020 年修订版的页面。", "url": "http://www.moe.gov.cn/srcsite/A26/s8001/202006/t20200603_462199.html", "reference_pdf": "https://www.pep.com.cn/xw/zt/rjwy/gzkb2020/202205/P020220517519489596282.pdf", "note": "2026-11-06 对照的是人教社转载的 2020 年修订版 PDF，不是 2025 年日常修订版。必修和选择性必修的 page_or_ref 记了印刷页，text 仍是转述。函数零点与二分法在印刷页 22–23，三角恒等变换在印刷页 22。"}, "revision": "2025 年日常修订版（教育部《中小学课程方案和课程标准日常修订版》，教材〔2025〕1号）", "revision_status": "现行", "revision_checked_at": "2026-10-21", "revision_scope": "第一至第三学段（1–6 年级）【内容要求】已按修订版全文逐条比对（数与代数、图形与几何、统计与概率）；第四学段与高中条目仍为 2022 版 / 2017 版，未随本次更新核对"}, "items": [{"id": "cms-2022:1.NA.01", "domain": "数与代数", "section": "数与运算", "clause": "(1)", "text": "在实际情境中感悟并理解万以内数的意义，理解数位的含义，知道用算盘可以表示多位数。", "pag
+
+
+=== mappings/hujiao-math.json ===
+type: dict len: 9
+{"version": "hujiao", "subject": "math", "stage": "primary", "label": "沪教版（上海教育出版社）数学 · 小学", "status": "draft", "source": "对照依据：上海教育出版社《义务教育教科书（五•四学制）•数学》（书名含「根据2022年版课程标准修订」）。2026-11-25 从国家中小学智慧教育平台抄录的目录，见 toc-g1t1 至 toc-g5t2。已上架七册为一上、一下、二上、二下、三上、四上、五上，共 55 个单元；单元名与顺序只取这些目录。三下、四下、五下新版未上架。本文件按七册目录自研落点，替换贡献者草稿里对不上官方目录的单元名。三下、四下、五下仍保留原草稿的旧版（二期课改试用本）落点，待新版上架后复核。status 为 draft。目录只有单元、没有课，自研条目不写 chapter。", "contributor": "自研（官方目录2026-11-25）", "note": "三下、四下、五下没有新版目录。这些册次上保留的条目是旧版依据，不是新版落点。运行时条目只允许 grade、term、unit、chapter、note，不能另加 provisional 字段，否则数据校验失败。因此每条旧版落点的 note 以「provisional：旧版依据，待新版上架后复核。」开头。新版上架后应整册复核并去掉这段话。复习单元和主题未在目录中写明的数学广场不挂知识点。", "entries": {"cnm_p022": {"grade": 1, "term": 1, "unit": "1 我是小学生", "note": "入学单元里的找一找、分一分。分类的正式学习在二上「5 分类」。"}, "cnm_p014": {"grade": 1, "term": 1, "unit": "2 认识图形"}, "cnm_p254": {"grade": 1, "term": 1, "unit": "2 认识图形"}, "cnm_p023": {"grade": 1, "term": 1, "unit": "2 认识图形"}, "cnm_p024": {"grade": 1, "term": 1, "unit": "2 认识图形"}, "cnm_p001": {"grade": 1, "term": 1, "unit": "3 10 以内的数"}, "cnm_p005": {"grade": 1, "term": 1, "unit": "3 10 以内的数"}, "cnm_p008": {"grade": 1, "term": 1, "unit": "3 10 以内的数"}, "cnm_p004": {"grade": 1, "term": 1, "unit": "3 10 以内的数"}, "cnm_p002": {"grade": 1, "term": 1, "unit": "3 10 以内的数"}, "cnm_p009": {"grade": 1, "term": 1, "unit": "3 10 以内的数"}, "cnm_p003": {"grade": 1, "term": 1, "unit": "3 10 以内的数"}, "cnm_p006": {"grade": 1, "term": 1, "unit": "4 10 以内数的加减法"}, "cnm_p007": {"grade": 1, "term": 1, "unit": "4 10 以内数的
+
+
+=== id-aliases.json ===
+{"description": "方案 b：18 个 cnm_ext_* 已从 topics.json 删除，不再作为节点。诊断或浏览遇到旧 id（例如 ?target=cnm_ext_002）时，按 targets 跳到对应的小学正式知识点。targets 是该外部节点所概括内容里的代表知识点，不是完整清单。 另有 7 个 cns_p* 是 2026-11 按教科版 2024 版目录合并或删除的小学科学概念节点（无同名独立课），旧编号按 targets 跳到内容并入的知识点。", "aliases": {"cnm_ext_001": {"name": "整数四则运算与运算律", "targets": ["cnm_p033", "cnm_p074", "cnm_p058", "cnm_p116"]}, "cnm_ext_002": {"name": "分数的意义与四则运算", "targets": ["cnm_p165", "cnm_p173", "cnm_p178", "cnm_p183"]}, "cnm_ext_003": {"name": "小数的意义与四则运算", "targets": ["cnm_p118", "cnm_p125", "cnm_p133", "cnm_p138"]}, "cnm_ext_004": {"name": "百分数及其应用", "targets": ["cnm_p194", "cnm_p203", "cnm_p205"]}, "cnm_ext_005": {"name": "比与比例（含正比例、反比例）", "targets": ["cnm_p185", "cnm_p210", "cnm_p213", "cnm_p214"]}, "cnm_ext_006": {"name": "认识负数", "targets": ["cnm_p201"]}, "cnm_ext_007": {"name": "用字母表示数与简易方程", "targets": ["cnm_p142", "cnm_p145"]}, "cnm_ext_008": {"name": "因数、倍数、质数与合数", "targets": ["cnm_p153", "cnm_p157", "cnm_p159"]}, "cnm_ext_009": {"name": "常见数量关系与单位换算", "targets": ["cnm_p111", "cnm_p069", "cnm_p056", "cnm_p062"]}, "cnm_ext_010": {"name": "平面图形的认识及周长面积", "targets": ["cnm_p089", "cnm_p147", "cnm_p148", "cnm_p192"]}, "cnm_ext_011": {"name": "三角形
+
+
+=== verification_report.json ===
+{
+ "generated_at": "2026-12-10T16:54:15",
+ "source": "data/questions.json",
+ "total_questions": 17676,
+ "by_type": {
+  "numeric": 3030,
+  "choice": 14615,
+  "self": 6,
+  "short": 25
+ },
+ "format_errors": [],
+ "auto_verified": 17146,
+ "mismatch": 0,
+ "unverifiable": 530,
+ "unverifiable_by_type": {
+  "choice": 499,
+  "self": 6,
+  "short": 25
+ },
+ "numeric_choice_total": 17645,
+ "numeric_choice_auto_verified_share": 0.9717,
+ "mismatches": [],
+ "unverifiable_ids": [
+  "cnm_001_q2",
+  "cnm_001_q4",
+  "cnm_002_q1",
+  "cnm_002_q3",
+  "cnm_003_q1",
+  "cnm_003_q2",
+  "cnm_003_q4",
+  "cnm_004_q1",
+  "cnm_004_q3",
+  "cnm_006_q2",
+  "cnm_007_q3",
+  "cnm_008_q4",
+  "cnm_009_q1",
+  "cnm_009_q4",
+  "cnm_010_q2",
+  "cnm_011_q2",
+  "cnm_012_q3",
+  "cnm_013_q3",
+  "cnm_014_q2",
+  "cnm_015_q2",
+  "cnm_015_q5",
+  "cnm_016_q3",
+  "cnm_017_q4",
+  "cnm_019_q2",
+  "cnm_019_q3",
+  "cnm_020_q2",
+  "cnm_022_q1",
+  "cnm_022_q4",
+  "cnm_024_q4",
+  "cnm_025_q1",
+  "cnm_025_q2",
+  "cnm_025_q4",
+  "cnm_026_q1",
+  "cnm_026_q2",
+  "cnm_026_q3",
+  "cnm_027_q1",
+  "cnm_027_q2",
+  "cnm_027_q4",
+  "cnm_028_q1",
+  "cnm_028_q2",
+  "cnm_028_q3",
+  "cnm_030_q1",
+  "cnm_030_q3",
+  "cnm_031_q2",
+  "cnm_032_q2",
+  "cnm_032_q3",
+  "cnm_033_q1",
+  "cnm_033_q2",
+  "cnm_033_q4",
+  "cnm_034_q1",
+  "cnm_034_q3",
+  "cnm_035_q1",
+  "cnm_035_q2",
+  "cnm_035_q3",
+  "cnm_036_q1",
+  "cnm_036_q3",
+  "cnm_038_q1",
+  "cnm_038_q3",
+  "cnm_039_q1",
+  "cnm_039_q2",
+  "cnm_040_q1",
+  "cnm_040_q2",
+  "cnm_040_q3",
+  "cnm_041_q1",
+  "cnm_041_q2",
+  "cnm_041_q4",
+  "cnm_042_q4",
+  "cnm_045_q2",
+  "cnm_049_q4",
+  "cnm_050_q1",
+  "cnm_050_q2",
+  "cnm_051_q2",
+  "cnm_051_q4",
+  "cnm_052_q1",
+  "cnm_052_q2",
+  "cnm_052_q4",
+  "cnm_053_q1",
+  "cnm_053_q2",
+  "cnm_053_q4",
+  "cnm_054_q1",
+  "cnm_054_q2",
+  "cnm_054_q4",
+  "cnm_055_q3",
+  "cnm_056_q1",
+  "cnm_056_q3",
+  "cnm_056_q5",
+  "cnm_058_q3",
+  "cnm_059_q2",
+  "cnm_060_q1",
+  "cnm_060_q4",
+  "cnm_061_q4",
+  "cnm_062_q2",
+  "cnm_063_q2",
+  "cnm_064_q2",
+  "cnm_064_q3",
+  "cnm_064_q4",
+  "cnm_065_q1",
+  "cnm_065_q3",
+  "cnm_065_q4",
+  "cnm_066_q1",
+  "cnm_066_q4",
+  "cnm_067_q1",
+  "cnm_067_q2",
+  "cnm_067_q4",
+  "cnm_068_q1",
+  "cnm_068_q2",
+  "cnm_068_q5",
+  "cnm_069_q2",
+  "cnm_070_q2",
+  "cnm_070_q5",
+  "cnm_071_q1",
+  "cnm_071_q2",
+  "cnm_071_q3",
+  "cnm_071_q5",
+  "cnm_072_q1",
+  "cnm_072_q2",
+  "cnm_073_q1",
+  "cnm_074_q3",
+  "cnm_074_q4",
+  "cnm_075_q3",
+  "cnm_076_q3",
+  "cnm_077_q1",
+  "cnm_077_q2",
+  "cnm_077_q4",
+  "cnm_078_q1",
+  "cnm_078_q4",
+  "cnm_079_q3",
+ 
+
+
+=== questions.json === len: 17816
+{
+ "difficulty": "basic",
+ "type": "numeric",
+ "prompt": "3 的后面一个数是几？",
+ "answer": "4",
+ "explanation": "从 1 往后数，3 的后面是 4。",
+ "verify": "3+1",
+ "id": "cnm_p001_q1",
+ "topicId": "cnm_p001"
+}
+--- q keys --- [["difficulty", 5000], ["type", 5000], ["prompt", 5000], ["answer", 5000], ["explanation", 5000], ["id", 5000], ["topicId", 5000], ["verify", 4479], ["choices", 2554], ["figure", 442], ["unordered", 32], ["accept", 25], ["hideChoiceText", 18], ["fixed_from_source", 3]]

@@ -1,0 +1,3350 @@
+{
+ "prereq": [
+  {
+   "topicId": "ai.agent",
+   "prerequisiteId": "ai.context",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.agent",
+   "prerequisiteId": "ai.function-calling",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.cache",
+   "prerequisiteId": "db.redis",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.cache",
+   "prerequisiteId": "ml.embedding",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.context",
+   "prerequisiteId": "ai.llm.api",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.context",
+   "prerequisiteId": "ml.tokenizer",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.cost",
+   "prerequisiteId": "ai.llm.api",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.cost",
+   "prerequisiteId": "ml.tokenizer",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.eval",
+   "prerequisiteId": "ai.prompt",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.eval",
+   "prerequisiteId": "ml.metric",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.eval.judge",
+   "prerequisiteId": "ai.eval",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.eval.judge",
+   "prerequisiteId": "ml.metric",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.eval.metric",
+   "prerequisiteId": "ai.eval",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.fallback",
+   "prerequisiteId": "ai.guardrail",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.fallback",
+   "prerequisiteId": "be.feature-flag",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.flywheel",
+   "prerequisiteId": "ai.eval",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.flywheel",
+   "prerequisiteId": "db.quality",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.function-calling",
+   "prerequisiteId": "ai.prompt",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.function-calling",
+   "prerequisiteId": "ai.structured-output",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.guardrail",
+   "prerequisiteId": "ai.prompt",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.guardrail",
+   "prerequisiteId": "sec.content-safety",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.guardrail.pii",
+   "prerequisiteId": "ai.guardrail",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.guardrail.pii",
+   "prerequisiteId": "sec.privacy",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.imagegen",
+   "prerequisiteId": "ai.llm.api",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.imagegen",
+   "prerequisiteId": "ml.diffusion",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.latency",
+   "prerequisiteId": "ai.cache",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.latency",
+   "prerequisiteId": "ai.stream",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.latency",
+   "prerequisiteId": "ml.inference",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.llm.api",
+   "prerequisiteId": "cs.net.http",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.mcp",
+   "prerequisiteId": "ai.function-calling",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.obs",
+   "prerequisiteId": "ai.cost",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.obs",
+   "prerequisiteId": "be.logging",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.prompt",
+   "prerequisiteId": "ai.llm.api",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.prompt",
+   "prerequisiteId": "math.logic",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.prompt.injection",
+   "prerequisiteId": "ai.prompt",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.prompt.injection",
+   "prerequisiteId": "sec.owasp",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.prompt.structure",
+   "prerequisiteId": "ai.prompt",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.rag",
+   "prerequisiteId": "ml.embedding",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.rag.chunking",
+   "prerequisiteId": "ai.rag",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.rag.citation",
+   "prerequisiteId": "ai.prompt",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.rag.citation",
+   "prerequisiteId": "ai.rag.retrieval",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.rag.embedding",
+   "prerequisiteId": "db.vector",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.rag.embedding",
+   "prerequisiteId": "ml.embedding",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.rag.query",
+   "prerequisiteId": "ai.prompt",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.rag.query",
+   "prerequisiteId": "ai.rag.retrieval",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.rag.rerank",
+   "prerequisiteId": "ai.rag.retrieval",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.rag.retrieval",
+   "prerequisiteId": "ai.rag",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.rag.retrieval",
+   "prerequisiteId": "db.vector",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.speech",
+   "prerequisiteId": "ai.llm.api",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.speech",
+   "prerequisiteId": "ml.cnn",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.stream",
+   "prerequisiteId": "ai.llm.api",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.structured-output",
+   "prerequisiteId": "ai.prompt",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.structured-output",
+   "prerequisiteId": "cs.compress",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ai.vision",
+   "prerequisiteId": "ai.llm.api",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ai.vision",
+   "prerequisiteId": "ml.multimodal",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.api-contract",
+   "prerequisiteId": "arch.boundary",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.api-contract",
+   "prerequisiteId": "be.http",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.boundary",
+   "prerequisiteId": "arch.modular",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.boundary",
+   "prerequisiteId": "p.user",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.cache-arch",
+   "prerequisiteId": "arch.layer",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.cache-arch",
+   "prerequisiteId": "db.cache-pattern",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.cap",
+   "prerequisiteId": "cs.net.tcp",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.cap",
+   "prerequisiteId": "math.logic",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.capacity",
+   "prerequisiteId": "math.stat",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.cost",
+   "prerequisiteId": "arch.capacity",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.cost",
+   "prerequisiteId": "ops.cost",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.cqrs",
+   "prerequisiteId": "arch.event-driven",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.cqrs",
+   "prerequisiteId": "db.replica",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.event-driven",
+   "prerequisiteId": "arch.microservices",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.event-driven",
+   "prerequisiteId": "be.async",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.evolution",
+   "prerequisiteId": "arch.tech-debt",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.evolution",
+   "prerequisiteId": "craft.legacy",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.gateway",
+   "prerequisiteId": "be.http",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.gateway",
+   "prerequisiteId": "be.ratelimit",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.ha",
+   "prerequisiteId": "arch.scale",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.ha",
+   "prerequisiteId": "db.replica",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.idempotent-consumer",
+   "prerequisiteId": "arch.outbox",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.layer",
+   "prerequisiteId": "arch.modular",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.microservices",
+   "prerequisiteId": "arch.boundary",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.microservices",
+   "prerequisiteId": "arch.monolith",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.modular",
+   "prerequisiteId": "cs.tree",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.modular",
+   "prerequisiteId": "math.graph",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.monolith",
+   "prerequisiteId": "arch.layer",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.observability",
+   "prerequisiteId": "be.logging",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.observability",
+   "prerequisiteId": "ops.monitor",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.outbox",
+   "prerequisiteId": "arch.saga",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.outbox",
+   "prerequisiteId": "be.transaction",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.saga",
+   "prerequisiteId": "arch.microservices",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.saga",
+   "prerequisiteId": "be.transaction",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.scale",
+   "prerequisiteId": "arch.capacity",
+   "strength": "hard"
+  },
+  {
+   "topicId": "arch.tech-debt",
+   "prerequisiteId": "arch.modular",
+   "strength": "soft"
+  },
+  {
+   "topicId": "arch.tech-debt",
+   "prerequisiteId": "craft.refactor",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.async",
+   "prerequisiteId": "be.http",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.async",
+   "prerequisiteId": "cs.os-io",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.authn",
+   "prerequisiteId": "be.http",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.authn",
+   "prerequisiteId": "sec.oauth2",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.authz",
+   "prerequisiteId": "be.authn",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.authz",
+   "prerequisiteId": "sec.rbac",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.concurrency",
+   "prerequisiteId": "be.transaction",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.concurrency",
+   "prerequisiteId": "cs.lock",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.config",
+   "prerequisiteId": "be.layering",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.error",
+   "prerequisiteId": "be.http",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.feature-flag",
+   "prerequisiteId": "be.config",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.http",
+   "prerequisiteId": "cs.net.http",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.idempotency",
+   "prerequisiteId": "be.http",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.idempotency",
+   "prerequisiteId": "cs.concurrency",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.idgen",
+   "prerequisiteId": "cs.hash-table",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.idgen",
+   "prerequisiteId": "db.index",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.layering",
+   "prerequisiteId": "be.http",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.logging",
+   "prerequisiteId": "be.http",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.msg",
+   "prerequisiteId": "be.async",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.msg",
+   "prerequisiteId": "be.http",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.payment",
+   "prerequisiteId": "be.authn",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.payment",
+   "prerequisiteId": "be.idempotency",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.payment",
+   "prerequisiteId": "be.webhook",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.ratelimit",
+   "prerequisiteId": "be.http",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.ratelimit",
+   "prerequisiteId": "cs.heap",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.retry",
+   "prerequisiteId": "be.error",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.retry",
+   "prerequisiteId": "cs.net.tcp",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.rpc",
+   "prerequisiteId": "cs.compress",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.rpc",
+   "prerequisiteId": "cs.net.http",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.scheduler",
+   "prerequisiteId": "be.async",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.timeout",
+   "prerequisiteId": "be.http",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.timeout",
+   "prerequisiteId": "be.retry",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.transaction",
+   "prerequisiteId": "db.transaction",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.upload-sign",
+   "prerequisiteId": "be.authz",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.upload-sign",
+   "prerequisiteId": "cs.crypto-asym",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.validation",
+   "prerequisiteId": "be.http",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.validation",
+   "prerequisiteId": "math.logic",
+   "strength": "soft"
+  },
+  {
+   "topicId": "be.version",
+   "prerequisiteId": "be.http",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.webhook",
+   "prerequisiteId": "be.http",
+   "strength": "hard"
+  },
+  {
+   "topicId": "be.webhook",
+   "prerequisiteId": "be.retry",
+   "strength": "soft"
+  },
+  {
+   "topicId": "craft.adr",
+   "prerequisiteId": "craft.doc",
+   "strength": "hard"
+  },
+  {
+   "topicId": "craft.code-review",
+   "prerequisiteId": "craft.git",
+   "strength": "hard"
+  },
+  {
+   "topicId": "craft.code-review",
+   "prerequisiteId": "craft.refactor",
+   "strength": "soft"
+  },
+  {
+   "topicId": "craft.debug",
+   "prerequisiteId": "craft.git",
+   "strength": "soft"
+  },
+  {
+   "topicId": "craft.debug",
+   "prerequisiteId": "cs.os-process",
+   "strength": "soft"
+  },
+  {
+   "topicId": "craft.doc",
+   "prerequisiteId": "craft.git",
+   "strength": "soft"
+  },
+  {
+   "topicId": "craft.estimate",
+   "prerequisiteId": "p.scope",
+   "strength": "hard"
+  },
+  {
+   "topicId": "craft.git",
+   "prerequisiteId": "cs.os-io",
+   "strength": "soft"
+  },
+  {
+   "topicId": "craft.incident",
+   "prerequisiteId": "craft.debug",
+   "strength": "hard"
+  },
+  {
+   "topicId": "craft.legacy",
+   "prerequisiteId": "craft.refactor",
+   "strength": "hard"
+  },
+  {
+   "topicId": "craft.legacy",
+   "prerequisiteId": "craft.test",
+   "strength": "hard"
+  },
+  {
+   "topicId": "craft.mock",
+   "prerequisiteId": "craft.debug",
+   "strength": "hard"
+  },
+  {
+   "topicId": "craft.refactor",
+   "prerequisiteId": "craft.git",
+   "strength": "soft"
+  },
+  {
+   "topicId": "craft.refactor",
+   "prerequisiteId": "craft.test",
+   "strength": "hard"
+  },
+  {
+   "topicId": "craft.tech-selection",
+   "prerequisiteId": "craft.adr",
+   "strength": "hard"
+  },
+  {
+   "topicId": "craft.tech-selection",
+   "prerequisiteId": "craft.estimate",
+   "strength": "soft"
+  },
+  {
+   "topicId": "craft.test",
+   "prerequisiteId": "craft.unit-test",
+   "strength": "hard"
+  },
+  {
+   "topicId": "craft.unit-test",
+   "prerequisiteId": "craft.debug",
+   "strength": "soft"
+  },
+  {
+   "topicId": "craft.unit-test",
+   "prerequisiteId": "craft.mock",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.array",
+   "prerequisiteId": "cs.binary",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.binary-search",
+   "prerequisiteId": "cs.array",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.binary-search",
+   "prerequisiteId": "cs.complexity",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.bst",
+   "prerequisiteId": "cs.tree",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.cache-locality",
+   "prerequisiteId": "cs.array",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.cache-locality",
+   "prerequisiteId": "cs.os-memory",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.compress",
+   "prerequisiteId": "cs.binary",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.compress",
+   "prerequisiteId": "cs.encoding",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.concurrency",
+   "prerequisiteId": "cs.os-process",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.crypto-asym",
+   "prerequisiteId": "cs.binary",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.crypto-asym",
+   "prerequisiteId": "cs.crypto-hash",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.crypto-hash",
+   "prerequisiteId": "cs.binary",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.deadlock",
+   "prerequisiteId": "cs.lock",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.dp",
+   "prerequisiteId": "cs.complexity",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.dp",
+   "prerequisiteId": "cs.recursion",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.encoding",
+   "prerequisiteId": "cs.binary",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.graph",
+   "prerequisiteId": "cs.tree",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.graph",
+   "prerequisiteId": "math.graph",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.greedy",
+   "prerequisiteId": "cs.complexity",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.hash-table",
+   "prerequisiteId": "cs.array",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.hash-table",
+   "prerequisiteId": "cs.crypto-hash",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.heap",
+   "prerequisiteId": "cs.array",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.heap",
+   "prerequisiteId": "cs.tree",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.linked-list",
+   "prerequisiteId": "cs.array",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.lock",
+   "prerequisiteId": "cs.concurrency",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.net.dns",
+   "prerequisiteId": "cs.net.tcp",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.net.http",
+   "prerequisiteId": "cs.encoding",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.net.http",
+   "prerequisiteId": "cs.net.tcp",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.net.http2",
+   "prerequisiteId": "cs.net.http",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.net.http2",
+   "prerequisiteId": "cs.net.tls",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.net.tcp",
+   "prerequisiteId": "cs.binary",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.net.tls",
+   "prerequisiteId": "cs.crypto-asym",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.net.tls",
+   "prerequisiteId": "cs.net.tcp",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.os-io",
+   "prerequisiteId": "cs.os-memory",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.os-io",
+   "prerequisiteId": "cs.os-process",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.os-memory",
+   "prerequisiteId": "cs.binary",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.os-process",
+   "prerequisiteId": "cs.os-memory",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.recursion",
+   "prerequisiteId": "cs.complexity",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.sorting",
+   "prerequisiteId": "cs.array",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.sorting",
+   "prerequisiteId": "cs.complexity",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.string",
+   "prerequisiteId": "cs.array",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.string",
+   "prerequisiteId": "cs.encoding",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.tree",
+   "prerequisiteId": "cs.linked-list",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.tree",
+   "prerequisiteId": "cs.recursion",
+   "strength": "hard"
+  },
+  {
+   "topicId": "cs.trie",
+   "prerequisiteId": "cs.string",
+   "strength": "soft"
+  },
+  {
+   "topicId": "cs.trie",
+   "prerequisiteId": "cs.tree",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.ann",
+   "prerequisiteId": "db.vector",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.ann",
+   "prerequisiteId": "math.decomp",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.backup",
+   "prerequisiteId": "db.replica",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.cache-consistency",
+   "prerequisiteId": "db.cache-pattern",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.cache-pattern",
+   "prerequisiteId": "db.redis",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.cdn",
+   "prerequisiteId": "cs.net.dns",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.cdn",
+   "prerequisiteId": "db.object",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.etl",
+   "prerequisiteId": "db.sql",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.index",
+   "prerequisiteId": "cs.bst",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.index",
+   "prerequisiteId": "db.sql",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.kv",
+   "prerequisiteId": "cs.hash-table",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.kv",
+   "prerequisiteId": "db.modeling",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.migration",
+   "prerequisiteId": "db.modeling",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.migration",
+   "prerequisiteId": "ops.cd",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.modeling",
+   "prerequisiteId": "math.set",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.mvcc",
+   "prerequisiteId": "cs.lock",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.mvcc",
+   "prerequisiteId": "db.transaction",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.object",
+   "prerequisiteId": "cs.net.http",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.olap",
+   "prerequisiteId": "cs.cache-locality",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.olap",
+   "prerequisiteId": "db.warehouse",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.privacy",
+   "prerequisiteId": "db.modeling",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.privacy",
+   "prerequisiteId": "sec.privacy",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.quality",
+   "prerequisiteId": "db.etl",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.quality",
+   "prerequisiteId": "math.stat",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.redis",
+   "prerequisiteId": "cs.os-memory",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.redis",
+   "prerequisiteId": "db.kv",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.replica",
+   "prerequisiteId": "cs.net.tcp",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.replica",
+   "prerequisiteId": "db.transaction",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.search",
+   "prerequisiteId": "cs.trie",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.search",
+   "prerequisiteId": "db.index",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.sharding",
+   "prerequisiteId": "cs.hash-table",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.sharding",
+   "prerequisiteId": "db.index",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.sql",
+   "prerequisiteId": "cs.compress",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.sql",
+   "prerequisiteId": "db.modeling",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.stream",
+   "prerequisiteId": "be.async",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.stream",
+   "prerequisiteId": "db.etl",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.transaction",
+   "prerequisiteId": "cs.concurrency",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.transaction",
+   "prerequisiteId": "db.sql",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.vector",
+   "prerequisiteId": "db.kv",
+   "strength": "soft"
+  },
+  {
+   "topicId": "db.vector",
+   "prerequisiteId": "math.linear",
+   "strength": "hard"
+  },
+  {
+   "topicId": "db.warehouse",
+   "prerequisiteId": "db.etl",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.cross",
+   "prerequisiteId": "fe.mp.runtime",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.cross",
+   "prerequisiteId": "fe.web.component",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.error",
+   "prerequisiteId": "be.logging",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.error",
+   "prerequisiteId": "craft.debug",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.mp.auth",
+   "prerequisiteId": "fe.mp.login",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.mp.auth",
+   "prerequisiteId": "sec.privacy",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.mp.camera",
+   "prerequisiteId": "fe.mp.page",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.mp.cloud",
+   "prerequisiteId": "fe.mp.runtime",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.mp.component",
+   "prerequisiteId": "fe.mp.page",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.mp.component",
+   "prerequisiteId": "fe.web.component",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.mp.login",
+   "prerequisiteId": "fe.mp.runtime",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.mp.login",
+   "prerequisiteId": "sec.oauth2",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.mp.page",
+   "prerequisiteId": "fe.mp.runtime",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.mp.render",
+   "prerequisiteId": "cs.cache-locality",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.mp.render",
+   "prerequisiteId": "fe.mp.page",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.mp.request",
+   "prerequisiteId": "cs.net.http",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.mp.request",
+   "prerequisiteId": "fe.mp.runtime",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.mp.review",
+   "prerequisiteId": "sec.content-safety",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.mp.review",
+   "prerequisiteId": "sec.privacy",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.mp.runtime",
+   "prerequisiteId": "cs.net.http",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.mp.runtime",
+   "prerequisiteId": "cs.os-process",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.mp.share",
+   "prerequisiteId": "fe.mp.page",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.mp.share",
+   "prerequisiteId": "p.funnel",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.mp.startup",
+   "prerequisiteId": "fe.mp.runtime",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.mp.startup",
+   "prerequisiteId": "fe.web.bundler",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.mp.state",
+   "prerequisiteId": "fe.mp.component",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.mp.subpackage",
+   "prerequisiteId": "fe.mp.startup",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.mp.upload",
+   "prerequisiteId": "be.upload-sign",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.mp.upload",
+   "prerequisiteId": "fe.mp.request",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.track",
+   "prerequisiteId": "be.logging",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.track",
+   "prerequisiteId": "p.metric",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.web.a11y",
+   "prerequisiteId": "ui.color",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.web.a11y",
+   "prerequisiteId": "ui.usability",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.web.bundler",
+   "prerequisiteId": "cs.compress",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.web.component",
+   "prerequisiteId": "cs.tree",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.web.css",
+   "prerequisiteId": "ui.layout",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.web.storage",
+   "prerequisiteId": "cs.os-io",
+   "strength": "soft"
+  },
+  {
+   "topicId": "fe.web.stream",
+   "prerequisiteId": "cs.net.http",
+   "strength": "hard"
+  },
+  {
+   "topicId": "fe.web.stream",
+   "prerequisiteId": "fe.mp.request",
+   "strength": "soft"
+  },
+  {
+   "topicId": "math.abtest",
+   "prerequisiteId": "math.hypothesis",
+   "strength": "hard"
+  },
+  {
+   "topicId": "math.abtest",
+   "prerequisiteId": "math.stat",
+   "strength": "soft"
+  },
+  {
+   "topicId": "math.bayes",
+   "prerequisiteId": "math.logic",
+   "strength": "soft"
+  },
+  {
+   "topicId": "math.bayes",
+   "prerequisiteId": "math.prob",
+   "strength": "hard"
+  },
+  {
+   "topicId": "math.calculus",
+   "prerequisiteId": "math.function",
+   "strength": "hard"
+  },
+  {
+   "topicId": "math.calculus",
+   "prerequisiteId": "math.linear",
+   "strength": "soft"
+  },
+  {
+   "topicId": "math.decomp",
+   "prerequisiteId": "math.linear",
+   "strength": "hard"
+  },
+  {
+   "topicId": "math.function",
+   "prerequisiteId": "math.set",
+   "strength": "soft"
+  },
+  {
+   "topicId": "math.graph",
+   "prerequisiteId": "math.set",
+   "strength": "hard"
+  },
+  {
+   "topicId": "math.hypothesis",
+   "prerequisiteId": "math.stat",
+   "strength": "hard"
+  },
+  {
+   "topicId": "math.info",
+   "prerequisiteId": "math.function",
+   "strength": "soft"
+  },
+  {
+   "topicId": "math.info",
+   "prerequisiteId": "math.prob",
+   "strength": "hard"
+  },
+  {
+   "topicId": "math.linear",
+   "prerequisiteId": "math.set",
+   "strength": "hard"
+  },
+  {
+   "topicId": "math.logic",
+   "prerequisiteId": "math.set",
+   "strength": "soft"
+  },
+  {
+   "topicId": "math.numeric",
+   "prerequisiteId": "cs.binary",
+   "strength": "hard"
+  },
+  {
+   "topicId": "math.numeric",
+   "prerequisiteId": "math.function",
+   "strength": "soft"
+  },
+  {
+   "topicId": "math.optim",
+   "prerequisiteId": "math.calculus",
+   "strength": "hard"
+  },
+  {
+   "topicId": "math.optim",
+   "prerequisiteId": "math.linear",
+   "strength": "soft"
+  },
+  {
+   "topicId": "math.prob",
+   "prerequisiteId": "math.set",
+   "strength": "hard"
+  },
+  {
+   "topicId": "math.sampling",
+   "prerequisiteId": "math.stat",
+   "strength": "soft"
+  },
+  {
+   "topicId": "math.stat",
+   "prerequisiteId": "math.prob",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.alignment",
+   "prerequisiteId": "math.optim",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.alignment",
+   "prerequisiteId": "ml.sft",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.attention",
+   "prerequisiteId": "math.calculus",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.attention",
+   "prerequisiteId": "math.linear",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.classic",
+   "prerequisiteId": "math.optim",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.classic",
+   "prerequisiteId": "math.stat",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.cnn",
+   "prerequisiteId": "cs.cache-locality",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.cnn",
+   "prerequisiteId": "math.linear",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.data-label",
+   "prerequisiteId": "math.sampling",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.data-label",
+   "prerequisiteId": "ml.metric",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.decoding",
+   "prerequisiteId": "math.info",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.decoding",
+   "prerequisiteId": "ml.transformer",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.diffusion",
+   "prerequisiteId": "math.prob",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.diffusion",
+   "prerequisiteId": "ml.cnn",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.distill",
+   "prerequisiteId": "math.info",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.distill",
+   "prerequisiteId": "ml.sft",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.embedding",
+   "prerequisiteId": "math.linear",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.embedding",
+   "prerequisiteId": "ml.classic",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.gpu",
+   "prerequisiteId": "cs.os-memory",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.gpu",
+   "prerequisiteId": "math.linear",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.hallucination",
+   "prerequisiteId": "math.prob",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.hallucination",
+   "prerequisiteId": "ml.decoding",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.inference",
+   "prerequisiteId": "cs.os-process",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.inference",
+   "prerequisiteId": "ml.transformer",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.kv-cache",
+   "prerequisiteId": "cs.os-memory",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.kv-cache",
+   "prerequisiteId": "ml.transformer",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.long-context",
+   "prerequisiteId": "ml.position",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.long-context",
+   "prerequisiteId": "ml.transformer",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.lora",
+   "prerequisiteId": "math.decomp",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.lora",
+   "prerequisiteId": "ml.sft",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.metric",
+   "prerequisiteId": "math.stat",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.metric",
+   "prerequisiteId": "ml.classic",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.moe",
+   "prerequisiteId": "ml.transformer",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.multimodal",
+   "prerequisiteId": "ml.embedding",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.multimodal",
+   "prerequisiteId": "ml.transformer",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.overfit",
+   "prerequisiteId": "math.optim",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.overfit",
+   "prerequisiteId": "ml.classic",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.position",
+   "prerequisiteId": "math.function",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.position",
+   "prerequisiteId": "ml.transformer",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.pretrain",
+   "prerequisiteId": "ml.tokenizer",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.pretrain",
+   "prerequisiteId": "ml.transformer",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.quantization",
+   "prerequisiteId": "cs.binary",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.quantization",
+   "prerequisiteId": "math.numeric",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.rnn",
+   "prerequisiteId": "math.calculus",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.rnn",
+   "prerequisiteId": "ml.embedding",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.sft",
+   "prerequisiteId": "ml.data-label",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.sft",
+   "prerequisiteId": "ml.pretrain",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.tokenizer",
+   "prerequisiteId": "cs.encoding",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.tokenizer",
+   "prerequisiteId": "math.prob",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ml.transformer",
+   "prerequisiteId": "ml.attention",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ml.transformer",
+   "prerequisiteId": "ml.embedding",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.alert",
+   "prerequisiteId": "ops.monitor",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.alert",
+   "prerequisiteId": "ops.slo",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ops.audit",
+   "prerequisiteId": "be.logging",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ops.audit",
+   "prerequisiteId": "sec.audit",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.backup",
+   "prerequisiteId": "db.backup",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.cd",
+   "prerequisiteId": "be.feature-flag",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ops.cd",
+   "prerequisiteId": "ops.ci",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.ci",
+   "prerequisiteId": "craft.git",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.ci",
+   "prerequisiteId": "craft.test",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ops.container",
+   "prerequisiteId": "cs.os-io",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ops.container",
+   "prerequisiteId": "cs.os-process",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.cost",
+   "prerequisiteId": "ops.monitor",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ops.env",
+   "prerequisiteId": "be.config",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.gray",
+   "prerequisiteId": "be.feature-flag",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ops.gray",
+   "prerequisiteId": "ops.cd",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.iac",
+   "prerequisiteId": "ops.cd",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ops.iac",
+   "prerequisiteId": "ops.env",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.k8s",
+   "prerequisiteId": "ops.container",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.log",
+   "prerequisiteId": "be.logging",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.monitor",
+   "prerequisiteId": "be.logging",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ops.monitor",
+   "prerequisiteId": "math.stat",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.release.mp",
+   "prerequisiteId": "fe.mp.review",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ops.release.mp",
+   "prerequisiteId": "ops.gray",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ops.rollback",
+   "prerequisiteId": "db.migration",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ops.rollback",
+   "prerequisiteId": "ops.gray",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.runbook",
+   "prerequisiteId": "ops.alert",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.secret",
+   "prerequisiteId": "be.config",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.secret",
+   "prerequisiteId": "sec.secrets",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.serverless",
+   "prerequisiteId": "be.async",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ops.serverless",
+   "prerequisiteId": "ops.container",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ops.slo",
+   "prerequisiteId": "ops.monitor",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ops.trace",
+   "prerequisiteId": "cs.net.http",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ops.trace",
+   "prerequisiteId": "ops.log",
+   "strength": "hard"
+  },
+  {
+   "topicId": "p.acceptance",
+   "prerequisiteId": "craft.test",
+   "strength": "soft"
+  },
+  {
+   "topicId": "p.acceptance",
+   "prerequisiteId": "p.scope",
+   "strength": "hard"
+  },
+  {
+   "topicId": "p.competitor",
+   "prerequisiteId": "p.user",
+   "strength": "soft"
+  },
+  {
+   "topicId": "p.experiment",
+   "prerequisiteId": "math.abtest",
+   "strength": "hard"
+  },
+  {
+   "topicId": "p.experiment",
+   "prerequisiteId": "p.metric",
+   "strength": "hard"
+  },
+  {
+   "topicId": "p.feedback",
+   "prerequisiteId": "fe.track",
+   "strength": "soft"
+  },
+  {
+   "topicId": "p.feedback",
+   "prerequisiteId": "p.metric",
+   "strength": "soft"
+  },
+  {
+   "topicId": "p.funnel",
+   "prerequisiteId": "math.sampling",
+   "strength": "soft"
+  },
+  {
+   "topicId": "p.funnel",
+   "prerequisiteId": "p.metric",
+   "strength": "hard"
+  },
+  {
+   "topicId": "p.ia",
+   "prerequisiteId": "p.user",
+   "strength": "soft"
+  },
+  {
+   "topicId": "p.interview",
+   "prerequisiteId": "math.sampling",
+   "strength": "soft"
+  },
+  {
+   "topicId": "p.interview",
+   "prerequisiteId": "p.user",
+   "strength": "hard"
+  },
+  {
+   "topicId": "p.metric",
+   "prerequisiteId": "math.stat",
+   "strength": "soft"
+  },
+  {
+   "topicId": "p.metric",
+   "prerequisiteId": "p.user",
+   "strength": "hard"
+  },
+  {
+   "topicId": "p.prioritize",
+   "prerequisiteId": "p.metric",
+   "strength": "soft"
+  },
+  {
+   "topicId": "p.prioritize",
+   "prerequisiteId": "p.scope",
+   "strength": "hard"
+  },
+  {
+   "topicId": "p.prototype",
+   "prerequisiteId": "p.ia",
+   "strength": "hard"
+  },
+  {
+   "topicId": "p.prototype",
+   "prerequisiteId": "p.scope",
+   "strength": "soft"
+  },
+  {
+   "topicId": "p.scope",
+   "prerequisiteId": "p.user",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.arch.split",
+   "prerequisiteId": "arch.api-contract",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.arch.split",
+   "prerequisiteId": "arch.boundary",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.arch.split",
+   "prerequisiteId": "arch.saga",
+   "strength": "soft"
+  },
+  {
+   "topicId": "scene.arch.split",
+   "prerequisiteId": "ops.gray",
+   "strength": "soft"
+  },
+  {
+   "topicId": "scene.mp.ai-photo",
+   "prerequisiteId": "ai.structured-output",
+   "strength": "soft"
+  },
+  {
+   "topicId": "scene.mp.ai-photo",
+   "prerequisiteId": "ai.vision",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.mp.ai-photo",
+   "prerequisiteId": "be.upload-sign",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.mp.ai-photo",
+   "prerequisiteId": "fe.mp.camera",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.mp.ai-photo",
+   "prerequisiteId": "fe.mp.upload",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.mp.compliance",
+   "prerequisiteId": "sec.cn-regulation",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.mp.compliance",
+   "prerequisiteId": "sec.content-safety",
+   "strength": "soft"
+  },
+  {
+   "topicId": "scene.mp.compliance",
+   "prerequisiteId": "sec.privacy",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.mp.observe",
+   "prerequisiteId": "ai.obs",
+   "strength": "soft"
+  },
+  {
+   "topicId": "scene.mp.observe",
+   "prerequisiteId": "fe.track",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.mp.observe",
+   "prerequisiteId": "p.funnel",
+   "strength": "soft"
+  },
+  {
+   "topicId": "scene.mp.onboarding",
+   "prerequisiteId": "fe.mp.auth",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.mp.onboarding",
+   "prerequisiteId": "fe.mp.login",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.mp.onboarding",
+   "prerequisiteId": "ui.state",
+   "strength": "soft"
+  },
+  {
+   "topicId": "scene.mp.release",
+   "prerequisiteId": "craft.code-review",
+   "strength": "soft"
+  },
+  {
+   "topicId": "scene.mp.release",
+   "prerequisiteId": "fe.mp.review",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.mp.release",
+   "prerequisiteId": "ops.release.mp",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.rag.ingest",
+   "prerequisiteId": "ai.rag.chunking",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.rag.ingest",
+   "prerequisiteId": "ai.rag.embedding",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.rag.ingest",
+   "prerequisiteId": "db.etl",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.rag.qa",
+   "prerequisiteId": "ai.prompt",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.rag.qa",
+   "prerequisiteId": "ai.rag.citation",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.rag.qa",
+   "prerequisiteId": "ai.rag.rerank",
+   "strength": "soft"
+  },
+  {
+   "topicId": "scene.rag.qa",
+   "prerequisiteId": "ai.rag.retrieval",
+   "strength": "hard"
+  },
+  {
+   "topicId": "sec.audit",
+   "prerequisiteId": "be.logging",
+   "strength": "hard"
+  },
+  {
+   "topicId": "sec.content-safety",
+   "prerequisiteId": "sec.owasp",
+   "strength": "soft"
+  },
+  {
+   "topicId": "sec.cookie",
+   "prerequisiteId": "cs.net.http",
+   "strength": "hard"
+  },
+  {
+   "topicId": "sec.csrf",
+   "prerequisiteId": "sec.cookie",
+   "strength": "hard"
+  },
+  {
+   "topicId": "sec.encryption",
+   "prerequisiteId": "cs.crypto-asym",
+   "strength": "hard"
+  },
+  {
+   "topicId": "sec.encryption",
+   "prerequisiteId": "cs.net.tls",
+   "strength": "soft"
+  },
+  {
+   "topicId": "sec.jwt",
+   "prerequisiteId": "cs.crypto-asym",
+   "strength": "hard"
+  },
+  {
+   "topicId": "sec.jwt",
+   "prerequisiteId": "cs.encoding",
+   "strength": "soft"
+  },
+  {
+   "topicId": "sec.oauth2",
+   "prerequisiteId": "cs.crypto-asym",
+   "strength": "hard"
+  },
+  {
+   "topicId": "sec.oauth2",
+   "prerequisiteId": "cs.net.http",
+   "strength": "hard"
+  },
+  {
+   "topicId": "sec.oauth2",
+   "prerequisiteId": "sec.jwt",
+   "strength": "soft"
+  },
+  {
+   "topicId": "sec.oidc",
+   "prerequisiteId": "sec.jwt",
+   "strength": "hard"
+  },
+  {
+   "topicId": "sec.oidc",
+   "prerequisiteId": "sec.oauth2",
+   "strength": "hard"
+  },
+  {
+   "topicId": "sec.owasp",
+   "prerequisiteId": "cs.net.http",
+   "strength": "soft"
+  },
+  {
+   "topicId": "sec.password",
+   "prerequisiteId": "cs.crypto-hash",
+   "strength": "hard"
+  },
+  {
+   "topicId": "sec.privacy",
+   "prerequisiteId": "sec.cn-regulation",
+   "strength": "soft"
+  },
+  {
+   "topicId": "sec.rbac",
+   "prerequisiteId": "math.logic",
+   "strength": "soft"
+  },
+  {
+   "topicId": "sec.rbac",
+   "prerequisiteId": "math.set",
+   "strength": "hard"
+  },
+  {
+   "topicId": "sec.secrets",
+   "prerequisiteId": "be.config",
+   "strength": "soft"
+  },
+  {
+   "topicId": "sec.secrets",
+   "prerequisiteId": "cs.crypto-asym",
+   "strength": "soft"
+  },
+  {
+   "topicId": "sec.sqli",
+   "prerequisiteId": "db.sql",
+   "strength": "hard"
+  },
+  {
+   "topicId": "sec.ssrf",
+   "prerequisiteId": "cs.net.http",
+   "strength": "hard"
+  },
+  {
+   "topicId": "sec.supply-chain",
+   "prerequisiteId": "craft.git",
+   "strength": "soft"
+  },
+  {
+   "topicId": "sec.supply-chain",
+   "prerequisiteId": "sec.secrets",
+   "strength": "soft"
+  },
+  {
+   "topicId": "sec.threat-model",
+   "prerequisiteId": "sec.owasp",
+   "strength": "soft"
+  },
+  {
+   "topicId": "sec.xss",
+   "prerequisiteId": "cs.encoding",
+   "strength": "soft"
+  },
+  {
+   "topicId": "sec.xss",
+   "prerequisiteId": "cs.net.http",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ui.color",
+   "prerequisiteId": "ui.type",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ui.component",
+   "prerequisiteId": "ui.color",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ui.component",
+   "prerequisiteId": "ui.layout",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ui.dark",
+   "prerequisiteId": "ui.color",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ui.dark",
+   "prerequisiteId": "ui.component",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ui.handoff",
+   "prerequisiteId": "ui.component",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ui.handoff",
+   "prerequisiteId": "ui.state",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ui.layout",
+   "prerequisiteId": "p.prototype",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ui.motion",
+   "prerequisiteId": "ui.state",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ui.nav",
+   "prerequisiteId": "p.ia",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ui.nav",
+   "prerequisiteId": "ui.component",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ui.state",
+   "prerequisiteId": "p.acceptance",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ui.state",
+   "prerequisiteId": "ui.component",
+   "strength": "hard"
+  },
+  {
+   "topicId": "ui.type",
+   "prerequisiteId": "ui.layout",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ui.usability",
+   "prerequisiteId": "p.user",
+   "strength": "soft"
+  },
+  {
+   "topicId": "ui.usability",
+   "prerequisiteId": "ui.state",
+   "strength": "hard"
+  }
+ ],
+ "rel": [
+  {
+   "from": "ai.agent",
+   "to": "ai.function-calling",
+   "type": "evolves",
+   "symmetric": false
+  },
+  {
+   "from": "ai.agent",
+   "to": "ai.mcp",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ai.cache",
+   "to": "db.cache-pattern",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "ai.cost",
+   "to": "ml.tokenizer",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ai.cost",
+   "to": "ops.cost",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "ai.cost",
+   "to": "scene.mp.ai-photo",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ai.eval.metric",
+   "to": "ml.metric",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "ai.fallback",
+   "to": "scene.mp.ai-photo",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ai.guardrail",
+   "to": "sec.content-safety",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ai.guardrail.pii",
+   "to": "db.privacy",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ai.latency",
+   "to": "ml.inference",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ai.llm.api",
+   "to": "ai.context",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ai.llm.api",
+   "to": "scene.mp.ai-photo",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ai.mcp",
+   "to": "ai.function-calling",
+   "type": "evolves",
+   "symmetric": false
+  },
+  {
+   "from": "ai.mcp",
+   "to": "ai.function-calling",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "ai.obs",
+   "to": "ai.latency",
+   "type": "diagnoses",
+   "symmetric": false
+  },
+  {
+   "from": "ai.obs",
+   "to": "ops.trace",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ai.obs",
+   "to": "scene.mp.observe",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ai.prompt",
+   "to": "ai.rag",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "ai.rag",
+   "to": "db.search",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ai.rag",
+   "to": "db.vector",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ai.rag",
+   "to": "ml.embedding",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "ai.rag",
+   "to": "ml.long-context",
+   "type": "alternative",
+   "symmetric": true
+  },
+  {
+   "from": "ai.rag",
+   "to": "ml.sft",
+   "type": "alternative",
+   "symmetric": true
+  },
+  {
+   "from": "ai.rag.chunking",
+   "to": "scene.rag.ingest",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ai.rag.citation",
+   "to": "scene.rag.qa",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ai.rag.embedding",
+   "to": "ml.embedding",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "ai.rag.embedding",
+   "to": "scene.rag.ingest",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ai.rag.retrieval",
+   "to": "db.search",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ai.rag.retrieval",
+   "to": "scene.rag.qa",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ai.speech",
+   "to": "ai.llm.api",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ai.stream",
+   "to": "cs.net.http",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "ai.stream",
+   "to": "fe.web.stream",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ai.structured-output",
+   "to": "ai.prompt",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "ai.structured-output",
+   "to": "scene.mp.ai-photo",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ai.vision",
+   "to": "ai.llm.api",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ai.vision",
+   "to": "scene.mp.ai-photo",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "arch.boundary",
+   "to": "scene.arch.split",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "arch.cache-arch",
+   "to": "db.redis",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "arch.cap",
+   "to": "arch.ha",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "arch.capacity",
+   "to": "craft.estimate",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "arch.capacity",
+   "to": "cs.complexity",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "arch.capacity",
+   "to": "ops.slo",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "arch.evolution",
+   "to": "craft.adr",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "arch.gateway",
+   "to": "be.ratelimit",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "arch.microservices",
+   "to": "arch.monolith",
+   "type": "alternative",
+   "symmetric": true
+  },
+  {
+   "from": "arch.microservices",
+   "to": "arch.monolith",
+   "type": "evolves",
+   "symmetric": false
+  },
+  {
+   "from": "arch.saga",
+   "to": "scene.arch.split",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "be.async",
+   "to": "db.redis",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "be.authn",
+   "to": "sec.jwt",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "be.authz",
+   "to": "scene.mp.onboarding",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "be.authz",
+   "to": "sec.rbac",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "be.error",
+   "to": "be.validation",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "be.error",
+   "to": "be.version",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "be.feature-flag",
+   "to": "ops.gray",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "be.http",
+   "to": "be.rpc",
+   "type": "alternative",
+   "symmetric": true
+  },
+  {
+   "from": "be.http",
+   "to": "cs.net.http",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "be.idempotency",
+   "to": "be.retry",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "be.idgen",
+   "to": "cs.binary",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "be.layering",
+   "to": "arch.layer",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "be.payment",
+   "to": "be.msg",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "be.payment",
+   "to": "be.webhook",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "be.ratelimit",
+   "to": "scene.mp.ai-photo",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "be.scheduler",
+   "to": "be.async",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "be.transaction",
+   "to": "be.concurrency",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "be.upload-sign",
+   "to": "scene.mp.ai-photo",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "be.validation",
+   "to": "be.error",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "be.webhook",
+   "to": "be.idempotency",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "craft.debug",
+   "to": "fe.error",
+   "type": "diagnoses",
+   "symmetric": false
+  },
+  {
+   "from": "craft.incident",
+   "to": "ops.runbook",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "craft.test",
+   "to": "p.acceptance",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "cs.binary",
+   "to": "math.numeric",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "cs.bst",
+   "to": "cs.hash-table",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "cs.lock",
+   "to": "db.mvcc",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "cs.net.http",
+   "to": "cs.net.http2",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "cs.net.http2",
+   "to": "cs.net.http",
+   "type": "evolves",
+   "symmetric": false
+  },
+  {
+   "from": "db.ann",
+   "to": "db.vector",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "db.cache-consistency",
+   "to": "db.redis",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "db.cache-pattern",
+   "to": "ml.kv-cache",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "db.cdn",
+   "to": "db.object",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "db.etl",
+   "to": "scene.rag.ingest",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "db.index",
+   "to": "cs.bst",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "db.index",
+   "to": "db.sql",
+   "type": "diagnoses",
+   "symmetric": false
+  },
+  {
+   "from": "db.migration",
+   "to": "ops.rollback",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "db.mvcc",
+   "to": "db.transaction",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "db.mvcc",
+   "to": "db.transaction",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "db.object",
+   "to": "scene.mp.ai-photo",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "db.privacy",
+   "to": "sec.privacy",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "db.quality",
+   "to": "ai.flywheel",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "db.redis",
+   "to": "cs.hash-table",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "db.replica",
+   "to": "db.sharding",
+   "type": "alternative",
+   "symmetric": true
+  },
+  {
+   "from": "db.sharding",
+   "to": "cs.hash-table",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "db.vector",
+   "to": "db.search",
+   "type": "evolves",
+   "symmetric": false
+  },
+  {
+   "from": "db.warehouse",
+   "to": "ml.classic",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "db.warehouse",
+   "to": "p.metric",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "fe.error",
+   "to": "scene.mp.observe",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "fe.mp.auth",
+   "to": "scene.mp.onboarding",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "fe.mp.camera",
+   "to": "scene.mp.ai-photo",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "fe.mp.cloud",
+   "to": "ops.serverless",
+   "type": "alternative",
+   "symmetric": true
+  },
+  {
+   "from": "fe.mp.login",
+   "to": "scene.mp.onboarding",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "fe.mp.login",
+   "to": "sec.oauth2",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "fe.mp.request",
+   "to": "fe.error",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "fe.mp.review",
+   "to": "scene.mp.release",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "fe.mp.share",
+   "to": "scene.mp.observe",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "fe.mp.state",
+   "to": "fe.web.storage",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "fe.mp.subpackage",
+   "to": "ops.release.mp",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "fe.mp.upload",
+   "to": "db.object",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "fe.mp.upload",
+   "to": "scene.mp.ai-photo",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "fe.track",
+   "to": "be.logging",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "fe.track",
+   "to": "p.metric",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "fe.track",
+   "to": "scene.mp.observe",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "fe.web.component",
+   "to": "ui.component",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "fe.web.css",
+   "to": "ui.layout",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "math.abtest",
+   "to": "p.experiment",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "math.numeric",
+   "to": "ml.quantization",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "math.stat",
+   "to": "ops.monitor",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "ml.classic",
+   "to": "ml.transformer",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "ml.distill",
+   "to": "ml.moe",
+   "type": "alternative",
+   "symmetric": true
+  },
+  {
+   "from": "ml.distill",
+   "to": "ml.quantization",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "ml.gpu",
+   "to": "ml.inference",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ml.inference",
+   "to": "ml.gpu",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ml.inference",
+   "to": "ml.kv-cache",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ml.inference",
+   "to": "ml.quantization",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ml.kv-cache",
+   "to": "ml.inference",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ml.lora",
+   "to": "ml.sft",
+   "type": "evolves",
+   "symmetric": false
+  },
+  {
+   "from": "ml.lora",
+   "to": "ml.sft",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "ml.metric",
+   "to": "ml.overfit",
+   "type": "diagnoses",
+   "symmetric": false
+  },
+  {
+   "from": "ml.multimodal",
+   "to": "ml.cnn",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ml.quantization",
+   "to": "ml.gpu",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ml.quantization",
+   "to": "ml.inference",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ml.transformer",
+   "to": "ml.attention",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "ml.transformer",
+   "to": "ml.rnn",
+   "type": "evolves",
+   "symmetric": false
+  },
+  {
+   "from": "ops.audit",
+   "to": "sec.audit",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "ops.ci",
+   "to": "craft.test",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "ops.container",
+   "to": "cs.os-process",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "ops.container",
+   "to": "ops.serverless",
+   "type": "alternative",
+   "symmetric": true
+  },
+  {
+   "from": "ops.gray",
+   "to": "scene.arch.split",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ops.k8s",
+   "to": "ops.container",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "ops.log",
+   "to": "be.error",
+   "type": "diagnoses",
+   "symmetric": false
+  },
+  {
+   "from": "ops.log",
+   "to": "be.logging",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ops.log",
+   "to": "ops.trace",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ops.monitor",
+   "to": "be.logging",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ops.monitor",
+   "to": "ops.alert",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ops.monitor",
+   "to": "ops.slo",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "ops.monitor",
+   "to": "scene.mp.observe",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ops.release.mp",
+   "to": "scene.mp.release",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ops.secret",
+   "to": "sec.secrets",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "ops.secret",
+   "to": "sec.secrets",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ops.serverless",
+   "to": "ops.container",
+   "type": "evolves",
+   "symmetric": false
+  },
+  {
+   "from": "ops.slo",
+   "to": "ops.alert",
+   "type": "diagnoses",
+   "symmetric": false
+  },
+  {
+   "from": "ops.trace",
+   "to": "be.logging",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "ops.trace",
+   "to": "be.timeout",
+   "type": "diagnoses",
+   "symmetric": false
+  },
+  {
+   "from": "p.funnel",
+   "to": "scene.mp.observe",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "scene.mp.ai-photo",
+   "to": "ai.fallback",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "sec.cn-regulation",
+   "to": "scene.mp.compliance",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "sec.cookie",
+   "to": "sec.jwt",
+   "type": "alternative",
+   "symmetric": true
+  },
+  {
+   "from": "sec.csrf",
+   "to": "sec.owasp",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "sec.jwt",
+   "to": "cs.crypto-asym",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "sec.jwt",
+   "to": "sec.oauth2",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "sec.password",
+   "to": "cs.crypto-hash",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "sec.privacy",
+   "to": "scene.mp.compliance",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "sec.sqli",
+   "to": "sec.owasp",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "sec.ssrf",
+   "to": "sec.owasp",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "sec.xss",
+   "to": "sec.owasp",
+   "type": "part-of",
+   "symmetric": false
+  }
+ ]
+}

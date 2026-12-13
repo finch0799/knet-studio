@@ -1,0 +1,200 @@
+# 服务端域：把业务规则变成可被并发、失败与攻击检验的接口。
+
+### be.http | 接口契约与资源设计
+kind=capability layer=2 domain=backend depth=3 level=3 vol=stable
+summary=用资源、方法、状态码、错误结构把业务能力表达成稳定契约，并写进文档。
+why=接口是端上、第三方与内部服务之间唯一的稳定边界，改错一次就要背兼容包袱。
+cando=给出一份含分页、错误码、版本与示例的接口文档; 判断一个接口该不该拆
+prereq=cs.net.http(hard)
+stack=Spring Boot:@RestController + Bean Validation; FastAPI:pydantic model + response_model; 云函数:handler 入参即契约
+anchor=A1:S4
+source=RFC 9110 方法与状态码|https://www.rfc-editor.org/rfc/rfc9110|exact
+
+### be.rpc | RPC 与 gRPC
+kind=capability layer=2 domain=backend depth=3 level=3 vol=slow
+summary=用 IDL 定义服务与消息，生成强类型客户端，适合内部高频调用。
+why=内部调用用 REST 会带来大量手写序列化与文档漂移，用 RPC 又容易把接口当本地函数。
+cando=为一个内部服务写出 proto 并处理字段兼容; 说明 RPC 与 REST 各自适合的边界
+prereq=cs.compress(hard); cs.net.http(soft)
+rel=alternative->be.http
+anchor=A1:S4
+source=gRPC 概念|https://grpc.io/docs/what-is-grpc/core-concepts/|exact
+
+### be.error | 错误码、异常边界与用户话术
+kind=capability layer=2 domain=backend depth=2 level=3 vol=stable
+summary=区分「可重试」「需用户改」「系统故障」，每一类有稳定错误码与兜底文案。
+why=把数据库异常原样抛给前端，既泄露结构又让用户看到天书。
+cando=设计三层错误分类与错误码表; 把一个 500 改写成可行动的提示
+prereq=be.http(hard)
+anchor=A1:S4
+
+### be.validation | 入参校验与边界
+kind=capability layer=2 domain=backend depth=2 level=3 vol=stable
+summary=在边界处一次性校验类型、范围、长度、格式与业务前置条件。
+why=漏校验会让脏数据进入库，后面每个读取点都要写防御代码。
+cando=为一个接口写出完整校验规则与错误返回; 指出一处可绕过校验的路径
+prereq=be.http(hard); math.logic(soft)
+anchor=A1:S4
+
+### be.authn | 认证与会话管理
+kind=capability layer=2 domain=backend depth=3 level=3 vol=stable
+summary=确认「你是谁」：签发、校验、续期、吊销会话，并处理多端登录。
+why=认证写错等于用户体系裸奔，越权与盗号都从这里开始。
+cando=画出一次登录到过期的完整状态; 说明退出登录如何让令牌立刻失效
+prereq=sec.oauth2(hard); be.http(soft)
+anchor=A1:S4
+
+### be.authz | 授权模型（RBAC / ABAC）
+kind=capability layer=2 domain=backend depth=3 level=4 vol=stable
+summary=确认「你能做什么」：角色、资源、动作与条件的组合，默认拒绝。
+why=只在前端隐藏按钮不是授权，改个请求就穿透了。
+cando=为一个资源写出角色动作矩阵; 指出一处「前端隐藏但接口可调」的越权
+prereq=be.authn(hard); sec.rbac(hard)
+anchor=A1:S4
+
+### be.idempotency | 幂等设计
+kind=capability layer=2 domain=backend depth=3 level=4 vol=stable
+summary=同一请求执行多次与一次效果相同：幂等键、唯一约束、状态机三选一或组合。
+why=网络超时后客户端重试是常态，不幂等就会重复下单、重复扣款。
+cando=为下单接口设计幂等键与冲突返回; 说明为什么「先查再写」仍有并发漏洞
+prereq=be.http(hard); cs.concurrency(soft)
+anchor=A1:S4
+
+### be.ratelimit | 限流与配额
+kind=capability layer=2 domain=backend depth=3 level=3 vol=stable
+summary=按用户、IP、接口维度限制速率，用令牌桶或滑动窗口，超限返回可重试信号。
+why=没有限流，一次爬虫或一个死循环就能把整站拖垮。
+cando=选一种算法并说明突发流量的表现; 给登录接口设计防爆破配额
+prereq=be.http(soft); cs.heap(soft)
+anchor=A1:S4
+
+### be.retry | 重试、退避与抖动
+kind=capability layer=2 domain=backend depth=3 level=3 vol=stable
+summary=只对可重试错误重试，指数退避加随机抖动，设最大次数与总预算。
+why=无脑重试会把一次故障放大成雪崩。
+cando=为一次下游调用设置重试策略; 说明重试与幂等的配套关系
+prereq=be.error(hard); cs.net.tcp(soft)
+anchor=A1:S4
+
+### be.timeout | 超时预算与级联
+kind=capability layer=2 domain=backend depth=3 level=4 vol=stable
+summary=给每个下游调用设超时，并让上游预算略大于下游之和，避免级联等待。
+why=一个没超时的下游会把线程池占满，故障从一个接口扩散到全站。
+cando=为一个三级调用链分配超时预算; 指出一处会无限等待的调用
+prereq=be.retry(soft); be.http(soft)
+anchor=A1:S4
+
+### be.async | 异步任务与消息队列
+kind=capability layer=2 domain=backend depth=3 level=4 vol=stable
+summary=把非关键路径移出请求，用队列削峰、解耦与重放。
+why=同步做图片处理与通知，接口延迟会被最慢的一步拖死。
+cando=判断一个步骤该同步还是异步; 设计一次失败重试与死信处理
+prereq=be.http(soft); cs.os-io(soft)
+anchor=A1:S4
+
+### be.webhook | 回调、验签与重放
+kind=capability layer=2 domain=backend depth=3 level=4 vol=stable
+summary=接收第三方事件：验签、去重、快速应答、异步处理、可补偿。
+why=回调会重复、会乱序、会伪造，处理不当就是重复发货与资损。
+cando=设计一个幂等且验签的回调接口; 说明为什么先返回 200 再处理
+prereq=be.http(hard); be.retry(soft)
+anchor=A1:S4
+
+### be.layering | 分层、依赖方向与边界
+kind=capability layer=2 domain=backend depth=3 level=4 vol=stable
+summary=接口层只做协议转换，领域层放规则，基础设施层放实现，依赖只向内。
+why=业务逻辑散在 controller 里，测试写不了、复用做不了、换框架等于重写。
+cando=把一个胖 controller 拆成三层; 指出一处反向依赖
+prereq=be.http(soft)
+anchor=A1:S4
+
+### be.transaction | 事务边界
+kind=capability layer=2 domain=backend depth=3 level=4 vol=stable
+summary=明确一次业务操作的事务范围，避免长事务、跨服务事务与事务内调用外部接口。
+why=事务里发消息或调 API，会出现「本地回滚了但消息已发」的不一致。
+cando=划出一个下单操作的事务边界; 指出事务内的三处危险调用
+prereq=db.transaction(hard)
+anchor=A1:S4
+
+### be.concurrency | 并发控制（乐观锁与悲观锁）
+kind=capability layer=2 domain=backend depth=4 level=4 vol=stable
+summary=用版本号或行锁控制并发写，按冲突概率与一致性要求选型。
+why=库存扣减不加控制就超卖，加错锁又会让热点行把数据库拖死。
+cando=为一个库存场景写出两种方案并比较; 说明乐观锁重试次数的上限依据
+prereq=be.transaction(hard); cs.lock(soft)
+anchor=A1:S4
+
+### be.idgen | 分布式 ID
+kind=capability layer=2 domain=backend depth=3 level=3 vol=stable
+summary=用号段、雪花或 UUIDv7 生成全局唯一且大致有序的 ID。
+why=自增 ID 在分库后冲突，UUID 作主键又会拖慢 B+ 树插入。
+cando=比较三种方案的有序性与可用性; 说明时钟回拨怎么处理
+prereq=cs.hash-table(soft); db.index(soft)
+anchor=A1:S4
+
+### be.config | 配置管理与环境隔离
+kind=capability layer=2 domain=backend depth=2 level=3 vol=stable
+summary=把环境相关值外置，区分密钥与普通配置，变更可审计可回滚。
+why=配置写死在代码里，换环境就要重新发版，密钥也会进 Git 历史。
+cando=设计一套配置分层与加载顺序; 指出一处密钥硬编码风险
+prereq=be.layering(soft)
+anchor=A1:S4
+
+### be.feature-flag | 开关、灰度与降级
+kind=capability layer=2 domain=backend depth=3 level=4 vol=stable
+summary=把「发布」与「生效」分开，按用户、比例、白名单控制，并预留关闭路径。
+why=没有开关，出问题只能回滚发版，恢复时间以分钟计。
+cando=为一个新功能设计开关与灰度阶梯; 给出一次「关掉 AI 走缓存」的降级方案
+prereq=be.config(hard)
+anchor=A1:S8
+
+### be.version | 接口版本演进与兼容
+kind=capability layer=2 domain=backend depth=3 level=4 vol=stable
+summary=只做向后兼容的增量变更，破坏性变更走新版本并给迁移窗口。
+why=客户端发布不可控，旧版本会长期存活，删字段就是删用户。
+cando=判断一次字段修改是否破坏兼容; 设计一个双版本并存的过渡期
+prereq=be.http(hard)
+anchor=A1:S4
+
+### be.upload-sign | 直传签名与文件元数据
+kind=capability layer=2 domain=backend depth=3 level=3 vol=stable
+summary=后端只签发有时效与路径限制的凭证，文件由客户端直传对象存储。
+why=文件过服务端会吃掉带宽与内存，也把大文件变成接口超时源。
+cando=设计一个最小权限的上传凭证; 说明如何防止覆盖他人文件
+prereq=be.authz(soft); cs.crypto-asym(hard)
+anchor=A1:S4
+
+### be.payment | 支付、回调与对账
+kind=capability layer=2 domain=backend depth=4 level=4 vol=slow
+summary=下单、支付、回调、发货、对账五段式，任何一段失败都能补偿。
+why=支付是资损高发区：重复回调、金额篡改、漏单都需要工程手段兜底。
+cando=画出支付状态机并标出幂等点; 说明日终对账发现差异后的处理顺序
+prereq=be.idempotency(hard); be.webhook(hard); be.authn(soft)
+anchor=A1:S9
+stack=微信支付:统一下单 + 支付回调验签; 支付宝:alipay.trade.page.pay
+source=微信支付 开发指引|https://pay.weixin.qq.com/docs/merchant/development/interface-rules/introduction.html|exact
+
+### be.msg | 订阅消息与推送
+kind=capability layer=2 domain=backend depth=2 level=2 vol=fast
+summary=按模板与用户授权发消息，处理频控、失败重试与退订。
+why=消息是召回手段，但滥用会被用户屏蔽甚至被平台处罚。
+cando=设计一条任务完成通知; 说明模板消息与订阅消息的授权差异
+prereq=be.async(soft); be.http(soft)
+anchor=A1:S9
+source=微信小程序 订阅消息|https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/subscribe-message.html|exact
+
+### be.scheduler | 定时任务与调度
+kind=capability layer=2 domain=backend depth=3 level=3 vol=stable
+summary=用 cron 或延迟队列触发周期任务，保证单实例执行与失败告警。
+why=多实例部署下不加分布式锁，同一个任务会被执行 N 次。
+cando=设计一个幂等的每日任务; 说明错过触发时间后的补偿策略
+prereq=be.async(hard)
+anchor=A1:S9
+
+### be.logging | 结构化日志与上下文
+kind=capability layer=2 domain=backend depth=2 level=3 vol=stable
+summary=一行一条 JSON，带 traceId、用户、耗时与结果，不打印敏感信息。
+why=没有上下文的日志等于没有日志，排查只能靠猜。
+cando=给一个接口补齐关键日志字段; 指出日志里的三处敏感信息
+prereq=be.http(soft)
+anchor=A1:S7

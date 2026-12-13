@@ -1,0 +1,170 @@
+# knet · 执行锚点反推式知识网络
+
+> 从「做一个小程序上线」这样的交付物出发，反推链路上的技术，长成一棵**有层次、有关系、可校验**的知识树，再通过关联边扩展成网络。
+>
+> 骨架移植自 [cn-math-taxonomy](https://github.com/xiaoyang111222/cn-math-taxonomy)（只借结构，未复制其内容）。
+
+![知识网络全景](docs/screenshot-map.png)
+
+横轴＝域（13 条知识带），纵轴＝层（越往下越基础），点大小≈被依赖数。浏览器打开 `web/graph.html` 可交互。
+
+---
+
+## 它是什么
+
+- **一套骨架**：稳定 ID → 维度坐标 → 可验收描述 → 先修 DAG → 权威来源 → 变体映射 → 校验，共 9 条可迁移原则。
+- **一套方法**：锚点 → 阶段 → 功能节点 → 机制 → 理论的「反推三步法」，含 6 个算子和 8 条反模式。
+- **一个实例**：280 个节点、472 条先修边、164 条关联边、3 个执行锚点，覆盖 AI、端、云、数据、架构、安全、产品、设计、工程素养。
+- **一套工具**：`knet.py` 负责解析、校验、统计、生成文档与可视化；`web/graph.html` 是零依赖的单文件图。
+
+---
+
+## 快速开始
+
+```bash
+python tools/knet.py validate    # 只校验，打印错误与统计
+python tools/knet.py build       # 校验 + 生成 data/*.json、web/graph.html、docs/04
+```
+
+然后用浏览器打开 `web/graph.html`（无需服务器、无外部依赖）。
+
+> 任选一个 Python 3.10+ 解释器执行即可；DSH 环境里也可以直接用它的 runtime Python。
+
+---
+
+## 目录
+
+```
+knowledgeMap/
+├─ docs/
+│  ├─ 01-源仓库骨架解剖.md      # 实测 4,412 点 / 7,068 边 / 1,158 课标，拆出 9 条原则
+│  ├─ 02-骨架迁移方案.md        # 字段映射、双图模型、目标元模型、校验规则对照
+│  ├─ 03-锚点反推法.md          # 方法：三步法 / 6 算子 / 粒度 / 收敛 / 操作规程
+│  ├─ 04-知识网络总览.md        # 自动生成：规模、分层、锚点覆盖、枢纽、最长链
+│  ├─ 05-待决策与假设.md        # 我替你做的 8 个决定 + 5 个岔路 + 风险
+│  └─ screenshot-map.png
+├─ schema/knet.schema.json      # 元模型 JSON Schema（节点/边/锚点/整图）
+├─ src/
+│  ├─ nodes/*.knet              # 13 个域的人类可编辑源文件
+│  ├─ anchors/*.knet            # 3 个执行锚点的交付链
+│  └─ edges/rel.knet            # 跨域关联边
+├─ tools/
+│  ├─ knet.py                   # 编译器 + 校验器 + 文档生成器
+│  └─ viewer_template.html      # 可视化模板
+├─ data/                        # 编译产物：nodes / edges / anchors / graph / stats
+├─ web/graph.html               # 可视化（自包含，可直接分享）
+└─ analysis/                    # 源仓库探针脚本与实测报告
+```
+
+---
+
+## 数据模型（简版）
+
+节点：
+
+```json
+{
+  "id": "be.idempotency",
+  "name": "幂等设计",
+  "kind": "capability", "layer": 2, "domain": "backend",
+  "depth": 3, "level": 4, "vol": "stable",
+  "summary": "同一请求执行多次与一次效果相同。",
+  "why": "网络超时后客户端重试是常态，不幂等就会重复下单。",
+  "cando": ["为下单接口设计幂等键与冲突返回", "说明为什么先查再写仍有并发漏洞"],
+  "prereq": [{"id": "be.http", "strength": "hard"}, {"id": "cs.concurrency", "strength": "soft"}],
+  "rel": [{"type": "contrast", "to": "be.retry"}],
+  "anchors": ["A1:S4"],
+  "sources": [{"title": "……", "confidence": "inferred"}]
+}
+```
+
+边：先修 `{topicId, prerequisiteId, strength: hard|soft, reason?}`；关联 `{from, to, type}`，8 种类型
+（`implements / alternative / part-of / uses / contrast / diagnoses / evolves / bridges`）。
+
+完整字段与语义见 [02-骨架迁移方案](docs/02-骨架迁移方案.md)。
+
+---
+
+## 源文件格式（`.knet`）
+
+```
+### be.idempotency | 幂等设计
+kind=capability layer=2 domain=backend depth=3 level=4 vol=stable
+summary=同一请求执行多次与一次效果相同。
+why=网络超时后客户端重试是常态，不幂等就会重复下单。
+cando=为下单接口设计幂等键与冲突返回; 说明为什么先查再写仍有并发漏洞
+prereq=be.http(hard); cs.concurrency(soft)
+rel=contrast->be.retry
+anchor=A1:S4
+source=Idempotency-Key 规范|https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/|exact
+```
+
+- 一行可写多个 `key=value`，工具按已知字段名切分；
+- `;` 分隔列表项（因此值里不要用 ASCII 分号）；
+- `prereq=id(hard|soft)`，缺省 hard；`rel=type->id`；
+- 编辑后跑 `build`，结构问题会立刻报错。
+
+---
+
+## 校验规则
+
+| 规则 | 错误码 |
+|---|---|
+| id 唯一、语义 ID 正则 | E01 / E02 |
+| kind / layer / domain / vol 枚举合法且相互匹配 | E03 / E04 |
+| 必填字段非空、`cando` 存在 | E05 / E20 |
+| 先修边两端存在、无自环、无重复、无层级倒挂 | E06–E09 |
+| **先修图无环**（DFS 三色） | E10 |
+| 每个节点有先修或有 `root` 说明 | E11 |
+| 无孤立节点 | E12 |
+| 关联边类型合法、端点存在 | E13 / E14 |
+| 锚点引用存在；每个阶段有节点 | E16 / E17 |
+| L3/L4 必须有 source | E19 |
+
+本仓当前：**VALIDATION PASSED**（0 error）。
+
+---
+
+## 统计（自动生成）
+
+| 指标 | 值 |
+|---|---:|
+| 节点 | 280 |
+| 先修边 | 472（hard 245 / soft 227） |
+| 关联边 | 164 |
+| 执行锚点 | 3（26 个阶段，覆盖率 100%） |
+| 锚点可达 | 254 / 280（91%） |
+| 连通分量 | 1 |
+| 最长链 | 14 层 |
+| 分层 | L1 8 / L2 187 / L3 42 / L4 43 |
+| 时效 | stable 163 / slow 79 / fast 38 |
+
+---
+
+## 设计要点（为什么不是一张普通脑图）
+
+1. **双图**：先修 DAG 负责「学什么」，关联图负责「选什么、怎么排障、和什么对照」。
+2. **层级单调**：先修边只能指向同层或更深层，从结构上保证「从交付反推理论」。
+3. **锚点倒排**：每个节点标 `A1:S3`，可以按交付阶段反查节点，也可以按节点反查服务对象。
+4. **时效轴**：`vol=fast` 的 38 个节点就是季度复审队列。
+5. **技术栈映射**：同一节点在不同栈里的落点，用 `stack` 字段表达，不复制节点。
+6. **校验即产品**：改坏结构会立刻失败，不依赖人肉 review。
+
+---
+
+## 来源与许可
+
+- 结构灵感与迁移依据：[cn-math-taxonomy](https://github.com/xiaoyang111222/cn-math-taxonomy)（CC BY-NC 4.0）。本项目**只借鉴其数据组织方式**，未复制其知识点、题目或课标文本。
+- 本仓节点内容为原创整理；`sources` 字段标注的是**该技术概念的权威出处**（RFC、论文、官方文档、经典教材），不是本项目的来源。
+- 对外分发建议沿用 **CC BY-NC 4.0**，并注明上述出处。
+
+---
+
+## 已知限制
+
+- 全部节点 `status: draft`，未做逐条外部核验（RFC/论文类除外）。
+- L2 能力节点大多没有 `sources`（只对 L3/L4 强制）。
+- 分类与软硬判定带有个人视角，需要你抽查校准。
+- 未做题库、学习进度、移动端适配、i18n。
+
+决策与下一步见 [05-待决策与假设](docs/05-待决策与假设.md)。

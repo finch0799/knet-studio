@@ -1,0 +1,118 @@
+# 工程素养域：不是某个框架的用法，而是让你能持续交付的动作。
+
+### craft.git | 版本控制与分支策略
+kind=capability layer=2 domain=craft depth=2 level=3 vol=stable
+summary=用提交历史记录意图，用分支隔离风险，用合并策略决定历史的可读性。
+why=回滚点、协作冲突、发布追溯都依赖它。历史混乱时，排查只能靠猜。
+cando=用 rebase 与 merge 各整理一次分支并说清差别; 从一次事故定位到引入问题的提交
+prereq=cs.os-io(soft)
+anchor=A1:S2
+source=Pro Git 第 3 章 分支|https://git-scm.com/book/zh/v2|exact
+
+### craft.debug | 调试与假设验证
+kind=capability layer=2 domain=craft depth=3 level=3 vol=stable
+summary=把现象收敛成可复现最小用例，用二分与观测逐个否定假设。
+why=线上问题不会自己说出原因。没有调试纪律，改一处冒出两处。
+cando=把一次线上异常缩成 20 行可复现用例; 用二分法在 10 分钟内定位引入版本
+prereq=cs.os-process(soft); craft.git(soft)
+anchor=A1:S7
+source=Debugging 第 2 章|https://debuggingrules.com/|inferred
+
+### craft.mock | 测试替身与可测性
+kind=capability layer=2 domain=craft depth=2 level=2 vol=stable
+summary=用桩、假对象、内存依赖替换外部系统，把不确定变成确定。
+why=不解决可测性，测试就只能靠手工点，回归成本会高到没人愿意改代码。
+cando=为一个依赖第三方接口的函数写出可重复的测试; 说清 mock 与 stub 的边界
+prereq=craft.debug(hard)
+anchor=A1:S7
+source=xUnit Test Patterns 第 3 章|http://xunitpatterns.com/|exact
+
+### craft.unit-test | 单元测试与断言
+kind=capability layer=2 domain=craft depth=2 level=2 vol=stable
+summary=对最小行为单元做快速、独立、可重复的验证，失败时能直接指出原因。
+why=它是重构的安全网，也是接口契约的可执行文档。
+cando=为一个含边界条件的函数写出覆盖三类的用例; 让一个失败测试只指向一个原因
+prereq=craft.mock(hard); craft.debug(soft)
+anchor=A1:S7
+source=单元测试的艺术 第 1 章|https://www.manning.com/books/the-art-of-unit-testing|exact
+
+### craft.test | 测试策略与金字塔
+kind=capability layer=2 domain=craft depth=3 level=3 vol=stable
+summary=按成本与稳定性分配单元、集成、端到端测试的比例，把验证放在最便宜的层。
+why=全押 E2E 会慢到没人跑，全押单测会漏集成问题。比例错了，质量与速度只能二选一。
+cando=为一个新功能给出三层测试清单; 指出当前测试组合里最贵且最不稳的一层
+prereq=craft.unit-test(hard)
+anchor=A1:S7
+source=Google Testing Blog 测试金字塔|https://testing.googleblog.com/2015/04/just-say-no-to-more-end-to-end-tests.html|exact
+
+### craft.refactor | 重构与坏味道
+kind=capability layer=2 domain=craft depth=3 level=3 vol=stable
+summary=在不改变外部行为的前提下改善结构，小步、可回滚、每步都有测试兜底。
+why=不重构的系统会在半年内变成没人敢改的黑箱，需求速度断崖式下降。
+cando=用「提取函数 + 内联」消除一处重复; 列出三个坏味道并各给一个最小重构动作
+prereq=craft.test(hard); craft.git(soft)
+anchor=A1:S9
+source=重构 第 2 章 坏味道|https://martinfowler.com/books/refactoring.html|exact
+
+### craft.code-review | 代码评审
+kind=capability layer=2 domain=craft depth=2 level=3 vol=stable
+summary=用他人的眼睛检查正确性、可维护性与风险，而不是检查风格。
+why=大多数生产事故在评审时就有迹可循。评审失焦，等于把风险留给线上。
+cando=给一次 PR 写出三条「可执行」的评审意见; 把一条风格意见改写成风险问题
+prereq=craft.git(hard); craft.refactor(soft)
+anchor=A1:S8
+source=Google 工程实践 代码评审|https://google.github.io/eng-practices/review/|exact
+
+### craft.doc | 技术文档与写作
+kind=capability layer=2 domain=craft depth=2 level=2 vol=stable
+summary=把「为什么这样做」写下来，让三个月后的自己和陌生人能接手。
+why=文档缺失时，知识锁在个人脑子里，人员变动就是系统风险。
+cando=为一个模块写出 README（问题、约束、用法、坑）; 把一次口头方案整理成半页设计说明
+prereq=craft.git(soft)
+anchor=A1:S8
+source=Google 技术写作指南|https://developers.google.com/tech-writing|exact
+
+### craft.adr | 架构决策记录（ADR）
+kind=capability layer=2 domain=craft depth=3 level=3 vol=stable
+summary=一页纸记录背景、选项、决定与后果，随代码一起版本化。
+why=半年后没人记得为什么选了这个方案，于是同一个坑再踩一次。
+cando=为一个选型写出含三个备选与放弃理由的 ADR; 给旧决策补一份回溯说明
+prereq=craft.doc(hard)
+anchor=A3:S0
+source=ADR 实践|https://adr.github.io/|exact
+
+### craft.estimate | 工作量估算
+kind=capability layer=2 domain=craft depth=3 level=3 vol=stable
+summary=先拆到可独立验收的粒度，再用区间与不确定性表达，而不是给一个精确的假数。
+why=估错的代价不是延期本身，而是为了赶工砍掉测试与文档，埋下后续事故。
+cando=把一个需求拆成不超过两天的任务; 给出 P50 与 P90 两个估算并说明差异来源
+prereq=p.scope(hard)
+anchor=A1:S0
+source=人月神话 第 2 章|https://www.cs.unc.edu/~carter/readings/mmm.pdf|inferred
+
+### craft.tech-selection | 技术选型
+kind=capability layer=2 domain=craft depth=3 level=4 vol=slow
+summary=在约束（团队、成本、生态、迁移代价）下比较备选，而不是比较功能列表。
+why=选型错误的成本以年计，且通常由「别人都在用」而不是「我们扛得住」驱动。
+cando=为一个场景写出三选一对比表并给出否决理由; 说清锁定风险与退出成本
+prereq=craft.adr(hard); craft.estimate(soft)
+anchor=A1:S2
+source=Technology Radar 评估方法|https://www.thoughtworks.com/radar|inferred
+
+### craft.legacy | 遗留系统改造
+kind=capability layer=2 domain=craft depth=4 level=4 vol=slow
+summary=先加护栏（测试、监控、开关）再动结构，用绞杀者模式逐步替换。
+why=大爆炸重写几乎必败，因为旧系统里的隐含规则没人写得出来。
+cando=为一个遗留模块补上最小回归护栏; 画出一条可回滚的替换路径
+prereq=craft.refactor(hard); craft.test(hard)
+anchor=A3:S0
+source=绞杀者模式|https://martinfowler.com/bliki/StranglerFigApplication.html|exact
+
+### craft.incident | 事故响应与复盘
+kind=capability layer=2 domain=craft depth=3 level=3 vol=stable
+summary=先止血再定位，按时间线复盘，落到可验证的改进项。
+why=事故会重复，除非把「为什么没早发现」变成监控与流程改动。
+cando=写出一份无责复盘（时间线、影响、根因、动作）; 把一条改进项变成可验收的监控规则
+prereq=craft.debug(hard)
+anchor=A1:S9
+source=Google SRE 第 15 章 事后总结|https://sre.google/sre-book/postmortem-culture/|exact

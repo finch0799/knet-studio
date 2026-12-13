@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local/knet/schema.json",
+  "title": "knet · 执行锚点反推式知识网络元模型",
+  "description": "抽象自 cn-math-taxonomy 的『稳定 ID + 坐标字段 + 语义字段 + 双图层 + 权威来源 + 变体映射』骨架，替换了教育域的学段/教材维度。nodes.json / edges.json / anchors.json 均应符合本 schema。",
+  "$defs": {
+    "domain": {
+      "type": "string",
+      "enum": ["product", "design", "frontend", "backend", "data", "ai-app", "ai-core", "arch", "ops", "security", "cs", "math", "craft"]
+    },
+    "layer": { "type": "integer", "minimum": 0, "maximum": 4 },
+    "kind": { "type": "string", "enum": ["anchor", "capability", "foundation"] },
+    "source": {
+      "type": "object",
+      "required": ["title", "confidence"],
+      "properties": {
+        "title": { "type": "string", "minLength": 2 },
+        "url": { "type": "string" },
+        "confidence": { "type": "string", "enum": ["exact", "inferred"], "description": "exact=原文/官方可核对；inferred=由我归纳，未逐条核实" },
+        "note": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "stackImpl": {
+      "type": "object",
+      "required": ["stack", "landing"],
+      "properties": {
+        "stack": { "type": "string", "description": "技术栈/版本，如 springboot、fastapi、微信云开发" },
+        "landing": { "type": "string", "description": "该节点在这个栈里的具体落点（类名/命令/配置项）" },
+        "note": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "node": {
+      "type": "object",
+      "required": ["id", "name", "kind", "layer", "domain", "depth", "vol", "summary", "why", "cando"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9]*(?:[.\\-][a-z0-9]+)*$", "description": "稳定语义 ID，永不复用；改名只改 name/aliases" },
+        "name": { "type": "string", "minLength": 2 },
+        "aliases": { "type": "array", "items": { "type": "string" } },
+        "kind": { "$ref": "#/$defs/kind" },
+        "layer": { "$ref": "#/$defs/layer", "description": "0 锚点 / 1 场景 / 2 功能 / 3 机制 / 4 理论" },
+        "domain": { "$ref": "#/$defs/domain" },
+        "depth": { "type": "integer", "minimum": 1, "maximum": 5, "description": "掌握门槛：1 知道概念 / 3 能独立用 / 5 能推导或权衡" },
+        "level": { "type": "integer", "minimum": 1, "maximum": 5, "description": "目标层级：1 知道 / 2 会用 / 3 会选 / 4 会设计 / 5 会排障与权衡" },
+        "vol": { "type": "string", "enum": ["stable", "slow", "fast"], "description": "时效：stable>5年 / slow 2-5年 / fast<2年" },
+        "status": { "type": "string", "enum": ["draft", "reviewed", "canonical"], "default": "draft" },
+        "summary": { "type": "string", "minLength": 8, "description": "一句话定义，写『是什么』" },
+        "why": { "type": "string", "minLength": 8, "description": "为什么在这条链路上，写『缺它会怎样』" },
+        "cando": { "type": "array", "minLength": 1, "items": { "type": "string", "minLength": 4 }, "description": "可验收动作，替代教材的 mastery_criteria" },
+        "prereq": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "strength"],
+            "properties": {
+              "id": { "type": "string" },
+              "strength": { "type": "string", "enum": ["hard", "soft"] },
+              "reason": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "rel": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["type", "to"],
+            "properties": {
+              "type": { "type": "string", "enum": ["implements", "alternative", "part-of", "uses", "contrast", "diagnoses", "evolves", "bridges"] },
+              "to": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "anchors": { "type": "array", "items": { "type": "string", "pattern": "^A[0-9]+:S[0-9]+$" }, "description": "该节点服务于哪个锚点的哪个阶段" },
+        "sources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
+        "stack": { "type": "array", "items": { "$ref": "#/$defs/stackImpl" } },
+        "root": { "type": "string", "description": "无先修时必填：为什么它是根" },
+        "layer_name": { "type": "string" },
+        "domain_name": { "type": "string" },
+        "deg_in": { "type": "integer", "minimum": 0 },
+        "deg_out": { "type": "integer", "minimum": 0 },
+        "rel_deg": { "type": "integer", "minimum": 0 },
+        "hub": { "type": "number", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "prereqEdge": {
+      "type": "object",
+      "required": ["topicId", "prerequisiteId", "strength"],
+      "properties": {
+        "topicId": { "type": "string" },
+        "prerequisiteId": { "type": "string" },
+        "strength": { "type": "string", "enum": ["hard", "soft"] },
+        "reason": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "relEdge": {
+      "type": "object",
+      "required": ["from", "to", "type", "symmetric"],
+      "properties": {
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "type": { "type": "string" },
+        "symmetric": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "anchor": {
+      "type": "object",
+      "required": ["id", "name", "story", "done", "steps"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^A[0-9]+$" },
+        "name": { "type": "string" },
+        "story": { "type": "string", "description": "一句话用户故事/交付物" },
+        "done": { "type": "string", "description": "完成的客观判据（可验收）" },
+        "non_goals": { "type": "array", "items": { "type": "string" } },
+        "steps": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "type": "object",
+            "required": ["code", "label"],
+            "properties": {
+              "code": { "type": "string", "pattern": "^S[0-9]+$" },
+              "label": { "type": "string" },
+              "goal": { "type": "string" },
+              "nodes": { "type": "array", "items": { "type": "string" } },
+              "gaps": { "type": "array", "items": { "type": "string" } }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "graph": {
+      "type": "object",
+      "required": ["schema", "generated_at", "nodes", "prereq", "rel", "anchors", "stats"],
+      "properties": {
+        "schema": { "type": "string" },
+        "generated_at": { "type": "string" },
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/node" } },
+        "prereq": { "type": "array", "items": { "$ref": "#/$defs/prereqEdge" } },
+        "rel": { "type": "array", "items": { "$ref": "#/$defs/relEdge" } },
+        "anchors": { "type": "array", "items": { "$ref": "#/$defs/anchor" } },
+        "stats": { "type": "object" }
+      }
+    }
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/node" },
+    { "$ref": "#/$defs/anchor" },
+    { "$ref": "#/$defs/graph" }
+  ]
+}

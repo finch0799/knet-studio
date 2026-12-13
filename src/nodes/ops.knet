@@ -1,0 +1,168 @@
+# 交付与运维域：把「在我机器上能跑」变成「随时能发、出事能退」。
+
+### ops.ci | 持续集成
+kind=capability layer=2 domain=ops depth=3 level=3 vol=stable
+summary=每次提交自动构建、跑测试、做静态检查，失败即阻断合并。
+why=手工回归只能覆盖记得住的部分，CI 是唯一能持续扩大的安全网。
+cando=为仓库配一条含测试与构建的流水线; 说明缓存与并行对时长的影响
+prereq=craft.git(hard); craft.test(soft)
+anchor=A1:S8
+source=GitHub Actions 文档|https://docs.github.com/actions|exact
+
+### ops.cd | 持续交付与部署流水线
+kind=capability layer=2 domain=ops depth=3 level=4 vol=stable
+summary=构建产物一次、按环境推进，部署可重复、可审计、可回滚。
+why=靠人登录服务器改文件，环境和代码就会逐渐分叉到无法解释。
+cando=画出一条从合并到生产的流水线; 说明制品与环境配置的分离点
+prereq=ops.ci(hard); be.feature-flag(soft)
+anchor=A1:S8
+
+### ops.env | 环境管理与配置分层
+kind=capability layer=2 domain=ops depth=2 level=3 vol=stable
+summary=开发、预发、生产隔离，配置按环境注入，数据不跨环境混用。
+why=在预发连生产库调试，是很多「测试数据污染线上」事故的起点。
+cando=列出三个环境的差异清单; 指出一处跨环境共享资源
+prereq=be.config(hard)
+anchor=A1:S8
+
+### ops.container | 容器与镜像
+kind=capability layer=2 domain=ops depth=3 level=3 vol=stable
+summary=把应用与依赖打成不可变镜像，用分层缓存加速构建。
+why=「环境不一致」在容器化后本应消失，但镜像里塞了构建工具与密钥就会重新出现。
+cando=写一个多阶段构建的 Dockerfile; 说明镜像层缓存为什么会失效
+prereq=cs.os-process(hard); cs.os-io(soft)
+anchor=A1:S8
+source=Docker 多阶段构建|https://docs.docker.com/build/building/multi-stage/|exact
+
+### ops.k8s | 容器编排
+kind=capability layer=2 domain=ops depth=4 level=3 vol=slow
+summary=用声明式配置管理副本、滚动更新、服务发现与资源配额。
+why=不懂 requests/limits 与探针，滚动发布就会变成滚动宕机。
+cando=为一个服务写出 Deployment 与探针配置; 说明 OOMKilled 的排查顺序
+prereq=ops.container(hard)
+anchor=A1:S8
+source=Kubernetes 概念|https://kubernetes.io/docs/concepts/|exact
+
+### ops.serverless | 云函数与事件驱动运行时
+kind=capability layer=2 domain=ops depth=3 level=3 vol=slow
+summary=按事件触发、免运维、按用量计费，代价是冷启动与执行时长限制。
+why=小团队用它可以把上线从周压到天，但长任务与有状态场景会被架构反噬。
+cando=为一个接口选云函数或常驻服务并说明理由; 说明冷启动的三种缓解
+prereq=be.async(soft); ops.container(soft)
+anchor=A1:S2
+
+### ops.iac | 基础设施即代码
+kind=capability layer=2 domain=ops depth=3 level=3 vol=slow
+summary=用代码描述网络、数据库、权限，变更走评审与计划预览。
+why=控制台点出来的资源无法复现，也无法解释「为什么生产多了一台机器」。
+cando=用 IaC 描述一次资源变更并展示 plan; 说明状态漂移怎么发现
+prereq=ops.env(hard); ops.cd(soft)
+anchor=A1:S8
+
+### ops.monitor | 指标监控与看板
+kind=capability layer=2 domain=ops depth=3 level=3 vol=stable
+summary=采集延迟、错误、流量、饱和度，按服务与接口维度做分位数看板。
+why=平均值会掩盖长尾，P99 才是用户真正感受到的那一次。
+cando=为一个接口建四黄金指标看板; 说明分位数聚合为什么不能取平均
+prereq=math.stat(hard); be.logging(soft)
+anchor=A1:S7
+source=Google SRE 第 6 章 监控分布式系统|https://sre.google/sre-book/monitoring-distributed-systems/|exact
+
+### ops.log | 日志聚合与检索
+kind=capability layer=2 domain=ops depth=2 level=3 vol=stable
+summary=集中采集、结构化解析、按 traceId 与字段检索，设保留期与成本上限。
+why=日志散在十台机器上时，排查靠 SSH 一台台 grep，时间全花在找。
+cando=搭一条采集到检索的链路; 说明日志量突然翻倍该怎么定位
+prereq=be.logging(hard)
+anchor=A1:S7
+
+### ops.trace | 链路追踪
+kind=capability layer=2 domain=ops depth=3 level=4 vol=stable
+summary=用 traceId 串起跨服务调用，记录每段耗时与状态。
+why=没有 trace，跨服务慢请求只能靠猜是哪一跳。
+cando=为一个请求注入 traceId 并还原调用树; 说明采样率与成本的关系
+prereq=ops.log(hard); cs.net.http(soft)
+anchor=A1:S7
+source=OpenTelemetry 概念|https://opentelemetry.io/docs/concepts/|exact
+
+### ops.alert | 告警、抑制与值班
+kind=capability layer=2 domain=ops depth=3 level=3 vol=stable
+summary=按症状而不是原因告警，设阈值、抑制与升级路径，避免告警疲劳。
+why=告警太多等于没有告警，值班同学会习惯性忽略。
+cando=为三个核心指标写告警规则; 说明抑制规则防止的重复通知
+prereq=ops.monitor(hard); ops.slo(soft)
+anchor=A1:S7
+
+### ops.slo | SLI、SLO 与错误预算
+kind=capability layer=2 domain=ops depth=4 level=4 vol=stable
+summary=用可观测指标定义服务质量目标，用剩余预算决定能否继续发版。
+why=没有 SLO，「稳定」就是主观感受，也无法在速度与质量间做取舍。
+cando=为一个服务定义 SLI 与 SLO; 说明预算耗尽后的三种处置
+prereq=ops.monitor(hard)
+anchor=A1:S9
+source=Google SRE 第 4 章 服务水平目标|https://sre.google/sre-book/service-level-objectives/|exact
+
+### ops.gray | 灰度、分批与放量
+kind=capability layer=2 domain=ops depth=3 level=4 vol=stable
+summary=按用户、流量或实例分批放量，每批观察指标再决定继续。
+why=全量发布等于把所有用户当测试用户，灰度是把风险切成可控小块。
+cando=设计一个 1%→10%→50% 的放量方案; 说明每批的观察窗口与回滚条件
+prereq=ops.cd(hard); be.feature-flag(soft)
+anchor=A1:S8; A2:S6
+
+### ops.rollback | 回滚与数据兼容
+kind=capability layer=2 domain=ops depth=3 level=4 vol=stable
+summary=代码可回滚，数据与消息格式必须做到「新旧版本都能读」。
+why=只回滚代码而数据库已改字段，回滚后会直接报错。
+cando=为一次发版写出回滚步骤; 说明扩展-迁移-收缩三段式
+prereq=ops.gray(hard); db.migration(soft)
+anchor=A1:S8; A3:S6
+
+### ops.backup | 容灾与恢复演练
+kind=capability layer=2 domain=ops depth=3 level=3 vol=stable
+summary=定义 RPO/RTO，做异地备份与定期切换演练。
+why=没演练过的容灾方案，在真故障时往往发现缺权限或缺依赖。
+cando=写出一次恢复演练脚本; 说明 RPO 与备份频率的关系
+prereq=db.backup(hard)
+anchor=A1:S8; A3:S6
+
+### ops.secret | 运行时密钥与权限最小化
+kind=capability layer=2 domain=ops depth=3 level=3 vol=stable
+summary=用角色与临时凭证授权，运行时注入密钥，定期轮换。
+why=长期 AK 写进配置文件，一旦泄露就是整账号沦陷。
+cando=把一个长期密钥改成临时凭证; 说明最小权限策略怎么写
+prereq=be.config(hard); sec.secrets(hard)
+anchor=A1:S10
+
+### ops.cost | 云成本与单位经济
+kind=capability layer=2 domain=ops depth=3 level=3 vol=slow
+summary=按服务拆成本，盯住存储、带宽、模型调用三类大头，设预算告警。
+why=不拆成本就不知道哪个功能在亏钱，增长会放大亏损。
+cando=算出一个功能的单位成本; 给出三条降本措施与预期幅度
+prereq=ops.monitor(soft)
+anchor=A1:S9
+
+### ops.release.mp | 小程序发布与版本管理
+kind=capability layer=2 domain=ops depth=3 level=3 vol=fast
+summary=体验版、审核版、线上版分离，版本号与后端兼容策略一起规划。
+why=小程序审核不可控，后端必须能同时服务旧版本客户端。
+cando=写出一次发布的版本与兼容检查清单; 说明为什么后端不能先删字段
+prereq=ops.gray(soft); fe.mp.review(soft)
+anchor=A1:S8
+
+### ops.audit | 合规留痕与审计
+kind=capability layer=2 domain=ops depth=3 level=3 vol=slow
+summary=保留发布、权限变更、数据访问的记录，满足审计与追溯要求。
+why=监管检查时要的是证据链，不是「我们很重视安全」。
+cando=列出需要留痕的三类操作; 说明日志保留期与隐私的冲突
+prereq=sec.audit(hard); be.logging(soft)
+anchor=A1:S10
+
+### ops.runbook | 值班手册与故障演练
+kind=capability layer=2 domain=ops depth=3 level=3 vol=stable
+summary=把常见故障写成可执行步骤，定期演练并更新。
+why=凌晨三点没人愿意读架构文档，只会照着手册做。
+cando=为一个核心依赖写故障手册; 组织一次 30 分钟演练并记录卡点
+prereq=ops.alert(hard)
+anchor=A1:S9
+

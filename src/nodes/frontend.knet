@@ -1,0 +1,217 @@
+# 端上开发域：小程序 / Web / 跨端。层 2 = 能写能发，层 3 的机制在别处。
+
+### fe.mp.runtime | 小程序双线程模型
+kind=capability layer=2 domain=frontend depth=3 level=3 vol=slow
+summary=逻辑层跑在 JSCore、渲染层跑在 WebView，两者通过消息通信，setData 是跨线程拷贝。
+why=不理解为啥 setData 会卡，就会把所有数据塞进一次更新，页面直接掉帧。
+cando=解释一次 setData 从调用到渲染的完整路径; 把一个 200ms 的更新拆成可感知的三段
+prereq=cs.os-process(soft); cs.net.http(soft)
+anchor=A1:S3
+source=微信小程序 运行机制|https://developers.weixin.qq.com/miniprogram/dev/framework/runtime/operating-mechanism.html|exact
+
+### fe.mp.page | 页面、生命周期与路由
+kind=capability layer=2 domain=frontend depth=2 level=3 vol=slow
+summary=页面由 onLoad、onShow、onReady 等钩子驱动，路由栈有层数与传参限制。
+why=把初始化写在 onShow 会导致每次返回都重复请求，把大数据塞进 URL 会直接失败。
+cando=画出一次「A→B→返回」的钩子顺序; 说明页面栈上限对导航设计的影响
+prereq=fe.mp.runtime(hard)
+anchor=A1:S3
+source=微信小程序 页面生命周期|https://developers.weixin.qq.com/miniprogram/dev/framework/app-service/page.html|exact
+
+### fe.mp.component | 自定义组件与通信
+kind=capability layer=2 domain=frontend depth=3 level=3 vol=slow
+summary=用 properties、events、slot 组合组件，父传子用属性、子传父用事件。
+why=组件边界不清时，数据流会变成双向乱改，最后没人敢动那个文件夹。
+cando=抽一个受控组件并说明单向数据流; 指出一处通过修改引用类型造成的隐式耦合
+prereq=fe.web.component(hard); fe.mp.page(soft)
+anchor=A1:S3
+source=微信小程序 自定义组件|https://developers.weixin.qq.com/miniprogram/dev/framework/custom-component/|exact
+
+### fe.mp.state | 页面状态与全局状态
+kind=capability layer=2 domain=frontend depth=3 level=3 vol=slow
+summary=区分「页面内状态」与「跨页共享状态」，后者才需要全局 store 或缓存。
+why=所有状态都塞全局，页面之间会互相污染，返回时数据对不上。
+cando=给一个功能划出本地态与共享态的边界; 用一次返回操作验证状态一致性
+prereq=fe.mp.component(hard)
+anchor=A1:S3
+source=微信小程序 状态管理实践|https://developers.weixin.qq.com/miniprogram/dev/framework/|inferred
+
+### fe.mp.login | 小程序登录（code 换 openid）
+kind=capability layer=2 domain=frontend depth=3 level=3 vol=slow
+summary=前端 wx.login 拿一次性 code，后端用 code 加 appsecret 换 openid 与 session_key。
+why=登录是用户体系的地基，写错会出现「同一个人两个账号」或会话被伪造。
+cando=画出 code→session 的完整时序并标出密钥所在位置; 说明为什么 code 不能复用
+prereq=sec.oauth2(hard); fe.mp.runtime(soft)
+anchor=A1:S3
+source=微信小程序 登录流程|https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/login.html|exact
+
+### fe.mp.auth | 授权、隐私弹窗与用户信息
+kind=capability layer=2 domain=frontend depth=2 level=3 vol=slow
+summary=相机、相册、位置等能力要用户显式授权，拒绝后要给出可恢复的引导。
+why=不给拒绝路径，用户点一次「拒绝」就永久卡死，还会拉低审核通过率。
+cando=为一个权限设计允许、拒绝、永不询问三条路径; 说明隐私弹窗与授权的关系
+prereq=fe.mp.login(hard); sec.privacy(hard)
+anchor=A1:S3
+source=微信小程序 授权|https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/authorize.html|exact
+
+### fe.mp.request | 请求封装与错误处理
+kind=capability layer=2 domain=frontend depth=2 level=3 vol=slow
+summary=统一封装域名、超时、重试、鉴权头与错误码，把网络细节收敛到一个文件。
+why=每个页面各写一遍请求，超时与登录失效的处理就会各漏一处。
+cando=封装一个带超时、重试与 401 跳转的请求函数; 说明为什么重试要区分幂等
+prereq=cs.net.http(hard); fe.mp.runtime(soft)
+anchor=A1:S3
+source=微信小程序 wx.request|https://developers.weixin.qq.com/miniprogram/dev/api/network/request/wx.request.html|exact
+
+### fe.mp.camera | 相机、相册与图片处理
+kind=capability layer=2 domain=frontend depth=2 level=2 vol=slow
+summary=用 camera 组件或 chooseMedia 取图，注意尺寸、方向、格式与压缩。
+why=原图动辄 5MB，直接上传会拖垮弱网体验并放大存储成本。
+cando=实现拍照后压缩到 1MB 内并保持方向正确; 说明 EXIF 旋转导致图片倒置的原因
+prereq=fe.mp.page(soft)
+anchor=A1:S3
+source=微信小程序 camera 组件|https://developers.weixin.qq.com/miniprogram/dev/component/camera.html|exact
+
+### fe.mp.upload | 文件上传与直传
+kind=capability layer=2 domain=frontend depth=3 level=3 vol=slow
+summary=小文件走表单上传，大文件走「后端签名 + 直传对象存储」，避免流量过服务端。
+why=图片走业务服务器会让带宽与内存成为瓶颈，还会拖慢接口响应。
+cando=实现一次签名直传并处理失败重试; 说明分片上传与断点续传的关键状态
+prereq=fe.mp.request(hard); be.upload-sign(hard)
+anchor=A1:S3
+source=对象存储 直传实践|https://developer.qiniu.com/kodo/|inferred
+
+### fe.mp.render | 列表渲染与长列表性能
+kind=capability layer=2 domain=frontend depth=3 level=3 vol=slow
+summary=减少节点数与 setData 体积，长列表用分页或虚拟列表，图片懒加载。
+why=一次性渲染 500 条会在低端机上直接白屏，用户以为应用坏了。
+cando=把一次 500 条渲染改成虚拟列表; 用 setData 体积解释一次卡顿
+prereq=fe.mp.page(hard); cs.cache-locality(soft)
+anchor=A1:S3
+source=微信小程序 性能优化|https://developers.weixin.qq.com/miniprogram/dev/framework/performance/tips.html|exact
+
+### fe.mp.startup | 启动性能与首屏
+kind=capability layer=2 domain=frontend depth=3 level=4 vol=slow
+summary=控制包体、并行请求、缓存首屏数据、延迟非关键初始化。
+why=首屏超过 2 秒，用户流失会明显上升，且与包体大小强相关。
+cando=给出一次启动耗时的分段拆解; 把首屏请求从串行改成并行并量化收益
+prereq=fe.mp.runtime(hard); fe.web.bundler(soft)
+anchor=A1:S3
+source=微信小程序 启动性能|https://developers.weixin.qq.com/miniprogram/dev/framework/performance/tips/start_performance.html|exact
+
+### fe.mp.subpackage | 分包与包体治理
+kind=capability layer=2 domain=frontend depth=3 level=3 vol=slow
+summary=主包只留首屏必需，其余按路由拆分包，图片与字体放 CDN。
+why=主包超限直接无法上传，审核也会因体积与无关能力被拒。
+cando=画出一次分包划分并说明加载时机; 指出主包里可移出的三样东西
+prereq=fe.mp.startup(hard)
+anchor=A1:S8
+source=微信小程序 分包加载|https://developers.weixin.qq.com/miniprogram/dev/framework/subpackages/basic.html|exact
+
+### fe.mp.review | 审核规范与提审
+kind=capability layer=2 domain=frontend depth=3 level=3 vol=fast
+summary=按平台规范准备类目、隐私协议、内容安全与功能完整性，避开常见拒审点。
+why=审核被拒一次就是几天，且原因常是「功能不完整」「诱导分享」这类非技术项。
+cando=列出一份提审前检查清单; 指出一个会被判定为诱导分享的设计
+prereq=sec.content-safety(soft); sec.privacy(hard)
+anchor=A1:S8
+source=微信小程序 运营规范|https://developers.weixin.qq.com/miniprogram/product/|exact
+
+### fe.mp.cloud | 云开发与 Serverless 后端
+kind=capability layer=2 domain=frontend depth=2 level=2 vol=slow
+summary=用云函数、云数据库、云存储替代自建服务，按调用计费、免运维。
+why=小团队用它可以把上线时间从两周压到两天，但冷启动与锁定要提前认。
+cando=用云函数实现一个写库接口; 对比自建方案在成本与锁定上的差异
+prereq=fe.mp.runtime(soft)
+anchor=A1:S2
+source=微信云开发 文档|https://developers.weixin.qq.com/miniprogram/dev/wxcloud/basis/getting-started.html|exact
+
+### fe.mp.share | 分享、订阅消息与增长入口
+kind=capability layer=2 domain=frontend depth=2 level=2 vol=fast
+summary=用分享卡片、订阅消息、扫码跳转把用户带回产品，注意平台对诱导的限制。
+why=没有回访入口，小程序就是一次性工具，留存曲线第二天就归零。
+cando=设计一条分享→回流→二次使用的闭环; 说明订阅消息为什么要用户主动授权
+prereq=fe.mp.page(soft); p.funnel(soft)
+anchor=A1:S9
+source=微信小程序 分享|https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/share.html|exact
+
+### fe.web.component | 组件化与虚拟 DOM
+kind=capability layer=2 domain=frontend depth=3 level=3 vol=slow
+summary=用声明式描述 UI，框架比对差异后最小化更新真实 DOM。
+why=不懂 diff 与 key，就会写出「输入框失焦」「列表错位」这类玄学 bug。
+cando=解释 key 缺失导致的状态错位; 把一个手写 DOM 操作改成声明式渲染
+prereq=cs.tree(soft)
+anchor=A1:S2
+source=React 文档 协调|https://react.dev/learn/preserving-and-resetting-state|exact
+
+### fe.web.bundler | 构建、打包与产物
+kind=capability layer=2 domain=frontend depth=3 level=3 vol=slow
+summary=把模块图打成一个或多个产物，处理转译、压缩、拆分与缓存指纹。
+why=构建配置错了会出现「本地好的线上白屏」，通常是路径、环境变量或分包问题。
+cando=从一次白屏排查到产物差异; 解释 contenthash 与长期缓存的关系
+prereq=cs.compress(soft)
+anchor=A1:S2
+source=Vite 构建指南|https://vitejs.dev/guide/build.html|exact
+
+### fe.web.css | 布局、响应式与层叠
+kind=capability layer=2 domain=frontend depth=2 level=3 vol=stable
+summary=用盒模型、flex/grid 与媒体查询表达布局意图，用层叠与优先级控制覆盖。
+why=靠 hack 调布局，改一处崩三处，移动端适配会变成噩梦。
+cando=用 grid 实现一个两栏自适应布局; 解释一次样式不生效的层叠原因
+prereq=ui.layout(hard)
+anchor=A1:S2
+source=MDN CSS 布局|https://developer.mozilla.org/zh-CN/docs/Web/CSS/CSS_layout|exact
+
+### fe.web.a11y | 可访问性
+kind=capability layer=2 domain=frontend depth=3 level=2 vol=stable
+summary=用语义标签、键盘可达、对比度与读屏标签让更多人能用。
+why=只支持鼠标与正常视力，等于主动排除一部分用户，也可能触碰合规要求。
+cando=用键盘完成一次核心任务; 给一个图标按钮补上可读名称
+prereq=ui.color(hard); ui.usability(soft)
+anchor=A1:S2
+source=WCAG 2.2 快速参考|https://www.w3.org/WAI/WCAG22/quickref/|exact
+
+### fe.web.stream | 流式输出与 SSE
+kind=capability layer=2 domain=frontend depth=3 level=3 vol=slow
+summary=用 SSE 或分块传输把生成结果边算边显示，降低首字延迟。
+why=大模型一次生成要十几秒，不流式用户会以为卡死并反复点击。
+cando=实现一个可中断的 SSE 渲染; 处理断线重连与半截 Markdown
+prereq=cs.net.http(hard); fe.mp.request(soft)
+anchor=A1:S6
+source=MDN 使用服务器发送事件|https://developer.mozilla.org/zh-CN/docs/Web/API/Server-sent_events/Using_server-sent_events|exact
+
+### fe.web.storage | 本地存储、缓存与离线
+kind=capability layer=2 domain=frontend depth=2 level=2 vol=stable
+summary=按生命周期选择内存、会话、本地与缓存存储，并处理容量与失效。
+why=把 token 放错地方会带来安全问题，把大对象塞 localStorage 会拖慢启动。
+cando=为一个场景选择存储介质并说明失效策略; 指出一处本地缓存导致的脏数据
+prereq=cs.os-io(soft)
+anchor=A1:S2
+source=MDN Web Storage API|https://developer.mozilla.org/zh-CN/docs/Web/API/Web_Storage_API|exact
+
+### fe.error | 端上错误监控与兜底
+kind=capability layer=2 domain=frontend depth=3 level=3 vol=slow
+summary=捕获 JS 异常、资源失败、接口错误与白屏，带上下文上报并可降级。
+why=用户不会告诉你白屏了，他们只会卸载。
+cando=接入一次白屏检测并还原用户操作路径; 为一个失败模块设计降级 UI
+prereq=craft.debug(hard); be.logging(soft)
+anchor=A1:S7
+source=Sentry 前端错误监控|https://docs.sentry.io/platforms/javascript/|inferred
+
+### fe.track | 埋点、指标与上报
+kind=capability layer=2 domain=frontend depth=3 level=3 vol=stable
+summary=按事件模型定义埋点（谁、何时、做了什么、结果），保证口径与后端一致。
+why=埋点口径不一致，产品与数据会各说各话，最后谁都不信数据。
+cando=为一个核心任务设计事件表; 指出一处会重复上报的埋点
+prereq=p.metric(hard); be.logging(soft)
+anchor=A1:S9
+source=行为埋点设计规范|https://segment.com/docs/|inferred
+
+### fe.cross | 跨端方案与取舍
+kind=capability layer=2 domain=frontend depth=3 level=3 vol=slow
+summary=原生、WebView、编译型跨端（Taro/uni-app）、自绘引擎（Flutter）各有代价。
+why=选型只看「一套代码多端跑」，忽略包体、性能与原生能力，后期会被迫重写。
+cando=为三个端给出选型对比与放弃理由; 说明一次跨端方案的能力缺口
+prereq=fe.mp.runtime(soft); fe.web.component(soft)
+anchor=A1:S2
+source=Taro 多端开发|https://docs.taro.zone/docs/|inferred

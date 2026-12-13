@@ -1,0 +1,2766 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>knet · 图谱全景与回溯依赖树</title>
+<style>
+  :root {
+    --bg: #080c12;
+    --bg-dot: rgba(148, 163, 184, 0.10);
+    --bg2: #0f1621;
+    --bg3: #162031;
+    --card: #131c2a;
+    --line: #1f2e42;
+    --line2: #2e435e;
+    --text: #e8f0f8;
+    --text2: #b4c5d8;
+    --muted: #748aa2;
+    --accent: #38bdf8;
+    --accent-bg: rgba(56, 189, 248, 0.14);
+    --hard: #fb923c;
+    --soft: #60a5fa;
+    --rel: #c084fc;
+    --down: #34d399;
+    --gold: #fbbf24;
+    --shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+  }
+  body.light {
+    --bg: #f6f8fc;
+    --bg-dot: rgba(100, 116, 139, 0.16);
+    --bg2: #ffffff;
+    --bg3: #eef3f9;
+    --card: #ffffff;
+    --line: #d8e2ee;
+    --line2: #bccde0;
+    --text: #0f172a;
+    --text2: #334155;
+    --muted: #64748b;
+    --accent: #0284c7;
+    --accent-bg: rgba(2, 132, 199, 0.10);
+    --hard: #ea580c;
+    --soft: #2563eb;
+    --rel: #9333ea;
+    --down: #059669;
+    --gold: #d97706;
+    --shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%; margin: 0;
+    background: var(--bg); color: var(--text);
+    font: 13px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+
+  /* ---------- Topbar ---------- */
+  #topbar {
+    height: 52px; flex: none;
+    background: var(--bg2); border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 14px; z-index: 30;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 8px;
+    font-weight: 700; font-size: 14px; white-space: nowrap; cursor: pointer;
+  }
+  .brand-mark {
+    width: 24px; height: 24px; border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, #38bdf8, #6366f1);
+    display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 800;
+    box-shadow: 0 0 12px rgba(56,189,248,0.45);
+  }
+  .brand small { font-weight: 400; color: var(--muted); font-size: 11px; }
+  .vdiv { width: 1px; height: 22px; background: var(--line); flex: none; }
+
+  .seg {
+    display: inline-flex; background: var(--bg); border: 1px solid var(--line);
+    border-radius: 9px; padding: 2px; gap: 2px; flex: none;
+  }
+  .seg button {
+    border: 0; background: transparent; color: var(--muted);
+    padding: 5px 12px; border-radius: 7px; font-size: 12px; font-weight: 500;
+    cursor: pointer; white-space: nowrap;
+  }
+  .seg button:hover { color: var(--text); }
+  .seg button.active {
+    background: var(--accent-bg); color: var(--accent);
+    box-shadow: inset 0 0 0 1px rgba(56,189,248,0.32);
+    font-weight: 600;
+  }
+
+  .search-wrap { position: relative; flex: 1; max-width: 300px; min-width: 150px; }
+  .search-wrap input {
+    width: 100%; background: var(--bg); border: 1px solid var(--line);
+    color: var(--text); border-radius: 8px; padding: 6px 28px 6px 10px;
+    font-size: 12px; outline: none;
+  }
+  .search-wrap input:focus { border-color: var(--accent); }
+  .search-kbd {
+    position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
+    font-size: 10px; color: var(--muted); background: var(--bg2);
+    border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; pointer-events: none;
+  }
+  #search-drop {
+    position: absolute; top: calc(100% + 6px); left: 0; right: 0;
+    background: var(--bg2); border: 1px solid var(--line2);
+    border-radius: 10px; box-shadow: var(--shadow);
+    max-height: 360px; overflow-y: auto; display: none; z-index: 60; padding: 4px;
+  }
+  .s-item {
+    display: flex; align-items: center; gap: 8px; padding: 7px 9px;
+    border-radius: 6px; cursor: pointer;
+  }
+  .s-item:hover, .s-item.act { background: var(--bg3); }
+  .s-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .s-main { min-width: 0; flex: 1; }
+  .s-name { font-size: 12px; color: var(--text); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .s-meta { font-size: 10px; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
+
+  .btn {
+    border: 1px solid var(--line); background: var(--bg); color: var(--text2);
+    border-radius: 7px; padding: 5px 10px; font-size: 12px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--line2); color: var(--text); background: var(--bg3); }
+  .btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+  .btn.gold { border-color: rgba(251,191,36,0.32); color: var(--gold); }
+  .btn.gold.active { background: rgba(251,191,36,0.16); border-color: var(--gold); }
+  .btn.primary { border-color: var(--accent); background: var(--accent); color: #05131f; font-weight: 600; }
+  body.light .btn.primary { color: #fff; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.sm { padding: 3px 8px; font-size: 11px; }
+
+  .menu-wrap { position: relative; flex: none; }
+  .popover {
+    position: absolute; top: calc(100% + 8px); right: 0;
+    background: var(--bg2); border: 1px solid var(--line2);
+    border-radius: 10px; box-shadow: var(--shadow);
+    padding: 8px; min-width: 270px; display: none; z-index: 55;
+  }
+  .popover.open { display: block; }
+  .pop-title {
+    font-size: 10px; text-transform: uppercase; letter-spacing: 1px;
+    color: var(--muted); padding: 4px 6px 6px; font-weight: 700;
+  }
+  .pop-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 7px 9px; border-radius: 6px; cursor: pointer; font-size: 12px; color: var(--text2);
+  }
+  .pop-item:hover { background: var(--bg3); color: var(--text); }
+  .pop-item small { color: var(--muted); font-size: 10px; }
+
+  /* ---------- Neo4j-style Label & Relation Ribbon ---------- */
+  #labelbar {
+    flex: none; background: var(--bg2); border-bottom: 1px solid var(--line);
+    padding: 5px 12px; display: flex; align-items: center; gap: 5px;
+    overflow-x: auto; scrollbar-width: none; z-index: 25;
+  }
+  #labelbar::-webkit-scrollbar { display: none; }
+  .l-pill {
+    flex: none; display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 7px; border-radius: 99px; font-size: 10.5px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text2);
+    user-select: none;
+  }
+  .l-pill:hover { border-color: var(--line2); color: var(--text); }
+  .l-pill.on { border-color: currentColor; background: rgba(255,255,255,0.04); }
+  .l-pill.off { opacity: 0.34; }
+  .l-pill .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .l-pill em { font-style: normal; font-size: 10px; opacity: .68; }
+  .l-sep { width: 1px; height: 16px; background: var(--line); flex: none; margin: 0 2px; }
+
+  /* ---------- Tree Context Bar (shown in Tree mode) ---------- */
+  #treebar {
+    display: none; flex: none; background: var(--bg2); border-bottom: 1px solid var(--line);
+    padding: 7px 14px; align-items: center; gap: 8px; flex-wrap: wrap; z-index: 25;
+  }
+  #treebar.show { display: flex; }
+  .tb-root-title { font-size: 13px; font-weight: 700; color: var(--accent); display: flex; align-items: center; gap: 6px; }
+  .tb-spacer { flex: 1; }
+
+  /* ---------- Main Stage ---------- */
+  #work { flex: 1; display: flex; min-height: 0; position: relative; }
+  #stage { flex: 1; position: relative; overflow: hidden; min-width: 0; }
+  #c { display: block; width: 100%; height: 100%; cursor: grab; }
+  #c.dragging { cursor: grabbing; }
+  #c.pointer { cursor: pointer; }
+  #c.crosshair { cursor: crosshair; }
+
+  /* ---------- Floating Overlays ---------- */
+  #path-banner {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    background: var(--bg2); border: 1px solid var(--accent);
+    border-radius: 10px; padding: 7px 13px; box-shadow: var(--shadow);
+    display: none; align-items: center; gap: 10px; z-index: 22; font-size: 12px;
+  }
+  #path-banner.show { display: flex; }
+
+  #floatbar {
+    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+    background: var(--bg2); border: 1px solid var(--line2);
+    border-radius: 12px; padding: 8px 12px; box-shadow: var(--shadow);
+    display: none; flex-direction: column; gap: 6px;
+    max-width: min(820px, calc(100% - 260px)); z-index: 20;
+  }
+  #floatbar.show { display: flex; }
+  .fb-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .fb-title { font-size: 12px; font-weight: 600; color: var(--text); }
+  .fb-meta { font-size: 11px; color: var(--muted); }
+  .fb-chain {
+    display: flex; align-items: center; gap: 4px; overflow-x: auto;
+    padding-top: 4px; border-top: 1px solid var(--line); font-size: 11px; scrollbar-width: none;
+  }
+  .tc-node {
+    flex: none; padding: 2px 7px; border-radius: 5px;
+    background: var(--bg); border: 1px solid var(--line);
+    color: var(--text2); cursor: pointer; white-space: nowrap;
+  }
+  .tc-node:hover { border-color: var(--accent); color: var(--accent); }
+  .tc-node.cur { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+
+  #zoomctl {
+    position: absolute; left: 14px; bottom: 16px;
+    display: flex; flex-direction: column; gap: 4px; z-index: 18;
+  }
+  .zbtn {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: var(--bg2); border: 1px solid var(--line);
+    color: var(--text2); font-size: 14px; cursor: pointer;
+    display: grid; place-items: center; box-shadow: var(--shadow);
+  }
+  .zbtn:hover { border-color: var(--line2); color: var(--text); background: var(--bg3); }
+  .zbtn.txt { font-size: 11px; font-weight: 600; }
+
+  #legend {
+    position: absolute; right: 14px; bottom: 16px;
+    background: var(--bg2); border: 1px solid var(--line);
+    border-radius: 10px; padding: 8px 11px; box-shadow: var(--shadow);
+    font-size: 10.5px; color: var(--muted); z-index: 18;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .lg-row { display: flex; align-items: center; gap: 7px; }
+  .lg-line { width: 16px; height: 2px; border-radius: 2px; }
+  .lg-dash { width: 16px; height: 0; border-top: 2px dashed; }
+
+  #hint {
+    position: absolute; left: 56px; bottom: 16px;
+    font-size: 11px; color: var(--muted); pointer-events: none;
+    background: rgba(15, 22, 33, 0.78); padding: 5px 10px; border-radius: 8px;
+    border: 1px solid var(--line);
+  }
+  body.light #hint { background: rgba(255,255,255,0.88); }
+  #hint.hide { display: none; }
+
+  #tip {
+    position: absolute; top: 0; left: 0; pointer-events: none;
+    background: var(--bg2); border: 1px solid var(--line2);
+    border-radius: 9px; padding: 8px 11px; font-size: 11.5px;
+    max-width: 295px; opacity: 0; visibility: hidden; z-index: 45; box-shadow: var(--shadow);
+    transition: opacity .12s ease; will-change: transform, opacity;
+  }
+  #tip.show { opacity: 1; visibility: visible; }
+  #tip .t-head { font-weight: 700; color: var(--text); margin-bottom: 2px; }
+  #tip .t-sub { font-size: 10.5px; color: var(--muted); margin-bottom: 4px; font-family: ui-monospace, Consolas, monospace; }
+  #tip .t-sum { font-size: 11px; color: var(--text2); line-height: 1.45; }
+
+  /* ---------- Right Inspector Drawer ---------- */
+  #panel {
+    width: 372px; flex: none;
+    background: var(--bg2); border-left: 1px solid var(--line);
+    overflow-y: auto; padding: 18px 18px 28px;
+    display: none; z-index: 24;
+  }
+  #panel.open { display: block; }
+  .p-top { display: flex; align-items: flex-start; gap: 10px; }
+  .p-orb { width: 14px; height: 14px; border-radius: 50%; margin-top: 5px; flex: none; box-shadow: 0 0 10px currentColor; }
+  .p-title-wrap { flex: 1; min-width: 0; }
+  .p-title-wrap h2 { margin: 0 0 2px; font-size: 17px; line-height: 1.3; }
+  .p-id { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--muted); }
+  .p-close { border: 0; background: transparent; color: var(--muted); font-size: 18px; cursor: pointer; padding: 0 4px; }
+  .p-close:hover { color: var(--text); }
+  .badges { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0 12px; }
+  .badge {
+    font-size: 10.5px; padding: 2px 8px; border-radius: 99px;
+    background: var(--bg); border: 1px solid var(--line); color: var(--text2);
+  }
+  .badge.accent { color: var(--accent); border-color: rgba(56,189,248,0.4); background: var(--accent-bg); }
+  .badge.fast { color: var(--hard); border-color: rgba(251,146,60,0.4); }
+  .badge.root { color: var(--down); border-color: rgba(52,211,153,0.4); }
+  .p-actions { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+
+  .sec { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .sec h3 { margin: 0 0 7px; font-size: 10.5px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .sec p { margin: 0; color: var(--text2); font-size: 12.5px; line-height: 1.6; }
+  .cando-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+  .cando-list li { position: relative; padding-left: 17px; font-size: 12px; color: var(--text2); }
+  .cando-list li::before { content: "✓"; position: absolute; left: 0; color: var(--down); font-weight: 700; }
+  .chip-list { display: flex; flex-wrap: wrap; gap: 5px; }
+  .nchip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 8px; border-radius: 6px; font-size: 11.5px;
+    background: var(--bg); border: 1px solid var(--line);
+    color: var(--text2); cursor: pointer;
+  }
+  .nchip:hover { border-color: var(--accent); color: var(--accent); }
+  .nchip .tag { font-size: 9.5px; padding: 0 4px; border-radius: 3px; }
+  .nchip .tag.hard { background: rgba(251,146,60,0.18); color: var(--hard); }
+  .nchip .tag.soft { background: rgba(96,165,250,0.16); color: var(--soft); }
+  .nchip .tag.rel { background: rgba(192,132,252,0.16); color: var(--rel); }
+
+  .mini-chain {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px;
+  }
+  .mc-arr { color: var(--muted); font-size: 10px; }
+  .kv { display: grid; grid-template-columns: 74px 1fr; gap: 4px 8px; font-size: 11.5px; margin: 0; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; color: var(--text2); }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .empty { color: var(--muted); font-size: 12px; }
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 4px; }
+</style>
+</head>
+<body>
+<div id="shell">
+  <header id="topbar">
+    <div class="brand" id="btn-home" title="重置并回到图谱全景">
+      <span class="brand-mark">G</span>
+      <span>knet 知识图谱</span>
+      <small id="top-stats"></small>
+    </div>
+    <div class="vdiv"></div>
+
+    <div class="seg" role="tablist">
+      <button id="mode-graph" class="active" title="类 Neo4j 图数据库力导向全景图">✦ 图谱全景</button>
+      <button id="mode-tree" title="从指定节点往回展开成一棵可折叠的先修依赖树">🌳 回溯树</button>
+    </div>
+
+    <div class="search-wrap">
+      <input id="q" placeholder="搜索节点 / ID / 别名，直接回溯…" autocomplete="off">
+      <span class="search-kbd">/</span>
+      <div id="search-drop"></div>
+    </div>
+
+    <div id="anchor-btns" style="display:flex;gap:5px;flex:none"></div>
+
+    <div class="menu-wrap">
+      <button class="btn" id="btn-presets">快捷探索 ▾</button>
+      <div class="popover" id="pop-presets"></div>
+    </div>
+
+    <button class="btn" id="btn-color" title="切换节点着色维度：按知识域 / 按抽象层">色:域</button>
+    <button class="btn" id="btn-theme" title="切换亮色 / 暗色模式">☀</button>
+  </header>
+
+  <!-- Neo4j-style Label & Relationship Filter Bar (Graph Mode) -->
+  <div id="labelbar"></div>
+
+  <!-- Tree Controls Bar (Tree Mode) -->
+  <div id="treebar">
+    <button class="btn sm" id="tb-back" style="display:none">◀ 上一棵树</button>
+    <span class="tb-root-title" id="tb-root-title"></span>
+    <div class="seg">
+      <button id="td-back" class="active" title="往回找先修（学会它需要先会什么）">← 往回找先修树</button>
+      <button id="td-fwd" title="往后看解锁（学会它能支撑什么）">→ 往后看解锁树</button>
+    </div>
+    <div class="seg">
+      <button id="ts-tree" class="active" title="可折叠纯树，点击节点旁的 +/− 逐支展开">可折叠树</button>
+      <button id="ts-dag" title="合并共用节点，每个知识点只出现一次">合并共用(DAG)</button>
+    </div>
+    <div style="display:flex;gap:4px;align-items:center" id="depth-btns">
+      <span style="font-size:11px;color:var(--muted)">展开:</span>
+      <button class="btn sm" data-exp="1">1层</button>
+      <button class="btn sm" data-exp="2">2层</button>
+      <button class="btn sm" data-exp="3">3层</button>
+      <button class="btn sm" data-exp="99">全部</button>
+    </div>
+    <button class="btn sm" id="tb-hard">仅硬先修</button>
+    <span class="tb-spacer"></span>
+    <button class="btn sm primary" id="tb-to-graph">在图谱全景中高亮此树</button>
+  </div>
+
+  <div id="work">
+    <main id="stage">
+      <canvas id="c"></canvas>
+
+      <div id="path-banner">
+        <span id="path-msg">两点寻路：请点击图上任意终点节点…</span>
+        <button class="btn sm" id="path-cancel">取消</button>
+      </div>
+
+      <div id="zoomctl">
+        <button class="zbtn" id="z-in" title="放大">+</button>
+        <button class="zbtn" id="z-out" title="缩小">−</button>
+        <button class="zbtn txt" id="z-fit" title="适配全图">全</button>
+        <button class="zbtn txt" id="z-unpin" title="释放固定的节点并重新微调物理布局" style="display:none">松</button>
+      </div>
+
+      <div id="hint">
+        滚轮缩放 · 拖拽平移/拖拽节点 · <b>单击节点</b>在图上回溯先修树 · <b>双击节点</b>直接展开为独立树 · <b>Shift+单击</b>两点寻路
+      </div>
+
+      <div id="floatbar">
+        <div class="fb-row">
+          <span class="fb-title" id="fb-title"></span>
+          <span class="fb-meta" id="fb-meta"></span>
+          <div style="display:flex;gap:4px;flex-wrap:wrap" id="fb-ctl"></div>
+        </div>
+        <div class="fb-chain" id="fb-chain" style="display:none"></div>
+      </div>
+
+      <div id="legend">
+        <div class="lg-row"><span class="lg-line" style="background:var(--hard)"></span>硬先修（不会学不动）</div>
+        <div class="lg-row"><span class="lg-line" style="background:var(--soft);opacity:.85"></span><span style="margin-left:-7px"></span>软先修（有帮助）</div>
+        <div class="lg-row"><span class="lg-dash" style="border-color:var(--rel)"></span>横向关联（非先修）</div>
+        <div class="lg-row"><span class="lg-line" style="background:var(--gold)"></span>交付锚点（L0）</div>
+      </div>
+
+      <div id="tip"></div>
+    </main>
+
+    <aside id="panel"></aside>
+  </div>
+</div>
+
+<script>
+const G = /*__GRAPH__*/;
+
+// ==================== Constants & Data Indexing ====================
+const DOMAIN_COLOR = {
+  design: "#f472b6", product: "#f59e0b", frontend: "#38bdf8", security: "#ef4444",
+  craft: "#fb923c", ops: "#94a3b8", arch: "#eab308", backend: "#22c55e",
+  data: "#14b8a6", "ai-app": "#a78bfa", "ai-core": "#818cf8", cs: "#60a5fa", math: "#e879f9"
+};
+const LAYER_COLOR = { 0: "#fbbf24", 1: "#f59e0b", 2: "#38bdf8", 3: "#a78bfa", 4: "#34d399" };
+const LAYER_NAME = { 0: "交付锚点", 1: "场景闭环", 2: "功能/操作", 3: "机制/原理", 4: "理论/基石" };
+const REL_ZH = {
+  implements: "实现", alternative: "替代", "part-of": "属于", uses: "使用",
+  contrast: "对比", diagnoses: "诊断", evolves: "演进", bridges: "桥接"
+};
+
+const NODES = G.nodes;
+const ANCHORS = G.anchors;
+const byId = {};
+const DOMAIN_NAME = {};
+NODES.forEach(n => { byId[n.id] = n; DOMAIN_NAME[n.domain] = n.domain_name; });
+const ROOT_SET = new Set(G.stats.roots || []);
+const ALL_DOMAINS = ["product", "design", "frontend", "security", "backend", "arch", "ops", "craft", "data", "ai-app", "ai-core", "cs", "math"]
+  .filter(d => DOMAIN_NAME[d]);
+
+// Adjacency
+const prereqOf = {}, depOf = {}, relOf = {};
+NODES.forEach(n => { prereqOf[n.id] = []; depOf[n.id] = []; relOf[n.id] = []; });
+G.prereq.forEach(e => {
+  if (prereqOf[e.topicId] && depOf[e.prerequisiteId]) {
+    prereqOf[e.topicId].push(e);
+    depOf[e.prerequisiteId].push(e);
+  }
+});
+G.rel.forEach(e => {
+  if (relOf[e.from] && relOf[e.to]) {
+    relOf[e.from].push(e);
+    if (e.to !== e.from) relOf[e.to].push(e);
+  }
+});
+
+// Longest path from root to node (for inspector & longest chain)
+function longestChainTo(id) {
+  const memo = {}, par = {};
+  function dfs(u) {
+    if (memo[u] !== undefined) return memo[u];
+    let b = 1, p = null;
+    for (const e of prereqOf[u]) {
+      const c = dfs(e.prerequisiteId) + (e.strength === "hard" ? 1.001 : 1);
+      if (c > b) { b = c; p = e.prerequisiteId; }
+    }
+    memo[u] = b; par[u] = p; return b;
+  }
+  dfs(id);
+  const out = []; let cur = id;
+  while (cur) { out.push(cur); cur = par[cur]; }
+  return out.reverse();
+}
+function computeGlobalLongest() {
+  let best = [];
+  for (const n of NODES) {
+    const c = longestChainTo(n.id);
+    if (c.length > best.length) best = c;
+  }
+  return best;
+}
+const LONGEST_CHAIN = computeGlobalLongest();
+
+// Backtrack BFS returning distance map { nodeId -> minHopFromSeed }
+function backtrackMap(seeds, maxDepth = 99, hardOnly = false, dir = "back") {
+  const dist = new Map();
+  const q = [];
+  for (const s of seeds) { dist.set(s, 0); q.push(s); }
+  while (q.length) {
+    const u = q.shift();
+    const d = dist.get(u);
+    if (d >= maxDepth) continue;
+    const edges = dir === "back" ? (prereqOf[u] || []) : (depOf[u] || []);
+    for (const e of edges) {
+      if (hardOnly && e.strength !== "hard") continue;
+      const v = dir === "back" ? e.prerequisiteId : e.topicId;
+      if (!dist.has(v)) {
+        dist.set(v, d + 1);
+        q.push(v);
+      }
+    }
+  }
+  return dist;
+}
+
+function findPathBetween(a, b) {
+  if (a === b) return { kind: "same", nodes: new Set([a]), mainPath: [a] };
+  const ancA = backtrackMap([a], 99, false, "back");
+  const ancB = backtrackMap([b], 99, false, "back");
+  let low = null, high = null;
+  if (ancB.has(a)) { low = a; high = b; }
+  else if (ancA.has(b)) { low = b; high = a; }
+
+  if (low && high) {
+    const up = backtrackMap([high], 99, false, "back");
+    const dn = backtrackMap([low], 99, false, "fwd");
+    const between = new Set([...up.keys()].filter(k => dn.has(k)));
+    const q = [[low]], vis = new Set([low]);
+    let shortest = [low, high];
+    while (q.length) {
+      const p = q.shift();
+      const last = p[p.length - 1];
+      if (last === high) { shortest = p; break; }
+      for (const e of depOf[last]) {
+        if (between.has(e.topicId) && !vis.has(e.topicId)) {
+          vis.add(e.topicId); q.push([...p, e.topicId]);
+        }
+      }
+    }
+    return { kind: "prereq", low, high, nodes: between, mainPath: shortest };
+  }
+
+  // Undirected bridge via prereq + rel
+  const q = [[a]], vis = new Set([a]);
+  while (q.length) {
+    const p = q.shift(), last = p[p.length - 1];
+    if (last === b) return { kind: "bridge", low: a, high: b, nodes: new Set(p), mainPath: p };
+    const nbrs = new Set();
+    for (const e of prereqOf[last]) nbrs.add(e.prerequisiteId);
+    for (const e of depOf[last]) nbrs.add(e.topicId);
+    for (const e of relOf[last]) nbrs.add(e.from === last ? e.to : e.from);
+    for (const v of nbrs) if (!vis.has(v)) { vis.add(v); q.push([...p, v]); }
+  }
+  return null;
+}
+
+// ==================== State ====================
+const state = {
+  mode: "graph",            // "graph" | "tree"
+  light: false,
+  colorBy: "domain",        // "domain" | "layer"
+  domains: new Set(ALL_DOMAINS),
+  showHard: true,
+  showSoft: true,
+  showRel: false,
+  showAnchors: true,
+
+  // Selection & Graph Trace
+  sel: null,                // selected node id OR "ANCHOR:A1"
+  hover: null,              // hovered node id / tree item key
+  hoverEdge: null,          // hovered edge object (graph edge or tree edge)
+  hoverFade: 0,             // smooth 0..1 visual blend for hover spotlight
+  hoverTarget: 0,           // target 0 or 1
+  lastHoverKey: null,       // remembers last hovered node/edge during fade-out
+  lastHoverEdge: null,
+  hoverLeaveTimer: null,    // 55ms grace period so tiny gaps between nodes/edges don't strobe!
+  traceKind: null,          // null | "backtrack" | "path" | "preset"
+  traceDir: "back",         // "back" | "fwd" | "both"
+  traceDepth: 99,           // 1, 2, 3, 99 (progressive graph-db expansion!)
+  hardOnly: false,
+  pathPickFrom: null,
+  pathResult: null,
+  presetKey: null,
+  presetTitle: "",
+
+  hiNodes: null,            // Set<id> (includes "ANCHOR:Ax")
+  hiDist: new Map(),        // id -> hop distance from selected seed
+  hiCore: new Set(),
+  chainOrder: [],
+
+  // Tree View State
+  treeRoot: null,           // nodeId OR "ANCHOR:A1"
+  treeHistory: [],
+  treeDir: "back",          // "back" (prereq tree) | "fwd" (unlock tree)
+  treeStyle: "tree",        // "tree" (collapsible mindmap tree) | "dag" (deduped layered tree)
+  treeCollapsed: new Set(), // set of treeKey collapsed
+  treePulseId: null,        // briefly highlight a jumped-to primary node
+  treePulseUntil: 0,
+};
+
+// ==================== Force-Directed Graph Database Simulation ====================
+// Build unified graph nodes: 280 knowledge nodes + 3 Anchor nodes ("ANCHOR:A1"...)
+const gNodes = [];
+const gById = {};
+const gEdges = []; // {source, target, kind:'hard'|'soft'|'rel'|'anchor', label}
+
+// Organic constellation centers (seeded by domain affinity so communities never cross chaotically!)
+const CLUSTER_CENTERS = {
+  design:    { x: -640, y: -360 },
+  product:   { x: -420, y: -380 },
+  frontend:  { x: -490, y: -110 },
+  security:  { x: -240, y:  20  },
+  craft:     { x: -240, y: -260 },
+  ops:       { x:   30, y: -310 },
+  arch:      { x:  250, y: -230 },
+  backend:   { x:   30, y: -50  },
+  data:      { x:  260, y:  60  },
+  "ai-app":  { x:  490, y: -120 },
+  "ai-core": { x:  520, y:  210 },
+  math:      { x:  320, y:  410 },
+  cs:        { x: -130, y:  340 },
+};
+const ANCHOR_CENTERS = {
+  A1: { x: -410, y: -560 },
+  A3: { x:  190, y: -480 },
+  A2: { x:  560, y: -420 },
+};
+
+// Deterministic PRNG for stable, reproducible initial constellation
+let _seed = 20261212;
+function rand() {
+  _seed = (_seed * 1664525 + 1013904223) >>> 0;
+  return _seed / 4294967296;
+}
+
+function initForceGraph() {
+  // 1. Add Anchor nodes
+  ANCHORS.forEach(a => {
+    const c = ANCHOR_CENTERS[a.id] || { x: 0, y: -500 };
+    const id = "ANCHOR:" + a.id;
+    const gn = {
+      id, isAnchor: true, anchor: a, name: `${a.id} ${a.name}`,
+      shortName: `${a.id} · ${a.name.split("（")[0]}`,
+      domain: "__anchor__", layer: 0,
+      x: c.x, y: c.y, vx: 0, vy: 0, fx: null, fy: null, r: 22
+    };
+    gNodes.push(gn); gById[id] = gn;
+  });
+
+  // 2. Add Knowledge nodes
+  NODES.forEach(n => {
+    const c = CLUSTER_CENTERS[n.domain] || { x: 0, y: 0 };
+    const ang = rand() * Math.PI * 2;
+    const rad = 30 + rand() * 140;
+    const r = n.layer === 1 ? 14.5 : Math.min(16, Math.max(7.2, 6.2 + Math.sqrt(n.deg_in * 1.4 + n.rel_deg * 0.5) * 1.65));
+    const gn = {
+      id: n.id, isAnchor: false, node: n, name: n.name,
+      domain: n.domain, layer: n.layer,
+      x: c.x + Math.cos(ang) * rad,
+      y: c.y + Math.sin(ang) * rad,
+      vx: 0, vy: 0, fx: null, fy: null, r
+    };
+    gNodes.push(gn); gById[n.id] = gn;
+  });
+
+  // 3. Edges: prereq (prereq -> topic), rel, anchor -> L1 scenes (or top step nodes)
+  G.prereq.forEach(e => {
+    if (gById[e.prerequisiteId] && gById[e.topicId]) {
+      gEdges.push({
+        source: gById[e.prerequisiteId], target: gById[e.topicId],
+        kind: e.strength, label: e.strength === "hard" ? "硬先修" : "软先修"
+      });
+    }
+  });
+  G.rel.forEach(e => {
+    if (gById[e.from] && gById[e.to]) {
+      gEdges.push({
+        source: gById[e.from], target: gById[e.to],
+        kind: "rel", label: REL_ZH[e.type] || e.type
+      });
+    }
+  });
+  ANCHORS.forEach(a => {
+    const aNode = gById["ANCHOR:" + a.id];
+    const direct = new Set();
+    a.steps.forEach(s => (s.nodes || []).forEach(id => direct.add(id)));
+    // Connect anchor cleanly to its L1 scenes (plus top 4 hubs if no L1)
+    const l1s = [...direct].filter(id => byId[id] && byId[id].layer === 1);
+    const targets = l1s.length ? l1s : [...direct].slice(0, 6);
+    targets.forEach(tid => {
+      if (gById[tid]) {
+        gEdges.push({ source: gById[tid], target: aNode, kind: "anchor", label: "交付目标" });
+      }
+    });
+  });
+
+  // 4. Fast synchronous pre-settlement (220 ticks, ~45ms!) so it opens settled and gorgeous!
+  let alpha = 1.0;
+  for (let i = 0; i < 220; i++) {
+    stepForce(alpha);
+    alpha *= 0.982;
+  }
+  gNodes.forEach(n => { n.vx = 0; n.vy = 0; });
+}
+
+let simAlpha = 0;
+function stepForce(alpha) {
+  const N = gNodes.length;
+  // Repulsion & Collision separation
+  for (let i = 0; i < N; i++) {
+    const a = gNodes[i];
+    for (let j = i + 1; j < N; j++) {
+      const b = gNodes[j];
+      let dx = b.x - a.x, dy = b.y - a.y;
+      let d2 = dx * dx + dy * dy;
+      if (d2 < 0.01) { dx = 0.5; dy = 0.5; d2 = 0.5; }
+      const d = Math.sqrt(d2);
+      const sameDom = a.domain === b.domain;
+      // Soft long-range repulsion + strong personal-space collision so nodes NEVER overlap
+      if (d < 290) {
+        const rep = (sameDom ? 760 : 1250) / (d2 + 120);
+        const fx = (dx / d) * rep * alpha;
+        const fy = (dy / d) * rep * alpha;
+        a.vx -= fx; a.vy -= fy;
+        b.vx += fx; b.vy += fy;
+      }
+      const minD = a.r + b.r + (sameDom ? 30 : 38);
+      if (d < minD) {
+        const push = (minD - d) * 0.28;
+        const px = (dx / d) * push, py = (dy / d) * push;
+        if (a.fx === null) { a.x -= px; a.y -= py; }
+        if (b.fx === null) { b.x += px; b.y += py; }
+      }
+    }
+  }
+
+  // Edge springs
+  for (const e of gEdges) {
+    if (e.kind === "rel") continue; // don't distort community topology with weak rel edges
+    const a = e.source, b = e.target;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const d = Math.sqrt(dx * dx + dy * dy) || 1;
+    const targetLen = e.kind === "anchor" ? 135 : (a.domain === b.domain ? 64 : 145);
+    const strength = e.kind === "hard" ? 0.036 : (e.kind === "anchor" ? 0.04 : 0.016);
+    const f = (d - targetLen) * strength * alpha;
+    const fx = (dx / d) * f, fy = (dy / d) * f;
+    a.vx += fx; a.vy += fy;
+    b.vx -= fx; b.vy -= fy;
+  }
+
+  // Domain constellation gravity (keeps communities organic & readable!)
+  for (const n of gNodes) {
+    if (n.fx !== null) { n.x = n.fx; n.y = n.fy; n.vx = 0; n.vy = 0; continue; }
+    const c = n.isAnchor ? ANCHOR_CENTERS[n.anchor.id] : CLUSTER_CENTERS[n.domain];
+    if (c) {
+      const g = n.isAnchor ? 0.08 : 0.042;
+      n.vx += (c.x - n.x) * g * alpha;
+      n.vy += (c.y - n.y) * g * alpha;
+    }
+    n.vx *= 0.78; n.vy *= 0.78;
+    n.x += n.vx; n.y += n.vy;
+  }
+}
+
+initForceGraph();
+
+function getGraphBounds() {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const n of gNodes) {
+    if (!gNodeVisible(n)) continue;
+    x0 = Math.min(x0, n.x - n.r - 40);
+    x1 = Math.max(x1, n.x + n.r + 40);
+    y0 = Math.min(y0, n.y - n.r - 40);
+    y1 = Math.max(y1, n.y + n.r + 40);
+  }
+  if (x0 > x1) return { x0: -600, y0: -400, x1: 600, y1: 400 };
+  return { x0, y0, x1, y1 };
+}
+
+function gNodeVisible(gn) {
+  if (gn.isAnchor) return state.showAnchors;
+  return state.domains.has(gn.node.domain);
+}
+
+// ==================== Backward Tree Layout Engine ====================
+// Supports BOTH:
+// 1. Collapsible Mind-Map Tree (starting from target node or anchor, expanding backwards cleanly without exponential blowup)
+// 2. Deduplicated DAG Tree (every unique node appears once at its depth from target)
+const treeLayout = {
+  items: [],       // {key, id, label, sub, domain, layer, x, y, w, h, depth, isRef, refCount, hasChildren, childCount, collapsed, isAnchor, isStep}
+  byKey: {},
+  primaryById: {}, // nodeId -> primary tree item (for jumping from ref leaves!)
+  edges: [],       // {fromKey, toKey, strength, isRef}
+  bounds: { x0: -200, y0: -200, x1: 800, y1: 400 },
+  uniqueCount: 0,
+  maxDepth: 0
+};
+
+function getChildrenForTreeItem(item) {
+  if (item.isAnchor) {
+    return item.anchor.steps.map(st => ({
+      id: `STEP:${item.anchor.id}:${st.code}`,
+      isStep: true, anchorId: item.anchor.id, step: st,
+      label: `${st.code} ${st.label}`,
+      sub: `${(st.nodes || []).length} 个直连知识点`,
+      domain: "__anchor__", layer: 0, strength: "anchor"
+    }));
+  }
+  if (item.isStep) {
+    return (item.step.nodes || []).filter(id => byId[id]).map(id => ({
+      id, label: byId[id].name, sub: `L${byId[id].layer} · ${DOMAIN_NAME[byId[id].domain]}`,
+      domain: byId[id].domain, layer: byId[id].layer, strength: "hard"
+    }));
+  }
+  const edges = state.treeDir === "back" ? (prereqOf[item.id] || []) : (depOf[item.id] || []);
+  return edges
+    .filter(e => !state.hardOnly || e.strength === "hard")
+    .slice()
+    .sort((a, b) => (a.strength === "hard" ? 0 : 1) - (b.strength === "hard" ? 0 : 1) ||
+      byId[state.treeDir === "back" ? b.prerequisiteId : b.topicId].hub -
+      byId[state.treeDir === "back" ? a.prerequisiteId : a.topicId].hub)
+    .map(e => {
+      const cid = state.treeDir === "back" ? e.prerequisiteId : e.topicId;
+      const n = byId[cid];
+      return {
+        id: cid, label: n.name, sub: `L${n.layer} · ${DOMAIN_NAME[n.domain]}`,
+        domain: n.domain, layer: n.layer, strength: e.strength
+      };
+    });
+}
+
+function buildTreeLayout() {
+  treeLayout.items = [];
+  treeLayout.byKey = {};
+  treeLayout.primaryById = {};
+  treeLayout.edges = [];
+  treeLayout.uniqueCount = 0;
+  treeLayout.maxDepth = 0;
+
+  if (!state.treeRoot) return;
+
+  const isAnchorRoot = state.treeRoot.startsWith("ANCHOR:");
+  const rootAnchor = isAnchorRoot ? ANCHORS.find(a => a.id === state.treeRoot.slice(7)) : null;
+  const rootNode = !isAnchorRoot ? byId[state.treeRoot] : null;
+  if (!rootAnchor && !rootNode) return;
+
+  if (state.treeStyle === "dag" && !isAnchorRoot) {
+    buildDedupDagTree(rootNode);
+    return;
+  }
+
+  // --- Mode A: Expandable Mind-Map Tree (BFS primary assignment so shared nodes expand at their shallowest occurrence!) ---
+  const rootItem = isAnchorRoot
+    ? {
+        key: "R", id: state.treeRoot, isAnchor: true, anchor: rootAnchor,
+        label: `${rootAnchor.id} · ${rootAnchor.name.split("（")[0]}`,
+        sub: `${rootAnchor.steps.length} 个交付阶段`, domain: "__anchor__", layer: 0, depth: 0
+      }
+    : {
+        key: "R", id: rootNode.id, isAnchor: false,
+        label: rootNode.name, sub: `L${rootNode.layer} · ${DOMAIN_NAME[rootNode.domain]}`,
+        domain: rootNode.domain, layer: rootNode.layer, depth: 0
+      };
+
+  // Count how many times each id appears across active branches + assign primary occurrence via BFS
+  const claimed = new Set([rootItem.id]);
+  const refCounts = {};
+  const bfsQueue = [rootItem];
+  const childrenMap = new Map();
+
+  while (bfsQueue.length) {
+    const cur = bfsQueue.shift();
+    const rawKids = getChildrenForTreeItem(cur);
+    cur.childCount = rawKids.length;
+    cur.hasChildren = rawKids.length > 0;
+    cur.collapsed = state.treeCollapsed.has(cur.key);
+    if (cur.collapsed || !rawKids.length) {
+      childrenMap.set(cur.key, []);
+      continue;
+    }
+    const kidItems = [];
+    rawKids.forEach((rk, idx) => {
+      const kKey = `${cur.key}/${idx}:${rk.id}`;
+      const alreadySeen = !rk.isStep && claimed.has(rk.id);
+      if (alreadySeen) {
+        refCounts[rk.id] = (refCounts[rk.id] || 1) + 1;
+        kidItems.push({
+          key: kKey, id: rk.id, label: rk.label, sub: "已展开 · 点击跳转",
+          domain: rk.domain, layer: rk.layer, depth: cur.depth + 1,
+          isRef: true, hasChildren: false, childCount: 0, collapsed: false,
+          edgeStrength: rk.strength
+        });
+      } else {
+        if (!rk.isStep) claimed.add(rk.id);
+        const childObj = {
+          key: kKey, id: rk.id, isStep: !!rk.isStep, anchorId: rk.anchorId, step: rk.step,
+          label: rk.label, sub: rk.sub, domain: rk.domain, layer: rk.layer,
+          depth: cur.depth + 1, isRef: false, edgeStrength: rk.strength
+        };
+        kidItems.push(childObj);
+        bfsQueue.push(childObj);
+      }
+    });
+    childrenMap.set(cur.key, kidItems);
+  }
+
+  // Reingold-Tilford style tidy vertical slot assignment
+  const CARD_W = 186, CARD_H = 44, REF_W = 152, REF_H = 30, COL_GAP = 64, ROW_GAP = 14;
+  let nextY = 0;
+
+  function place(item) {
+    const kids = childrenMap.get(item.key) || [];
+    const w = item.isRef ? REF_W : CARD_W;
+    const h = item.isRef ? REF_H : CARD_H;
+    item.w = w; item.h = h;
+    item.x = item.depth * (CARD_W + COL_GAP);
+    treeLayout.maxDepth = Math.max(treeLayout.maxDepth, item.depth);
+
+    if (!kids.length) {
+      item.y = nextY + h / 2;
+      nextY += h + ROW_GAP;
+    } else {
+      kids.forEach(k => place(k));
+      item.y = (kids[0].y + kids[kids.length - 1].y) / 2;
+    }
+
+    if (!item.isRef && !item.isStep) {
+      item.refCount = refCounts[item.id] || 0;
+      treeLayout.primaryById[item.id] = item;
+    }
+    treeLayout.items.push(item);
+    treeLayout.byKey[item.key] = item;
+
+    kids.forEach(k => {
+      treeLayout.edges.push({
+        fromKey: item.key, toKey: k.key,
+        strength: k.edgeStrength, isRef: k.isRef
+      });
+    });
+  }
+
+  place(rootItem);
+  treeLayout.uniqueCount = claimed.size;
+  computeTreeBounds();
+}
+
+function buildDedupDagTree(rootNode) {
+  // Deduplicated layered tree: each ancestor appears ONCE at its longest-path depth from rootNode
+  // (guarantees 100% strictly left-to-right edges with zero backward loop-backs!)
+  const reachMap = backtrackMap([rootNode.id], 99, state.hardOnly, state.treeDir);
+  const subIds = [...reachMap.keys()];
+  const inSub = new Set(subIds);
+
+  // Build parent/child links inside subgraph
+  const kidsOf = {}, parsOf = {};
+  subIds.forEach(id => { kidsOf[id] = []; parsOf[id] = []; });
+  const edgesRaw = [];
+  for (const u of subIds) {
+    const es = state.treeDir === "back" ? prereqOf[u] : depOf[u];
+    for (const e of es) {
+      if (state.hardOnly && e.strength !== "hard") continue;
+      const v = state.treeDir === "back" ? e.prerequisiteId : e.topicId;
+      if (inSub.has(v)) {
+        kidsOf[u].push(v); parsOf[v].push(u);
+        edgesRaw.push({ from: u, to: v, strength: e.strength });
+      }
+    }
+  }
+
+  // Longest-path distance from rootNode within induced DAG
+  const depthOf = {};
+  const visiting = new Set();
+  function calcDepth(id) {
+    if (id === rootNode.id) return (depthOf[id] = 0);
+    if (depthOf[id] !== undefined) return depthOf[id];
+    if (visiting.has(id)) return reachMap.get(id) || 1;
+    visiting.add(id);
+    let d = 1;
+    for (const p of parsOf[id]) d = Math.max(d, calcDepth(p) + 1);
+    visiting.delete(id);
+    return (depthOf[id] = d);
+  }
+  let maxD = 0;
+  subIds.forEach(id => { maxD = Math.max(maxD, calcDepth(id)); });
+  const cols = Array.from({ length: maxD + 1 }, () => []);
+  subIds.forEach(id => cols[depthOf[id]].push(id));
+
+  // Barycenter ordering to keep tree branches clean and untangled
+  cols.forEach(col => col.sort((a, b) => byId[a].domain.localeCompare(byId[b].domain) || byId[b].hub - byId[a].hub));
+  const idx = {};
+  const syncIdx = () => cols.forEach(col => col.forEach((id, i) => { idx[id] = i; }));
+  syncIdx();
+  for (let pass = 0; pass < 4; pass++) {
+    for (let d = 1; d <= maxD; d++) {
+      cols[d].sort((a, b) => {
+        const avg = id => parsOf[id].length ? parsOf[id].reduce((s, p) => s + idx[p], 0) / parsOf[id].length : idx[id];
+        return avg(a) - avg(b);
+      });
+      syncIdx();
+    }
+    for (let d = maxD - 1; d >= 1; d--) {
+      cols[d].sort((a, b) => {
+        const avg = id => kidsOf[id].length ? kidsOf[id].reduce((s, c) => s + idx[c], 0) / kidsOf[id].length : idx[id];
+        return avg(a) - avg(b);
+      });
+      syncIdx();
+    }
+  }
+
+  const CARD_W = 186, CARD_H = 44, COL_GAP = 68, ROW_GAP = 14;
+  cols.forEach((col, d) => {
+    const x = d * (CARD_W + COL_GAP);
+    const totH = col.length * CARD_H + (col.length - 1) * ROW_GAP;
+    col.forEach((id, i) => {
+      const n = byId[id];
+      const y = -totH / 2 + i * (CARD_H + ROW_GAP) + CARD_H / 2;
+      const item = {
+        key: id, id, label: n.name, sub: `L${n.layer} · ${DOMAIN_NAME[n.domain]}`,
+        domain: n.domain, layer: n.layer, x, y, w: CARD_W, h: CARD_H,
+        depth: d, isRef: false, hasChildren: false, childCount: kidsOf[id].length,
+        collapsed: false, refCount: parsOf[id].length > 1 ? parsOf[id].length : 0
+      };
+      treeLayout.items.push(item);
+      treeLayout.byKey[id] = item;
+      treeLayout.primaryById[id] = item;
+    });
+  });
+
+  edgesRaw.forEach(e => {
+    treeLayout.edges.push({ fromKey: e.from, toKey: e.to, strength: e.strength, isRef: false });
+  });
+  treeLayout.uniqueCount = subIds.length;
+  treeLayout.maxDepth = maxD;
+  computeTreeBounds();
+}
+
+function computeTreeBounds() {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const it of treeLayout.items) {
+    x0 = Math.min(x0, it.x - it.w / 2);
+    x1 = Math.max(x1, it.x + it.w / 2);
+    y0 = Math.min(y0, it.y - it.h / 2);
+    y1 = Math.max(y1, it.y + it.h / 2);
+  }
+  if (x0 > x1) treeLayout.bounds = { x0: -200, y0: -200, x1: 600, y1: 400 };
+  else treeLayout.bounds = { x0: x0 - 48, x1: x1 + 64, y0: y0 - 60, y1: y1 + 48 };
+}
+
+// Collapse everything at depth >= maxExpandDepth for clean progressive exploration!
+function setTreeExpandDepth(maxExpandDepth) {
+  state.treeCollapsed.clear();
+  if (maxExpandDepth >= 90) {
+    buildTreeLayout();
+    fitCurrent(true);
+    return;
+  }
+  // Build full briefly to collect keys at depth >= maxExpandDepth
+  buildTreeLayout();
+  for (const it of treeLayout.items) {
+    if (it.depth >= maxExpandDepth && it.hasChildren) {
+      state.treeCollapsed.add(it.key);
+    }
+  }
+  buildTreeLayout();
+  fitCurrent(true);
+}
+
+// ==================== Canvas, Camera & Animation Loop ====================
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+let view = { x: 0, y: 0, k: 0.65 };
+let animView = null, flowT = 0, rafId = null, lastFrameTime = 0, dirty = false;
+
+function resize() {
+  const r = cv.parentElement.getBoundingClientRect();
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = r.width; H = r.height;
+  cv.width = W * DPR; cv.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+const sx = x => x * view.k + view.x;
+const sy = y => y * view.k + view.y;
+const wx = x => (x - view.x) / view.k;
+const wy = y => (y - view.y) / view.k;
+
+function animateTo(target, dur = 260) {
+  animView = { t0: performance.now(), dur, from: { ...view }, to: target };
+  ensureLoop();
+}
+
+function fitBounds(b, padX = 56, padY = 56, animate = true) {
+  const bw = Math.max(120, b.x1 - b.x0);
+  const bh = Math.max(120, b.y1 - b.y0);
+  const maxK = state.mode === "tree" ? 1.25 : 1.15;
+  const k = Math.max(0.18, Math.min((W - padX * 2) / bw, (H - padY * 2) / bh, maxK));
+  const target = { k, x: W / 2 - (b.x0 + bw / 2) * k, y: H / 2 - (b.y0 + bh / 2) * k };
+  if (animate) animateTo(target, 260);
+  else { view = target; draw(); }
+}
+
+function fitCurrent(animate = true) {
+  if (state.mode === "tree") fitBounds(treeLayout.bounds, 56, 60, animate);
+  else fitBounds(getGraphBounds(), 48, 52, animate);
+}
+
+function focusWorld(x, y, minK = 1.05) {
+  const k = Math.max(view.k, minK);
+  animateTo({ k, x: W / 2 - x * k, y: H / 2 - y * k }, 260);
+}
+
+function requestDraw() {
+  dirty = true;
+  ensureLoop();
+}
+
+function ensureLoop() {
+  if (rafId) return;
+  lastFrameTime = performance.now();
+  rafId = requestAnimationFrame(tick);
+}
+
+function tick(now) {
+  rafId = null;
+  const dt = Math.min(50, Math.max(1, now - lastFrameTime));
+  lastFrameTime = now;
+  let more = false;
+
+  if (animView) {
+    const t = Math.min(1, (now - animView.t0) / animView.dur);
+    const e = 1 - Math.pow(1 - t, 3);
+    view.x = animView.from.x + (animView.to.x - animView.from.x) * e;
+    view.y = animView.from.y + (animView.to.y - animView.from.y) * e;
+    view.k = animView.from.k + (animView.to.k - animView.from.k) * e;
+    if (t >= 1) animView = null;
+    else more = true;
+  }
+  if (simAlpha > 0.008 && state.mode === "graph") {
+    stepForce(simAlpha);
+    simAlpha *= 0.93;
+    more = true;
+  }
+
+  // Smoothly ease hoverFade toward hoverTarget (150ms feel, zero sudden flash!)
+  const diff = state.hoverTarget - state.hoverFade;
+  if (Math.abs(diff) > 0.005) {
+    const step = 1 - Math.exp(-dt / 65);
+    state.hoverFade += diff * step;
+    more = true;
+  } else {
+    state.hoverFade = state.hoverTarget;
+    if (state.hoverFade === 0) {
+      state.lastHoverKey = null;
+      state.lastHoverEdge = null;
+    }
+  }
+
+  // Calm, unhurried light-bead flow ONLY when tracing a chain/tree or hovering an edge
+  const wantFlow = !!state.hiNodes || state.mode === "tree" || !!state.hoverEdge || now < state.treePulseUntil;
+  if (wantFlow) {
+    flowT = (now * 0.00036) % 1; // ~2.8 seconds per full smooth glide
+    more = true;
+  }
+
+  dirty = false;
+  draw();
+  if (more || dirty) rafId = requestAnimationFrame(tick);
+}
+
+// ==================== Actions & Trace Logic ====================
+function recomputeGraphTrace() {
+  state.hiNodes = null;
+  state.hiDist = new Map();
+  state.hiCore = new Set();
+  state.chainOrder = [];
+
+  if (state.traceKind === "backtrack" && state.sel) {
+    if (state.sel.startsWith("ANCHOR:")) {
+      const aid = state.sel.slice(7);
+      const a = ANCHORS.find(x => x.id === aid);
+      if (a) {
+        const direct = new Set();
+        a.steps.forEach(s => (s.nodes || []).forEach(id => direct.add(id)));
+        const dm = backtrackMap(direct, Math.max(0, state.traceDepth - 1), state.hardOnly, "back");
+        state.hiNodes = new Set([state.sel, ...dm.keys()]);
+        state.hiDist.set(state.sel, 0);
+        dm.forEach((d, id) => state.hiDist.set(id, d + 1));
+        state.hiCore.add(state.sel);
+        direct.forEach(id => { if (byId[id] && byId[id].layer === 1) state.hiCore.add(id); });
+      }
+    } else if (byId[state.sel]) {
+      const id = state.sel;
+      state.hiCore.add(id);
+      const hi = new Set([id]);
+      state.hiDist.set(id, 0);
+      if (state.traceDir === "back" || state.traceDir === "both") {
+        const up = backtrackMap([id], state.traceDepth, state.hardOnly, "back");
+        up.forEach((d, k) => { hi.add(k); if (!state.hiDist.has(k) || d < state.hiDist.get(k)) state.hiDist.set(k, d); });
+      }
+      if (state.traceDir === "fwd" || state.traceDir === "both") {
+        const dn = backtrackMap([id], state.traceDepth, state.hardOnly, "fwd");
+        dn.forEach((d, k) => { hi.add(k); if (!state.hiDist.has(k)) state.hiDist.set(k, -d); });
+      }
+      // Also light up anchors served by highlighted L1/L2 nodes
+      ANCHORS.forEach(a => {
+        const hit = [...hi].some(nid => byId[nid] && (byId[nid].anchors || []).some(r => r.startsWith(a.id + ":")));
+        if (hit && state.traceDir !== "back") hi.add("ANCHOR:" + a.id);
+      });
+      state.hiNodes = hi;
+      state.chainOrder = longestChainTo(id);
+    }
+  }
+  else if (state.traceKind === "path" && state.pathResult) {
+    state.hiNodes = new Set(state.pathResult.nodes);
+    state.pathResult.mainPath.forEach((id, i) => { state.hiCore.add(id); state.hiDist.set(id, i); });
+    state.chainOrder = state.pathResult.mainPath;
+  }
+  else if (state.traceKind === "preset" && state.presetKey) {
+    if (state.presetKey === "longest") {
+      state.presetTitle = `最长 ${LONGEST_CHAIN.length} 层先修链（二进制 → 发布小程序）`;
+      state.hiNodes = new Set([...LONGEST_CHAIN, "ANCHOR:A1"]);
+      LONGEST_CHAIN.forEach((id, i) => { state.hiCore.add(id); state.hiDist.set(id, LONGEST_CHAIN.length - 1 - i); });
+      state.chainOrder = [...LONGEST_CHAIN];
+    } else if (state.presetKey === "hubs") {
+      state.presetTitle = "核心枢纽节点 Top 12（图谱中心节点）";
+      const top = NODES.slice().sort((a, b) => b.hub - a.hub).slice(0, 12);
+      state.hiNodes = new Set(top.map(n => n.id));
+      top.forEach(n => state.hiCore.add(n.id));
+      state.chainOrder = top.map(n => n.id);
+    } else if (state.presetKey === "fast") {
+      state.presetTitle = "快变节点（38 个，2 年内会变）";
+      const fast = NODES.filter(n => n.vol === "fast");
+      state.hiNodes = new Set(fast.map(n => n.id));
+      fast.forEach(n => state.hiCore.add(n.id));
+    }
+  }
+
+  updateUI();
+  ensureLoop();
+}
+
+function selectInGraph(id, center = false) {
+  if (state.pathPickFrom) {
+    if (id && !id.startsWith("ANCHOR:") && id !== state.pathPickFrom) {
+      const from = state.pathPickFrom;
+      state.pathPickFrom = null;
+      runPathTrace(from, id);
+      return;
+    }
+    state.pathPickFrom = null;
+  }
+  if (!id) { clearAll(); return; }
+  state.sel = id;
+  state.traceKind = "backtrack";
+  state.presetKey = null;
+  state.pathResult = null;
+  recomputeGraphTrace();
+  if (!id.startsWith("ANCHOR:")) renderInspector(id);
+  else renderAnchorInspector(id.slice(7));
+  if (center && gById[id]) focusWorld(gById[id].x, gById[id].y, 1.0);
+}
+
+function resetHover() {
+  if (state.hoverLeaveTimer) { clearTimeout(state.hoverLeaveTimer); state.hoverLeaveTimer = null; }
+  state.hover = null;
+  state.hoverEdge = null;
+  state.lastHoverKey = null;
+  state.lastHoverEdge = null;
+  state.hoverFade = 0;
+  state.hoverTarget = 0;
+  hideTip();
+}
+
+function openTreeFor(id, pushHistory = true, defaultDepth = 3) {
+  resetHover();
+  if (!id) id = state.sel || "scene.mp.ai-photo";
+  if (pushHistory && state.treeRoot && state.treeRoot !== id) {
+    state.treeHistory.push(state.treeRoot);
+  }
+  state.mode = "tree";
+  state.treeRoot = id;
+  state.sel = id;
+  state.traceKind = "backtrack";
+  state.traceDir = state.treeDir;
+  state.traceDepth = 99;
+  state.treeCollapsed.clear();
+
+  // Anchor defaults to depth 1 (steps), knowledge node defaults to depth 3 (clean overview, click + to dig deeper!)
+  const initD = id.startsWith("ANCHOR:") ? 1 : defaultDepth;
+  if (state.treeStyle === "tree") {
+    buildTreeLayout();
+    for (const it of treeLayout.items) {
+      if (it.depth >= initD && it.hasChildren) state.treeCollapsed.add(it.key);
+    }
+  }
+  buildTreeLayout();
+  recomputeGraphTrace();
+  if (!id.startsWith("ANCHOR:")) renderInspector(id);
+  else renderAnchorInspector(id.slice(7));
+  fitCurrent(true);
+}
+
+function runPathTrace(a, b) {
+  const res = findPathBetween(a, b);
+  if (!res) { alert("未找到连通路径"); return; }
+  state.mode = "graph";
+  state.traceKind = "path";
+  state.pathResult = res;
+  state.sel = b;
+  recomputeGraphTrace();
+  renderInspector(b);
+}
+
+function clearAll() {
+  resetHover();
+  state.sel = null;
+  state.traceKind = null;
+  state.pathPickFrom = null;
+  state.pathResult = null;
+  state.presetKey = null;
+  state.hiNodes = null;
+  state.hiDist.clear();
+  state.hiCore.clear();
+  state.chainOrder = [];
+  closeInspector();
+  if (state.mode === "tree") {
+    state.mode = "graph";
+    fitCurrent(true);
+  }
+  updateUI();
+  draw();
+}
+
+// ==================== Drawing Helpers ====================
+function pal() {
+  return state.light ? {
+    bg: "#f6f8fc", grid: "rgba(100,116,139,0.16)",
+    edgeIdle: "rgba(100,116,139,0.18)",
+    hard: "#ea580c", soft: "#2563eb", rel: "#9333ea", down: "#059669", gold: "#d97706",
+    text: "#0f172a", sub: "#64748b", cardBg: "#ffffff", cardBorder: "#cbd5e1",
+    labelBg: "rgba(255,255,255,0.92)", selRing: "#0284c7", clusterAlpha: 0.08
+  } : {
+    bg: "#080c12", grid: "rgba(148,163,184,0.10)",
+    edgeIdle: "rgba(148,163,184,0.13)",
+    hard: "#fb923c", soft: "#60a5fa", rel: "#c084fc", down: "#34d399", gold: "#fbbf24",
+    text: "#e8f0f8", sub: "#7b91a8", cardBg: "#121b29", cardBorder: "#273850",
+    labelBg: "rgba(11,17,26,0.90)", selRing: "#38bdf8", clusterAlpha: 0.075
+  };
+}
+
+function nodeColor(gn) {
+  if (gn.isAnchor) return "#fbbf24";
+  if (state.colorBy === "layer") return LAYER_COLOR[gn.layer] || "#38bdf8";
+  return DOMAIN_COLOR[gn.domain] || "#60a5fa";
+}
+
+function roundRect(c, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+function truncText(c, str, maxW) {
+  if (c.measureText(str).width <= maxW) return str;
+  let s = str;
+  while (s.length > 1 && c.measureText(s + "…").width > maxW) s = s.slice(0, -1);
+  return s + "…";
+}
+
+function drawArrowHead(c, tx, ty, angle, size, color) {
+  c.save();
+  c.translate(tx, ty);
+  c.rotate(angle);
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.lineTo(-size * 1.5, -size * 0.6);
+  c.lineTo(-size * 1.1, 0);
+  c.lineTo(-size * 1.5, size * 0.6);
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+
+function drawDotGrid(P) {
+  const step = 42 * view.k;
+  if (step < 14) return;
+  const ox = ((view.x % step) + step) % step;
+  const oy = ((view.y % step) + step) % step;
+  ctx.fillStyle = P.grid;
+  for (let x = ox; x < W; x += step) {
+    for (let y = oy; y < H; y += step) {
+      ctx.fillRect(x, y, 1.5, 1.5);
+    }
+  }
+}
+
+// ==================== Render Neo4j-style Force Graph ====================
+function drawGraph(P) {
+  drawDotGrid(P);
+
+  // 1. Soft domain constellation clouds & floating cluster titles
+  const hi = state.hiNodes;
+  if (state.colorBy === "domain") {
+    for (const d of ALL_DOMAINS) {
+      if (!state.domains.has(d)) continue;
+      const members = gNodes.filter(n => !n.isAnchor && n.domain === d);
+      if (!members.length) continue;
+      let cx = 0, cy = 0;
+      members.forEach(m => { cx += m.x; cy += m.y; });
+      cx /= members.length; cy /= members.length;
+      let rad = 60;
+      members.forEach(m => { rad = Math.max(rad, Math.hypot(m.x - cx, m.y - cy) + 34); });
+      const scx = sx(cx), scy = sy(cy), sr = rad * view.k;
+      const col = DOMAIN_COLOR[d];
+
+      ctx.save();
+      const grad = ctx.createRadialGradient(scx, scy, sr * 0.1, scx, scy, sr);
+      grad.addColorStop(0, col + (hi ? "08" : "18"));
+      grad.addColorStop(1, col + "00");
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(scx, scy, sr, 0, Math.PI * 2); ctx.fill();
+
+      // Cluster title
+      ctx.globalAlpha = hi ? 0.25 : 0.72;
+      ctx.font = `700 ${Math.max(11, Math.min(16, 15 * view.k))}px -apple-system, 'PingFang SC', sans-serif`;
+      ctx.fillStyle = col;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(DOMAIN_NAME[d], scx, sy(cy - rad * 0.62));
+      ctx.restore();
+    }
+  }
+
+  // Smooth hover spotlight (when no formal trace is active, gently dim non-neighbors using hoverFade 0..1!)
+  const hNodeId = state.hover || (state.hoverFade > 0.01 ? state.lastHoverKey : null);
+  const hEdge = state.hoverEdge || (state.hoverFade > 0.01 ? state.lastHoverEdge : null);
+  const hAmt = hi ? 0 : state.hoverFade;
+
+  let hoverSet = null;
+  if (!hi && hAmt > 0.01) {
+    if (hEdge) {
+      hoverSet = new Set([hEdge.source.id, hEdge.target.id]);
+    } else if (hNodeId && gById[hNodeId]) {
+      hoverSet = new Set([hNodeId]);
+      for (const e of gEdges) {
+        if (!edgeTypeEnabled(e)) continue;
+        if (e.source.id === hNodeId) hoverSet.add(e.target.id);
+        if (e.target.id === hNodeId) hoverSet.add(e.source.id);
+      }
+    }
+  }
+
+  // 2. Edges (background first, highlighted on top with smooth bead flow — ZERO marching-dash flicker!)
+  const hiEdges = [];
+  for (const e of gEdges) {
+    if (!edgeTypeEnabled(e)) continue;
+    if (!gNodeVisible(e.source) || !gNodeVisible(e.target)) continue;
+
+    if (hi) {
+      if (hi.has(e.source.id) && hi.has(e.target.id)) { hiEdges.push(e); continue; }
+      continue;
+    }
+
+    const isHoverEdge = hEdge === e || (hNodeId && !hEdge && (e.source.id === hNodeId || e.target.id === hNodeId));
+    if (isHoverEdge && hAmt > 0.01) {
+      hiEdges.push(e);
+      continue;
+    }
+
+    const x1 = sx(e.source.x), y1 = sy(e.source.y);
+    const x2 = sx(e.target.x), y2 = sy(e.target.y);
+    if (Math.max(x1, x2) < -30 || Math.min(x1, x2) > W + 30 || Math.max(y1, y2) < -30 || Math.min(y1, y2) > H + 30) continue;
+
+    // Gentle fade of background edges during hover (never abrupt blackout!)
+    const dimMul = hoverSet ? (1 - hAmt * 0.72) : 1;
+    ctx.save();
+    ctx.strokeStyle = e.kind === "anchor" ? P.gold : (e.kind === "rel" ? P.rel : P.edgeIdle);
+    const baseA = e.kind === "anchor" ? 0.28 : (e.kind === "rel" ? 0.18 : (e.kind === "hard" ? 0.72 : 0.42));
+    ctx.globalAlpha = baseA * dimMul;
+    ctx.lineWidth = e.kind === "hard" ? 0.95 : 0.65;
+    if (e.kind === "rel") ctx.setLineDash([3, 4]);
+    drawQuadEdge(ctx, x1, y1, x2, y2, e.target.r * view.k + 2, view.k > 0.85, e.kind === "anchor" ? P.gold : P.edgeIdle, false);
+    ctx.restore();
+  }
+
+  // Highlighted / Hovered edges on top
+  for (const e of hiEdges) {
+    const x1 = sx(e.source.x), y1 = sy(e.source.y);
+    const x2 = sx(e.target.x), y2 = sy(e.target.y);
+    let col = e.kind === "hard" ? P.hard : (e.kind === "soft" ? P.soft : (e.kind === "anchor" ? P.gold : P.rel));
+    if (state.traceKind === "backtrack" && state.sel && e.kind !== "anchor" && e.kind !== "rel") {
+      const ds = state.hiDist.get(e.source.id), dt = state.hiDist.get(e.target.id);
+      if ((ds !== undefined && ds <= 0) && (dt !== undefined && dt < 0)) col = P.down;
+    }
+    const isDirect = state.sel && (e.source.id === state.sel || e.target.id === state.sel);
+    const onMain = state.hiCore.has(e.source.id) && state.hiCore.has(e.target.id);
+    const isExactHov = hEdge === e;
+    const wBlend = hi ? 1 : hAmt;
+
+    ctx.save();
+    ctx.strokeStyle = col;
+    const baseW = (isExactHov || isDirect || onMain) ? 2.5 : (e.kind === "hard" ? 1.7 : 1.25);
+    ctx.lineWidth = 0.9 + (baseW - 0.9) * wBlend;
+    ctx.globalAlpha = hi ? ((isDirect || onMain || isExactHov) ? 0.95 : 0.72) : (0.35 + 0.60 * wBlend);
+    if (e.kind === "soft" || e.kind === "rel") ctx.setLineDash([5, 4]);
+
+    const showBead = !!hi || isExactHov;
+    const mid = drawQuadEdge(ctx, x1, y1, x2, y2, e.target.r * view.k + 4, e.kind !== "rel", col, showBead);
+
+    // Neo4j-style relationship pill on exact hovered edge, direct selected edges, or hovered node's edges
+    const showPill = isExactHov || (isDirect && hiEdges.length <= 36) || (!hi && hAmt > 0.35 && hiEdges.length <= 16);
+    if (showPill) {
+      ctx.setLineDash([]);
+      ctx.globalAlpha = hi ? 0.95 : Math.min(0.95, hAmt * 1.15);
+      ctx.font = "600 9.5px -apple-system, 'PingFang SC', sans-serif";
+      const tw = ctx.measureText(e.label).width + 8;
+      roundRect(ctx, mid.x - tw / 2, mid.y - 8, tw, 16, 4);
+      ctx.fillStyle = P.labelBg;
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = isExactHov ? 1.3 : 0.85;
+      ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(e.label, mid.x, mid.y);
+    }
+    ctx.restore();
+  }
+
+  // 3. Draw Nodes (smooth gentle dim on hover, crisp highlight on selection!)
+  const activeNodes = [];
+  for (const gn of gNodes) {
+    if (!gNodeVisible(gn)) continue;
+    const x = sx(gn.x), y = sy(gn.y);
+    if (x < -80 || x > W + 80 || y < -80 || y > H + 80) continue;
+    if (hi) {
+      if (hi.has(gn.id)) { activeNodes.push({ gn, x, y }); continue; }
+      drawGraphNode(P, gn, x, y, 0.14, false);
+    } else if (hoverSet) {
+      if (hoverSet.has(gn.id)) { activeNodes.push({ gn, x, y }); continue; }
+      // Smoothly dim unrelated nodes to 0.42 (never harsh 0.14 flash!)
+      drawGraphNode(P, gn, x, y, 1 - hAmt * 0.58, false);
+    } else {
+      drawGraphNode(P, gn, x, y, 1, false);
+    }
+  }
+  for (const it of activeNodes) {
+    drawGraphNode(P, it.gn, it.x, it.y, 1, true);
+  }
+
+  // 4. Stable collision-free labels (NEVER reshuffle base landmarks on hover!)
+  const placedBoxes = [];
+  const baseCands = (hi ? activeNodes.map(a => a.gn) : gNodes.filter(gNodeVisible))
+    .slice()
+    .sort((a, b) =>
+      (b.id === state.sel ? 10000 : 0) - (a.id === state.sel ? 10000 : 0) ||
+      (b.isAnchor ? 2000 : 0) - (a.isAnchor ? 2000 : 0) ||
+      (state.hiCore.has(b.id) ? 800 : 0) - (state.hiCore.has(a.id) ? 800 : 0) ||
+      (b.layer === 1 ? 500 : 0) - (a.layer === 1 ? 500 : 0) ||
+      ((b.node ? b.node.hub : 0) - (a.node ? a.node.hub : 0))
+    );
+
+  // Reserve space for the currently hovered node / hovered edge endpoints first so they're always legible
+  const hoverFocusIds = new Set();
+  if (hEdge && hAmt > 0.1) { hoverFocusIds.add(hEdge.source.id); hoverFocusIds.add(hEdge.target.id); }
+  else if (hNodeId && hAmt > 0.1) { hoverFocusIds.add(hNodeId); }
+
+  function drawNodeLabel(gn, force, alpha) {
+    const x = sx(gn.x), y = sy(gn.y);
+    if (x < -40 || x > W + 40 || y < -40 || y > H + 40) return;
+    const important = force || gn.id === state.sel || gn.isAnchor || gn.layer === 1 || state.hiCore.has(gn.id);
+    if (!hi && !important && view.k < 0.72 && (gn.node ? gn.node.hub : 0) < 6) return;
+
+    const r = gn.r * Math.min(1.4, Math.max(0.55, view.k));
+    const fz = gn.isAnchor ? 12 : (gn.id === state.sel || force ? 12 : (important ? 11 : Math.max(9.5, Math.min(11.5, 10.5 * view.k))));
+    ctx.font = `${(important || (gn.node && gn.node.hub >= 7)) ? 600 : 400} ${fz}px -apple-system, 'PingFang SC', sans-serif`;
+    const txt = gn.isAnchor ? gn.shortName : (gn.name.length > 13 && !important ? gn.name.slice(0, 12) + "…" : gn.name);
+    const tw = ctx.measureText(txt).width + 10;
+    const th = fz + 6;
+    const lx = x - tw / 2, ly = y + r + 4;
+
+    if (!force && gn.id !== state.sel && !gn.isAnchor) {
+      const clash = placedBoxes.some(b => lx < b.x + b.w + 3 && lx + tw + 3 > b.x && ly < b.y + b.h + 2 && ly + th + 2 > b.y);
+      if (clash) return;
+    }
+    placedBoxes.push({ x: lx, y: ly, w: tw, h: th });
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    roundRect(ctx, lx, ly, tw, th, 4);
+    ctx.fillStyle = P.labelBg;
+    ctx.fill();
+    if (gn.id === state.sel || gn.isAnchor || force) {
+      ctx.strokeStyle = gn.isAnchor ? P.gold : P.selRing;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    ctx.fillStyle = gn.isAnchor ? P.gold : P.text;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(txt, x, ly + th / 2);
+    ctx.restore();
+  }
+
+  for (const gn of baseCands) {
+    if (hoverFocusIds.has(gn.id)) continue;
+    const alpha = hoverSet ? (hoverSet.has(gn.id) ? 1 : (1 - hAmt * 0.55)) : 1;
+    drawNodeLabel(gn, false, alpha);
+  }
+  // Draw hovered node / hovered edge endpoints cleanly on top!
+  for (const id of hoverFocusIds) {
+    if (gById[id] && gNodeVisible(gById[id])) {
+      drawNodeLabel(gById[id], true, Math.max(0.75, hAmt));
+    }
+  }
+}
+
+function edgeTypeEnabled(e) {
+  if (e.kind === "hard") return state.showHard;
+  if (e.kind === "soft") return state.showSoft && !state.hardOnly;
+  if (e.kind === "rel") return state.showRel || (state.traceKind === "path" && state.pathResult && state.pathResult.kind === "bridge");
+  if (e.kind === "anchor") return state.showAnchors;
+  return true;
+}
+
+function quadPoint(x1, y1, cx, cy, x2, y2, t) {
+  const mt = 1 - t;
+  return {
+    x: mt * mt * x1 + 2 * mt * t * cx + t * t * x2,
+    y: mt * mt * y1 + 2 * mt * t * cy + t * t * y2
+  };
+}
+
+function cubicPoint(x1, y1, cx1, cy1, cx2, cy2, x2, y2, t) {
+  const mt = 1 - t;
+  return {
+    x: mt*mt*mt*x1 + 3*mt*mt*t*cx1 + 3*mt*t*t*cx2 + t*t*t*x2,
+    y: mt*mt*mt*y1 + 3*mt*mt*t*cy1 + 3*mt*t*t*cy2 + t*t*t*y2
+  };
+}
+
+function drawLightBead(c, x, y, color) {
+  c.save();
+  c.setLineDash([]);
+  const g = c.createRadialGradient(x, y, 0.5, x, y, 6.5);
+  g.addColorStop(0, "#ffffff");
+  g.addColorStop(0.35, color);
+  g.addColorStop(1, color + "00");
+  c.fillStyle = g;
+  c.globalAlpha = 0.92;
+  c.beginPath();
+  c.arc(x, y, 6.5, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+}
+
+function quadGeometry(e) {
+  const x1 = sx(e.source.x), y1 = sy(e.source.y);
+  const x2 = sx(e.target.x), y2 = sy(e.target.y);
+  const dx = x2 - x1, dy = y2 - y1;
+  const dist = Math.hypot(dx, dy) || 1;
+  const bend = Math.min(34, dist * 0.12);
+  const cx = (x1 + x2) / 2 - (dy / dist) * bend;
+  const cy = (y1 + y2) / 2 + (dx / dist) * bend;
+  const targetR = e.target.r * view.k + 4;
+  const ex = x2 - cx, ey = y2 - cy;
+  const ed = Math.hypot(ex, ey) || 1;
+  return { x1, y1, cx, cy, tx: x2 - (ex / ed) * targetR, ty: y2 - (ey / ed) * targetR };
+}
+
+function drawQuadEdge(c, x1, y1, x2, y2, targetR, arrow, arrowCol, showBead = false) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const dist = Math.hypot(dx, dy) || 1;
+  const bend = Math.min(34, dist * 0.12);
+  const cx = (x1 + x2) / 2 - (dy / dist) * bend;
+  const cy = (y1 + y2) / 2 + (dx / dist) * bend;
+
+  const ex = x2 - cx, ey = y2 - cy;
+  const ed = Math.hypot(ex, ey) || 1;
+  const tx = x2 - (ex / ed) * targetR;
+  const ty = y2 - (ey / ed) * targetR;
+
+  c.beginPath();
+  c.moveTo(x1, y1);
+  c.quadraticCurveTo(cx, cy, tx, ty);
+  c.stroke();
+
+  if (arrow) {
+    const ang = Math.atan2(ty - cy, tx - cx);
+    drawArrowHead(c, tx, ty, ang, Math.max(4.5, c.lineWidth * 2.4), arrowCol);
+  }
+
+  // Smooth, non-flickering glowing bead traveling cleanly along the curve!
+  if (showBead && dist > 32) {
+    const pt = quadPoint(x1, y1, cx, cy, tx, ty, flowT);
+    drawLightBead(c, pt.x, pt.y, arrowCol);
+  }
+
+  return quadPoint(x1, y1, cx, cy, tx, ty, 0.5);
+}
+
+function drawGraphNode(P, gn, x, y, alpha, highlighted) {
+  const col = nodeColor(gn);
+  const r = gn.r * Math.min(1.4, Math.max(0.55, view.k));
+  const isSel = gn.id === state.sel;
+  const isHov = gn.id === state.hover;
+  const isRoot = !gn.isAnchor && ROOT_SET.has(gn.id);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // Outer glow ring for selected / anchor / L1 / highlighted
+  if (isSel || isHov || gn.isAnchor) {
+    ctx.beginPath();
+    ctx.arc(x, y, r + (isSel ? 7 : 4.5), 0, Math.PI * 2);
+    ctx.fillStyle = (isSel ? P.selRing : col) + "28";
+    ctx.fill();
+  }
+
+  // Circle body (or double-ring for Anchor)
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = gn.isAnchor ? (state.light ? "#fef3c7" : "#261f0d") : col;
+  if (isSel || (highlighted && state.hiCore.has(gn.id))) {
+    ctx.shadowColor = isSel ? P.selRing : col;
+    ctx.shadowBlur = 16;
+  }
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.strokeStyle = isSel ? "#fff" : (gn.isAnchor ? P.gold : (gn.layer === 1 ? P.gold : (state.light ? "#ffffff" : "#0b1017")));
+  ctx.lineWidth = isSel ? 2.6 : (gn.isAnchor ? 2.4 : (gn.layer === 1 ? 2.0 : 1.4));
+  ctx.stroke();
+
+  // Inner label inside big Anchor orb or Root orb or Hop distance badge
+  if (gn.isAnchor) {
+    ctx.fillStyle = P.gold;
+    ctx.font = `800 ${Math.max(9, r * 0.65)}px ui-monospace, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(gn.anchor.id, x, y + 0.5);
+  } else if (highlighted && state.hiDist.has(gn.id) && state.traceKind === "backtrack" && r >= 7) {
+    const d = state.hiDist.get(gn.id);
+    if (d !== 0) {
+      ctx.fillStyle = "#06101a";
+      ctx.font = `800 ${Math.max(8, Math.min(11, r * 0.9))}px ui-monospace, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(Math.abs(d)), x, y + 0.5);
+    }
+  } else if (isRoot && r >= 7) {
+    ctx.fillStyle = "#06101a";
+    ctx.font = `800 ${Math.max(7.5, r * 0.72)}px -apple-system, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("根", x, y + 0.5);
+  }
+
+  // Pinned dot indicator
+  if (gn.fx !== null) {
+    ctx.beginPath();
+    ctx.arc(x + r * 0.72, y - r * 0.72, 3, 0, Math.PI * 2);
+    ctx.fillStyle = "#fff";
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ==================== Render Backward Tree View ====================
+function drawTree(P) {
+  drawDotGrid(P);
+
+  // Depth guide headers at top
+  const CARD_W = 186, COL_GAP = state.treeStyle === "dag" ? 68 : 64;
+  for (let d = 0; d <= treeLayout.maxDepth; d++) {
+    const x = sx(d * (CARD_W + COL_GAP));
+    ctx.save();
+    ctx.strokeStyle = P.cardBorder;
+    ctx.globalAlpha = 0.25;
+    ctx.setLineDash([3, 5]);
+    ctx.beginPath();
+    ctx.moveTo(x, 34); ctx.lineTo(x, H - 16);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 0.85;
+    ctx.font = "700 11px -apple-system, 'PingFang SC', sans-serif";
+    ctx.fillStyle = d === 0 ? P.selRing : P.sub;
+    ctx.textAlign = "center";
+    const lbl = d === 0
+      ? (state.treeDir === "back" ? "目标节点（起点）" : "基础节点（起点）")
+      : (state.treeDir === "back" ? `往回第 ${d} 层先修` : `往后第 ${d} 层解锁`);
+    ctx.fillText(lbl, x, 18);
+    ctx.restore();
+  }
+
+  // Tree edges (Left -> Right) — clean steady curves + calm light bead on hovered edge (zero shimmer!)
+  const hTreeEdge = state.hoverEdge || (state.hoverFade > 0.01 ? state.lastHoverEdge : null);
+  const hTreeNode = state.hover || (state.hoverFade > 0.01 ? state.lastHoverKey : null);
+  for (const e of treeLayout.edges) {
+    const a = treeLayout.byKey[e.fromKey], b = treeLayout.byKey[e.toKey];
+    if (!a || !b) continue;
+    const x1 = sx(a.x + a.w / 2 + (a.hasChildren && state.treeStyle === "tree" ? 8 : 0));
+    const y1 = sy(a.y);
+    const x2 = sx(b.x - b.w / 2);
+    const y2 = sy(b.y);
+    const col = e.strength === "anchor" ? P.gold
+      : (state.treeDir === "fwd" ? P.down : (e.strength === "hard" ? P.hard : P.soft));
+    const isExactEdge = hTreeEdge === e;
+    const isAdjHover = isExactEdge || (hTreeNode && (hTreeNode === a.key || hTreeNode === b.key));
+    const boost = isAdjHover ? state.hoverFade : 0;
+
+    ctx.save();
+    ctx.strokeStyle = col;
+    const baseW = e.strength === "hard" ? 1.7 : 1.2;
+    ctx.lineWidth = baseW + boost * (isExactEdge ? 1.3 : 0.7);
+    ctx.globalAlpha = e.isRef ? (0.50 + boost * 0.35) : (0.76 + boost * 0.24);
+    if (e.strength === "soft" || e.isRef) ctx.setLineDash([5, 4]);
+
+    const dx = Math.max(28, Math.abs(x2 - x1) * 0.48);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.bezierCurveTo(x1 + dx, y1, x2 - dx, y2, x2, y2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    drawArrowHead(ctx, x2, y2, 0, Math.max(4.5, 4.5 * Math.min(1.2, view.k)), col);
+
+    // Smooth gliding light bead ONLY on hovered branch/edge (calm, zero strobe!)
+    if (!e.isRef && isAdjHover && boost > 0.25) {
+      const tBead = state.treeDir === "back" ? (1 - flowT) : flowT;
+      const pt = cubicPoint(x1, y1, x1 + dx, y1, x2 - dx, y2, x2, y2, tBead);
+      drawLightBead(ctx, pt.x, pt.y, col);
+    }
+
+    // Show edge strength badge when directly hovering the edge
+    if (isExactEdge && boost > 0.2) {
+      const mid = cubicPoint(x1, y1, x1 + dx, y1, x2 - dx, y2, x2, y2, 0.5);
+      const lbl = e.strength === "anchor" ? "交付" : (e.strength === "hard" ? "硬先修" : "软先修");
+      ctx.globalAlpha = Math.min(0.95, boost * 1.15);
+      ctx.font = "600 9.5px -apple-system, 'PingFang SC', sans-serif";
+      const tw = ctx.measureText(lbl).width + 8;
+      roundRect(ctx, mid.x - tw / 2, mid.y - 8, tw, 16, 4);
+      ctx.fillStyle = P.labelBg;
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(lbl, mid.x, mid.y);
+    }
+    ctx.restore();
+  }
+
+  // Tree Node Cards
+  const now = performance.now();
+  for (const it of treeLayout.items) {
+    const x = sx(it.x - it.w / 2), y = sy(it.y - it.h / 2);
+    const w = it.w * view.k, h = it.h * view.k;
+    if (x + w < -40 || x > W + 40 || y + h < -40 || y > H + 40) continue;
+
+    const col = it.isAnchor || it.isStep ? P.gold
+      : (state.colorBy === "layer" ? (LAYER_COLOR[it.layer] || "#38bdf8") : (DOMAIN_COLOR[it.domain] || "#60a5fa"));
+    const isRoot = it.depth === 0;
+    const isSel = it.id === state.sel;
+    const isHov = state.hover === it.key;
+    const pulsing = state.treePulseId === it.id && now < state.treePulseUntil && !it.isRef;
+
+    ctx.save();
+    roundRect(ctx, x, y, w, h, Math.max(5, (it.isRef ? 14 : 9) * view.k));
+    ctx.fillStyle = it.isRef ? (state.light ? "#f1f5f9" : "#0e1520") : P.cardBg;
+    if (isRoot || isSel || pulsing) {
+      ctx.shadowColor = pulsing ? P.gold : (isRoot ? P.selRing : col);
+      ctx.shadowBlur = pulsing ? 22 : 14;
+    }
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    if (it.isRef) ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = pulsing ? P.gold : (isRoot ? P.selRing : (isSel || isHov ? col : P.cardBorder));
+    ctx.lineWidth = (isRoot || isSel || pulsing) ? 2.2 : (isHov ? 1.7 : 1.1);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Neo4j-style glowing colored orb on left side of card!
+    const orbR = Math.max(3.5, (it.isRef ? 4.5 : 6.5) * view.k);
+    const orbX = x + Math.max(10, 14 * view.k);
+    ctx.beginPath();
+    ctx.arc(orbX, y + h / 2, orbR, 0, Math.PI * 2);
+    ctx.fillStyle = col;
+    ctx.fill();
+
+    // Text
+    const textX = orbX + orbR + Math.max(6, 8 * view.k);
+    const maxTextW = Math.max(20, w - (textX - x) - 10);
+    const showSub = !it.isRef && h >= 28;
+    const tfz = Math.min(13, Math.max(8.5, h * (showSub ? 0.27 : 0.38)));
+    ctx.font = `${(isRoot || !it.isRef) ? 600 : 400} ${tfz}px -apple-system, 'PingFang SC', sans-serif`;
+    ctx.fillStyle = it.isRef ? P.sub : P.text;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    const prefix = it.isRef ? "↗ " : "";
+    ctx.fillText(truncText(ctx, prefix + it.label, maxTextW), textX, showSub ? y + h * 0.35 : y + h * 0.5);
+
+    if (showSub) {
+      const sfz = Math.min(10, Math.max(7.5, h * 0.20));
+      ctx.font = `400 ${sfz}px ui-monospace, Consolas, -apple-system, sans-serif`;
+      ctx.fillStyle = P.sub;
+      let meta = it.sub;
+      if (!it.isAnchor && !it.isStep && ROOT_SET.has(it.id)) meta += " · 底层根";
+      else if (it.refCount > 1) meta += ` · 共用×${it.refCount}`;
+      ctx.fillText(truncText(ctx, meta, maxTextW), textX, y + h * 0.72);
+    }
+
+    // Collapsible +/- expand button on right edge (Tree Style)
+    if (state.treeStyle === "tree" && it.hasChildren) {
+      const br = Math.max(8, Math.min(12, 10 * view.k));
+      const bx = x + w, by = y + h / 2;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fillStyle = it.collapsed ? P.selRing : P.cardBg;
+      ctx.fill();
+      ctx.strokeStyle = it.collapsed ? P.selRing : col;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = it.collapsed ? "#06131f" : P.text;
+      ctx.font = `700 ${Math.max(8.5, br * 0.95)}px ui-monospace, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(it.collapsed ? `+${it.childCount}` : "−", bx, by + 0.5);
+    }
+    ctx.restore();
+  }
+}
+
+function draw() {
+  const P = pal();
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = P.bg;
+  ctx.fillRect(0, 0, W, H);
+  if (state.mode === "tree") drawTree(P);
+  else drawGraph(P);
+}
+
+// ==================== Pointer Interaction ====================
+function mousePos(e) {
+  const r = cv.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+function hitGraph(mx, my) {
+  let best = null, bd = 1e9;
+  for (const gn of gNodes) {
+    if (!gNodeVisible(gn)) continue;
+    const r = gn.r * Math.min(1.4, Math.max(0.55, view.k)) + 6;
+    const d = Math.hypot(sx(gn.x) - mx, sy(gn.y) - my);
+    if (d <= r && d < bd) { bd = d; best = gn; }
+  }
+  return best;
+}
+
+function hitTree(mx, my) {
+  const xw = wx(mx), yw = wy(my);
+  // Check +/- toggle button first!
+  if (state.treeStyle === "tree") {
+    for (const it of treeLayout.items) {
+      if (!it.hasChildren) continue;
+      const bx = sx(it.x + it.w / 2), by = sy(it.y);
+      if (Math.hypot(mx - bx, my - by) <= Math.max(12, 13 * view.k)) {
+        return { type: "toggle", item: it };
+      }
+    }
+  }
+  for (const it of treeLayout.items) {
+    if (Math.abs(xw - it.x) <= it.w / 2 + 3 && Math.abs(yw - it.y) <= it.h / 2 + 3) {
+      return { type: "item", item: it };
+    }
+  }
+  return null;
+}
+
+function hitGraphEdge(mx, my) {
+  const hi = state.hiNodes;
+  let best = null, bd = 8.5;
+  for (const e of gEdges) {
+    if (!edgeTypeEnabled(e)) continue;
+    if (!gNodeVisible(e.source) || !gNodeVisible(e.target)) continue;
+    if (hi && !(hi.has(e.source.id) && hi.has(e.target.id))) continue;
+    const g = quadGeometry(e);
+    if (mx < Math.min(g.x1, g.tx, g.cx) - 10 || mx > Math.max(g.x1, g.tx, g.cx) + 10) continue;
+    if (my < Math.min(g.y1, g.ty, g.cy) - 10 || my > Math.max(g.y1, g.ty, g.cy) + 10) continue;
+    // Sample 10 points along the quad curve for crisp, fast distance check
+    for (let i = 1; i <= 9; i++) {
+      const pt = quadPoint(g.x1, g.y1, g.cx, g.cy, g.tx, g.ty, i / 10);
+      const d = Math.hypot(mx - pt.x, my - pt.y);
+      if (d < bd) { bd = d; best = e; }
+    }
+  }
+  return best;
+}
+
+function hitTreeEdge(mx, my) {
+  let best = null, bd = 8.5;
+  for (const e of treeLayout.edges) {
+    const a = treeLayout.byKey[e.fromKey], b = treeLayout.byKey[e.toKey];
+    if (!a || !b) continue;
+    const x1 = sx(a.x + a.w / 2 + (a.hasChildren && state.treeStyle === "tree" ? 8 : 0));
+    const y1 = sy(a.y), x2 = sx(b.x - b.w / 2), y2 = sy(b.y);
+    if (mx < Math.min(x1, x2) - 10 || mx > Math.max(x1, x2) + 10) continue;
+    if (my < Math.min(y1, y2) - 10 || my > Math.max(y1, y2) + 10) continue;
+    const dx = Math.max(28, Math.abs(x2 - x1) * 0.48);
+    for (let i = 1; i <= 9; i++) {
+      const pt = cubicPoint(x1, y1, x1 + dx, y1, x2 - dx, y2, x2, y2, i / 10);
+      const d = Math.hypot(mx - pt.x, my - pt.y);
+      if (d < bd) { bd = d; best = e; }
+    }
+  }
+  return best;
+}
+
+let pan = null, dragNode = null, moved = false, lastTipId = null;
+
+function setHoverState(nodeKey, edgeObj) {
+  const hasTarget = !!(nodeKey || edgeObj);
+  if (hasTarget) {
+    if (state.hoverLeaveTimer) { clearTimeout(state.hoverLeaveTimer); state.hoverLeaveTimer = null; }
+    const changed = nodeKey !== state.hover || edgeObj !== state.hoverEdge;
+    state.hover = nodeKey;
+    state.hoverEdge = edgeObj;
+    state.lastHoverKey = nodeKey;
+    state.lastHoverEdge = edgeObj;
+    state.hoverTarget = 1;
+    cv.classList.add("pointer");
+    if (changed || state.hoverFade < 1) requestDraw();
+  } else {
+    cv.classList.remove("pointer");
+    if ((state.hover || state.hoverEdge) && !state.hoverLeaveTimer) {
+      // 55ms grace period prevents strobing across tiny gaps between adjacent nodes/edges
+      state.hoverLeaveTimer = setTimeout(() => {
+        state.hoverLeaveTimer = null;
+        state.hover = null;
+        state.hoverEdge = null;
+        state.hoverTarget = 0;
+        hideTip();
+        requestDraw();
+      }, 55);
+    }
+  }
+}
+
+function showTip(key, html, px, py) {
+  const tip = document.getElementById("tip");
+  if (lastTipId !== key) {
+    lastTipId = key;
+    tip.innerHTML = html;
+  }
+  const tx = Math.min(W - 305, Math.max(8, px + 16));
+  const ty = Math.min(H - 125, Math.max(8, py + 12));
+  tip.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+  tip.classList.add("show");
+}
+
+function hideTip() {
+  lastTipId = null;
+  document.getElementById("tip").classList.remove("show");
+}
+
+cv.addEventListener("mouseleave", () => {
+  if (!dragNode && !pan) {
+    if (state.hoverLeaveTimer) { clearTimeout(state.hoverLeaveTimer); state.hoverLeaveTimer = null; }
+    state.hover = null;
+    state.hoverEdge = null;
+    state.hoverTarget = 0;
+    cv.classList.remove("pointer");
+    hideTip();
+    requestDraw();
+  }
+});
+
+cv.addEventListener("mousedown", e => {
+  animView = null;
+  const p = mousePos(e);
+  moved = false;
+  if (state.mode === "graph") {
+    const gn = hitGraph(p.x, p.y);
+    if (gn) {
+      dragNode = { gn, sx: p.x, sy: p.y, ox: gn.x, oy: gn.y };
+      cv.classList.add("dragging");
+      hideTip();
+      return;
+    }
+  }
+  pan = { x: p.x, y: p.y, vx: view.x, vy: view.y };
+  cv.classList.add("dragging");
+  hideTip();
+});
+
+window.addEventListener("mousemove", e => {
+  const p = mousePos(e);
+  if (dragNode) {
+    const dx = p.x - dragNode.sx, dy = p.y - dragNode.sy;
+    if (Math.hypot(dx, dy) > 4) moved = true;
+    dragNode.gn.fx = dragNode.ox + dx / view.k;
+    dragNode.gn.fy = dragNode.oy + dy / view.k;
+    dragNode.gn.x = dragNode.gn.fx;
+    dragNode.gn.y = dragNode.gn.fy;
+    simAlpha = 0.22;
+    document.getElementById("z-unpin").style.display = "grid";
+    ensureLoop();
+    return;
+  }
+  if (pan) {
+    const dx = p.x - pan.x, dy = p.y - pan.y;
+    if (Math.hypot(dx, dy) > 4) moved = true;
+    view.x = pan.vx + dx;
+    view.y = pan.vy + dy;
+    requestDraw();
+    return;
+  }
+
+  // Only hover-test when pointer is directly over the canvas (never through UI panels!)
+  if (e.target !== cv) {
+    setHoverState(null, null);
+    hideTip();
+    return;
+  }
+
+  if (state.mode === "graph") {
+    const gn = hitGraph(p.x, p.y);
+    if (gn) {
+      setHoverState(gn.id, null);
+      if (gn.isAnchor) {
+        showTip(gn.id, `<div class="t-head">${esc(gn.anchor.id)} · ${esc(gn.anchor.name)}</div>
+          <div class="t-sum">${esc(gn.anchor.story || "")}<br><span style="color:var(--accent)">单击高亮覆盖 · 双击按阶段展开成树</span></div>`, p.x, p.y);
+      } else {
+        const n = gn.node;
+        showTip(gn.id, `<div class="t-head">${esc(n.name)}</div>
+          <div class="t-sub">${n.id} · L${n.layer} ${LAYER_NAME[n.layer]} · ${DOMAIN_NAME[n.domain]} · 先修 ${prereqOf[n.id].length} / 被依赖 ${n.deg_in}</div>
+          <div class="t-sum">${esc(n.summary)}<br><span style="color:var(--accent)">单击回溯 · 双击展开依赖树 · 拖拽可调整位置</span></div>`, p.x, p.y);
+      }
+      return;
+    }
+    const ge = hitGraphEdge(p.x, p.y);
+    if (ge) {
+      setHoverState(null, ge);
+      const sName = ge.source.isAnchor ? ge.source.shortName : ge.source.name;
+      const tName = ge.target.isAnchor ? ge.target.shortName : ge.target.name;
+      const k = `E:${ge.source.id}->${ge.target.id}:${ge.kind}`;
+      showTip(k, `<div class="t-head">${esc(sName)} → ${esc(tName)}</div>
+        <div class="t-sub">关系：${esc(ge.label)}</div>
+        <div class="t-sum">${ge.kind === "hard" ? "硬先修：不理解前者，后者很难真正学会" : (ge.kind === "soft" ? "软先修：先了解前者有助于更快上手" : (ge.kind === "anchor" ? "交付闭环直接支撑此目标锚点" : "横向关联关系"))}</div>`, p.x, p.y);
+      return;
+    }
+    setHoverState(null, null);
+  } else {
+    const h = hitTree(p.x, p.y);
+    if (h) {
+      setHoverState(h.item.key, null);
+      if (h.type === "item") {
+        const it = h.item;
+        if (it.isRef) {
+          showTip(it.key, `<div class="t-head">↗ ${esc(it.label)}（共用先修节点）</div>
+            <div class="t-sum">此节点已在本树其它分支展开，点击直接跳转定位；双击以它为根重开新树。</div>`, p.x, p.y);
+        } else if (byId[it.id]) {
+          const n = byId[it.id];
+          showTip(it.key, `<div class="t-head">${esc(n.name)}</div>
+            <div class="t-sub">${n.id} · L${n.layer} · ${DOMAIN_NAME[n.domain]}</div>
+            <div class="t-sum">${esc(n.summary)}<br><span style="color:var(--accent)">单击看详情 · 点右侧圆钮展开/折叠 · 双击设为新树根</span></div>`, p.x, p.y);
+        } else {
+          showTip(it.key, `<div class="t-head">${esc(it.label)}</div><div class="t-sum">${esc(it.sub)}</div>`, p.x, p.y);
+        }
+      } else hideTip();
+      return;
+    }
+    const te = hitTreeEdge(p.x, p.y);
+    if (te) {
+      setHoverState(null, te);
+      const a = treeLayout.byKey[te.fromKey], b = treeLayout.byKey[te.toKey];
+      const lbl = te.strength === "anchor" ? "交付阶段" : (te.strength === "hard" ? "硬先修" : "软先修");
+      const k = `TE:${te.fromKey}->${te.toKey}`;
+      showTip(k, `<div class="t-head">${esc(a.label)} ${state.treeDir === "back" ? "← 依赖" : "→ 解锁"} ${esc(b.label)}</div>
+        <div class="t-sub">关系：${lbl}</div>`, p.x, p.y);
+      return;
+    }
+    setHoverState(null, null);
+  }
+});
+
+window.addEventListener("mouseup", () => {
+  dragNode = null; pan = null;
+  cv.classList.remove("dragging");
+});
+
+cv.addEventListener("click", e => {
+  if (moved) return;
+  const p = mousePos(e);
+  if (state.mode === "graph") {
+    const gn = hitGraph(p.x, p.y);
+    if (!gn) {
+      if (state.pathPickFrom) { state.pathPickFrom = null; updateUI(); }
+      return;
+    }
+    if (e.shiftKey && state.sel && !state.sel.startsWith("ANCHOR:") && !gn.isAnchor && state.sel !== gn.id) {
+      runPathTrace(state.sel, gn.id);
+    } else {
+      selectInGraph(gn.id, false);
+    }
+  } else {
+    const h = hitTree(p.x, p.y);
+    if (!h) return;
+    if (h.type === "toggle") {
+      const k = h.item.key;
+      if (state.treeCollapsed.has(k)) state.treeCollapsed.delete(k);
+      else state.treeCollapsed.add(k);
+      buildTreeLayout();
+      updateUI();
+      ensureLoop();
+      return;
+    }
+    const it = h.item;
+    if (it.isRef) {
+      const prim = treeLayout.primaryById[it.id];
+      if (prim) {
+        state.treePulseId = it.id;
+        state.treePulseUntil = performance.now() + 1400;
+        focusWorld(prim.x, prim.y, Math.max(view.k, 0.9));
+      }
+      if (byId[it.id]) { state.sel = it.id; renderInspector(it.id); }
+      return;
+    }
+    if (it.isStep) {
+      const k = it.key;
+      if (state.treeCollapsed.has(k)) state.treeCollapsed.delete(k);
+      else state.treeCollapsed.add(k);
+      buildTreeLayout();
+      updateUI();
+      ensureLoop();
+      return;
+    }
+    if (it.isAnchor) {
+      state.sel = it.id;
+      renderAnchorInspector(it.anchor.id);
+    } else if (byId[it.id]) {
+      state.sel = it.id;
+      renderInspector(it.id);
+    }
+    draw();
+  }
+});
+
+cv.addEventListener("dblclick", e => {
+  const p = mousePos(e);
+  if (state.mode === "graph") {
+    const gn = hitGraph(p.x, p.y);
+    if (gn) openTreeFor(gn.id, true, 3);
+  } else {
+    const h = hitTree(p.x, p.y);
+    if (h && h.type === "item" && !h.item.isStep) {
+      openTreeFor(h.item.id, true, 3);
+    }
+  }
+});
+
+cv.addEventListener("wheel", e => {
+  e.preventDefault();
+  animView = null;
+  const p = mousePos(e);
+  const before = { x: wx(p.x), y: wy(p.y) };
+  const k = Math.min(3.6, Math.max(0.18, view.k * (e.deltaY < 0 ? 1.15 : 0.87)));
+  view.k = k;
+  view.x = p.x - before.x * k;
+  view.y = p.y - before.y * k;
+  requestDraw();
+}, { passive: false });
+
+// ==================== UI Panels & Inspector ====================
+function esc(s) {
+  return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function renderInspector(id) {
+  const n = byId[id], p = document.getElementById("panel");
+  if (!n) return;
+  p.classList.add("open");
+  const col = DOMAIN_COLOR[n.domain] || "#60a5fa";
+  const volMap = { stable: "稳定 5y+", slow: "较慢 2–5y", fast: "快变 <2y" };
+  const pathFromRoot = longestChainTo(id);
+  const pre = prereqOf[id] || [], deps = depOf[id] || [], rel = relOf[id] || [];
+  const upAll = backtrackMap([id], 99, false, "back");
+  const dnAll = backtrackMap([id], 99, false, "fwd");
+
+  let h = `
+    <div class="p-top">
+      <div class="p-orb" style="background:${col};color:${col}"></div>
+      <div class="p-title-wrap">
+        <h2>${esc(n.name)}</h2>
+        <div class="p-id">${n.id}</div>
+      </div>
+      <button class="p-close" id="p-close">✕</button>
+    </div>
+    <div class="badges">
+      <span class="badge accent">L${n.layer} ${LAYER_NAME[n.layer]}</span>
+      <span class="badge" style="border-color:${col}66;color:${col}">${esc(n.domain_name)}</span>
+      <span class="badge">${n.kind === "foundation" ? "基础原理" : "工程能力"}</span>
+      <span class="badge ${n.vol === "fast" ? "fast" : ""}">${volMap[n.vol] || n.vol}</span>
+      ${ROOT_SET.has(id) ? '<span class="badge root">最底层根</span>' : ''}
+    </div>
+    <div class="p-actions">
+      <button class="btn sm primary" id="p-tree">🌳 往回展开成树（${upAll.size - 1} 先修）</button>
+      <button class="btn sm" id="p-path">两点寻路 →</button>
+    </div>
+    <div class="sec" style="margin-top:4px;border-top:0;padding-top:4px">
+      <h3>是什么</h3><p>${esc(n.summary)}</p>
+    </div>
+    <div class="sec">
+      <h3>为什么在这条链上</h3><p>${esc(n.why)}</p>
+    </div>`;
+
+  if ((n.cando || []).length) {
+    h += `<div class="sec"><h3>可验收</h3><ul class="cando-list">${n.cando.map(c => `<li>${esc(c)}</li>`).join("")}</ul></div>`;
+  }
+  if (pathFromRoot.length > 1) {
+    h += `<div class="sec"><h3>最深学习链（${pathFromRoot.length} 步）</h3>
+      <div class="mini-chain">${pathFromRoot.map((pid, i) =>
+        (i ? '<span class="mc-arr">→</span>' : '') +
+        `<span class="tc-node ${pid === id ? "cur" : ""}" data-go="${pid}">${esc(byId[pid].name)}</span>`
+      ).join("")}</div></div>`;
+  }
+  h += `<div class="sec"><h3>直接先修（${pre.length}）</h3>` +
+    (pre.length
+      ? `<div class="chip-list">${pre.map(e => `<span class="nchip" data-go="${e.prerequisiteId}"><span class="tag ${e.strength}">${e.strength === "hard" ? "硬" : "软"}</span>${esc(byId[e.prerequisiteId].name)}</span>`).join("")}</div>`
+      : `<div class="empty">无先修（最底层根节点）</div>`) + `</div>`;
+
+  if (deps.length) {
+    h += `<div class="sec"><h3>学会它可解锁（${deps.length} 个直接后继 / 共 ${dnAll.size - 1}）</h3>
+      <div class="chip-list">${deps.slice(0, 16).map(e => `<span class="nchip" data-go="${e.topicId}">${esc(byId[e.topicId].name)}</span>`).join("")}${deps.length > 16 ? `<span class="badge">+${deps.length - 16}</span>` : ""}</div></div>`;
+  }
+  if (rel.length) {
+    h += `<div class="sec"><h3>横向关联（${rel.length}）</h3>
+      <div class="chip-list">${rel.slice(0, 14).map(e => {
+        const other = e.from === id ? e.to : e.from;
+        return `<span class="nchip" data-go="${other}"><span class="tag rel">${REL_ZH[e.type] || e.type}</span>${esc(byId[other].name)}</span>`;
+      }).join("")}</div></div>`;
+  }
+  if ((n.anchors || []).length) {
+    h += `<div class="sec"><h3>服务交付锚点</h3><div class="chip-list">${n.anchors.map(ref => {
+      const [aid, sc] = ref.split(":");
+      const a = ANCHORS.find(x => x.id === aid);
+      const st = a ? a.steps.find(s => s.code === sc) : null;
+      return `<span class="nchip" data-atree="${aid}"><b style="color:var(--gold)">${ref}</b> ${esc(st ? st.label : "")}</span>`;
+    }).join("")}</div></div>`;
+  }
+  if ((n.stack || []).length) {
+    h += `<div class="sec"><h3>技术栈落点</h3><dl class="kv">${n.stack.map(s => `<dt>${esc(s.stack)}</dt><dd>${esc(s.landing)}</dd>`).join("")}</dl></div>`;
+  }
+  if ((n.sources || []).length) {
+    h += `<div class="sec"><h3>来源</h3><ul style="margin:0;padding-left:16px;font-size:12px">${n.sources.map(s =>
+      `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>` : esc(s.title)}</li>`
+    ).join("")}</ul></div>`;
+  }
+
+  p.innerHTML = h;
+  p.querySelector("#p-close").onclick = () => { closeInspector(); if (state.mode === "graph") clearAll(); };
+  p.querySelector("#p-tree").onclick = () => openTreeFor(id, true, 3);
+  p.querySelector("#p-path").onclick = () => { state.mode = "graph"; state.pathPickFrom = id; updateUI(); };
+  p.querySelectorAll("[data-go]").forEach(el => {
+    el.onclick = () => {
+      if (state.mode === "tree") openTreeFor(el.dataset.go, true, 3);
+      else selectInGraph(el.dataset.go, true);
+    };
+  });
+  p.querySelectorAll("[data-atree]").forEach(el => {
+    el.onclick = () => openTreeFor("ANCHOR:" + el.dataset.atree, true, 1);
+  });
+  resize();
+  draw();
+}
+
+function renderAnchorInspector(aid) {
+  const a = ANCHORS.find(x => x.id === aid), p = document.getElementById("panel");
+  if (!a) return;
+  p.classList.add("open");
+  let h = `
+    <div class="p-top">
+      <div class="p-orb" style="background:var(--gold);color:var(--gold)"></div>
+      <div class="p-title-wrap">
+        <h2>${a.id} · ${esc(a.name)}</h2>
+        <div class="p-id">L0 交付锚点 · ${a.steps.length} 个阶段</div>
+      </div>
+      <button class="p-close" id="p-close">✕</button>
+    </div>
+    <div class="p-actions" style="margin-top:12px">
+      <button class="btn sm primary" id="p-atree">🌳 按阶段展开成回溯树</button>
+    </div>
+    <div class="sec" style="margin-top:4px;border-top:0;padding-top:4px">
+      <h3>用户故事</h3><p>${esc(a.story || "")}</p>
+    </div>
+    <div class="sec"><h3>完成判据</h3><p>${esc(a.done || "")}</p></div>
+    <div class="sec"><h3>交付阶段（点任意节点深入）</h3>
+      ${a.steps.map(s => `<div style="margin-bottom:8px">
+        <div style="font-size:11.5px;font-weight:600;color:var(--gold);margin-bottom:4px">${s.code} · ${esc(s.label)}（${(s.nodes || []).length}）</div>
+        <div class="chip-list">${(s.nodes || []).slice(0, 6).map(id => `<span class="nchip" data-go="${id}">${esc(byId[id].name)}</span>`).join("")}${(s.nodes || []).length > 6 ? `<span class="badge">+${s.nodes.length - 6}</span>` : ""}</div>
+      </div>`).join("")}
+    </div>`;
+  p.innerHTML = h;
+  p.querySelector("#p-close").onclick = () => { closeInspector(); if (state.mode === "graph") clearAll(); };
+  p.querySelector("#p-atree").onclick = () => openTreeFor("ANCHOR:" + aid, true, 1);
+  p.querySelectorAll("[data-go]").forEach(el => {
+    el.onclick = () => {
+      if (state.mode === "tree") openTreeFor(el.dataset.go, true, 3);
+      else selectInGraph(el.dataset.go, true);
+    };
+  });
+  resize();
+  draw();
+}
+
+function closeInspector() {
+  document.getElementById("panel").classList.remove("open");
+  resize();
+}
+
+function renderLabelBar() {
+  const bar = document.getElementById("labelbar");
+  const edgePills = [
+    { id: "e-hard", label: "硬先修", col: "var(--hard)", on: state.showHard },
+    { id: "e-soft", label: "软先修", col: "var(--soft)", on: state.showSoft },
+    { id: "e-rel",  label: "横向关联", col: "var(--rel)", on: state.showRel },
+    { id: "e-anc",  label: "锚点", col: "var(--gold)", on: state.showAnchors }
+  ];
+  bar.innerHTML =
+    edgePills.map(ep => `<span class="l-pill ${ep.on ? "on" : "off"}" id="${ep.id}" style="color:${ep.col}"><span class="dot" style="background:${ep.col}"></span>${ep.label}</span>`).join("") +
+    `<span class="l-sep"></span>` +
+    `<span class="l-pill" id="d-all" style="color:var(--accent)">全部域</span>` +
+    ALL_DOMAINS.map(d => {
+      const c = NODES.filter(n => n.domain === d).length;
+      const on = state.domains.has(d);
+      return `<span class="l-pill ${on ? "on" : "off"}" data-dom="${d}" style="color:${DOMAIN_COLOR[d]}"><span class="dot" style="background:${DOMAIN_COLOR[d]}"></span>${esc(DOMAIN_NAME[d])}<em>${c}</em></span>`;
+    }).join("");
+
+  bar.querySelector("#e-hard").onclick = () => { state.showHard = !state.showHard; renderLabelBar(); draw(); };
+  bar.querySelector("#e-soft").onclick = () => { state.showSoft = !state.showSoft; renderLabelBar(); draw(); };
+  bar.querySelector("#e-rel").onclick = () => { state.showRel = !state.showRel; renderLabelBar(); draw(); };
+  bar.querySelector("#e-anc").onclick = () => { state.showAnchors = !state.showAnchors; renderLabelBar(); draw(); };
+  bar.querySelector("#d-all").onclick = () => { state.domains = new Set(ALL_DOMAINS); renderLabelBar(); draw(); };
+  bar.querySelectorAll("[data-dom]").forEach(el => {
+    el.onclick = e => {
+      const d = el.dataset.dom;
+      if (e.altKey || (state.domains.size === ALL_DOMAINS.length)) {
+        // First click isolates that domain if all are on? No, toggle smoothly, shift-click isolates!
+      }
+      if (e.shiftKey) { state.domains = new Set([d]); }
+      else if (state.domains.has(d)) state.domains.delete(d);
+      else state.domains.add(d);
+      if (!state.domains.size) state.domains = new Set(ALL_DOMAINS);
+      renderLabelBar(); draw();
+    };
+  });
+}
+
+function updateUI() {
+  document.getElementById("mode-graph").classList.toggle("active", state.mode === "graph");
+  document.getElementById("mode-tree").classList.toggle("active", state.mode === "tree");
+  document.getElementById("labelbar").style.display = state.mode === "graph" ? "flex" : "none";
+  document.getElementById("treebar").classList.toggle("show", state.mode === "tree");
+
+  // Path pick banner
+  const pb = document.getElementById("path-banner");
+  cv.classList.toggle("crosshair", !!state.pathPickFrom);
+  if (state.pathPickFrom) {
+    pb.classList.add("show");
+    document.getElementById("path-msg").innerHTML = `两点寻路起点：<b>${esc(byId[state.pathPickFrom].name)}</b> → 请点击图上终点节点`;
+  } else pb.classList.remove("show");
+
+  // Tree top bar
+  if (state.mode === "tree" && state.treeRoot) {
+    const title = state.treeRoot.startsWith("ANCHOR:")
+      ? `${state.treeRoot.slice(7)} · ${ANCHORS.find(a => a.id === state.treeRoot.slice(7)).name.split("（")[0]}`
+      : byId[state.treeRoot].name;
+    document.getElementById("tb-root-title").textContent = `🌳 ${title}（${treeLayout.uniqueCount} 点 · ${treeLayout.maxDepth} 层）`;
+    document.getElementById("tb-back").style.display = state.treeHistory.length ? "inline-flex" : "none";
+    document.getElementById("td-back").classList.toggle("active", state.treeDir === "back");
+    document.getElementById("td-fwd").classList.toggle("active", state.treeDir === "fwd");
+    document.getElementById("ts-tree").classList.toggle("active", state.treeStyle === "tree");
+    document.getElementById("ts-dag").classList.toggle("active", state.treeStyle === "dag");
+    document.getElementById("depth-btns").style.display = state.treeStyle === "tree" ? "flex" : "none";
+    document.getElementById("tb-hard").classList.toggle("active", state.hardOnly);
+  }
+
+  // Floating bar in Graph mode
+  const fb = document.getElementById("floatbar");
+  const hint = document.getElementById("hint");
+  if (state.mode === "graph" && state.hiNodes) {
+    fb.classList.add("show");
+    hint.classList.add("hide");
+    const ft = document.getElementById("fb-title");
+    const fm = document.getElementById("fb-meta");
+    const fc = document.getElementById("fb-ctl");
+    const fch = document.getElementById("fb-chain");
+
+    if (state.traceKind === "backtrack" && state.sel) {
+      const name = state.sel.startsWith("ANCHOR:") ? ANCHORS.find(a => a.id === state.sel.slice(7)).name.split("（")[0] : byId[state.sel].name;
+      ft.textContent = `回溯：${name}`;
+      fm.textContent = `已点亮 ${state.hiNodes.size} 个相关节点`;
+      fc.innerHTML = `
+        <button class="btn sm ${state.traceDir === "back" ? "active" : ""}" data-gdir="back">← 往回先修</button>
+        <button class="btn sm ${state.traceDir === "fwd" ? "active" : ""}" data-gdir="fwd">→ 往后解锁</button>
+        <button class="btn sm ${state.traceDir === "both" ? "active" : ""}" data-gdir="both">↔ 双向</button>
+        <button class="btn sm ${state.traceDepth === 1 ? "active" : ""}" data-gd="1">1层</button>
+        <button class="btn sm ${state.traceDepth === 2 ? "active" : ""}" data-gd="2">2层</button>
+        <button class="btn sm ${state.traceDepth === 3 ? "active" : ""}" data-gd="3">3层</button>
+        <button class="btn sm ${state.traceDepth === 99 ? "active" : ""}" data-gd="99">全部</button>
+        <button class="btn sm primary" id="fb-open-tree">🌳 展开成独立树</button>
+        <button class="btn sm" id="fb-clr">✕</button>`;
+      fc.querySelectorAll("[data-gdir]").forEach(b => b.onclick = () => { state.traceDir = b.dataset.gdir; recomputeGraphTrace(); });
+      fc.querySelectorAll("[data-gd]").forEach(b => b.onclick = () => { state.traceDepth = +b.dataset.gd; recomputeGraphTrace(); });
+      fc.querySelector("#fb-open-tree").onclick = () => {
+        state.treeDir = state.traceDir === "fwd" ? "fwd" : "back";
+        openTreeFor(state.sel, true, state.traceDepth < 99 ? state.traceDepth : 3);
+      };
+    } else if (state.traceKind === "path" && state.pathResult) {
+      const r = state.pathResult;
+      ft.textContent = (r.kind === "prereq" ? "先修路径：" : "关联桥接：") + `${byId[r.low].name} → ${byId[r.high].name}`;
+      fm.textContent = `最短 ${r.mainPath.length} 步 · 共 ${r.nodes.size} 点`;
+      fc.innerHTML = `<button class="btn sm primary" id="fb-open-tree">🌳 以终点展开树</button><button class="btn sm" id="fb-clr">✕</button>`;
+      fc.querySelector("#fb-open-tree").onclick = () => openTreeFor(r.high, true, 99);
+    } else if (state.traceKind === "preset") {
+      ft.textContent = state.presetTitle;
+      fm.textContent = `${state.hiNodes.size} 个节点`;
+      fc.innerHTML = `<button class="btn sm" id="fb-clr">✕</button>`;
+    }
+    const clr = fc.querySelector("#fb-clr");
+    if (clr) clr.onclick = clearAll;
+
+    if (state.chainOrder.length > 1) {
+      fch.style.display = "flex";
+      fch.innerHTML = state.chainOrder.map((id, i) =>
+        (i ? '<span class="mc-arr">→</span>' : '') +
+        `<span class="tc-node ${id === state.sel ? "cur" : ""}" data-cgo="${id}">${esc(byId[id].name)}</span>`
+      ).join("");
+      fch.querySelectorAll("[data-cgo]").forEach(el => el.onclick = () => selectInGraph(el.dataset.cgo, true));
+    } else fch.style.display = "none";
+  } else {
+    fb.classList.remove("show");
+    hint.classList.toggle("hide", state.mode === "tree");
+  }
+  resize();
+}
+
+// ==================== Search ====================
+const qInput = document.getElementById("q"), sDrop = document.getElementById("search-drop");
+let sResults = [], sIdx = 0;
+
+function updateSearch() {
+  const q = qInput.value.trim().toLowerCase();
+  if (!q) { sDrop.style.display = "none"; return; }
+  sResults = NODES.filter(n =>
+    (n.id + " " + n.name + " " + (n.aliases || []).join(" ") + " " + n.domain_name).toLowerCase().includes(q)
+  ).sort((a, b) => b.hub - a.hub).slice(0, 14);
+  sIdx = 0;
+  sDrop.innerHTML = sResults.length
+    ? sResults.map((n, i) => `<div class="s-item ${i === 0 ? "act" : ""}" data-sid="${n.id}">
+        <span class="s-dot" style="background:${DOMAIN_COLOR[n.domain]}"></span>
+        <div class="s-main"><div class="s-name">${esc(n.name)}</div><div class="s-meta">${n.id} · L${n.layer} · ${esc(n.domain_name)}</div></div></div>`).join("")
+    : `<div class="empty" style="padding:10px">无匹配节点</div>`;
+  sDrop.style.display = "block";
+  sDrop.querySelectorAll("[data-sid]").forEach(el => {
+    el.onclick = () => {
+      sDrop.style.display = "none"; qInput.value = "";
+      if (state.mode === "tree") openTreeFor(el.dataset.sid, true, 3);
+      else selectInGraph(el.dataset.sid, true);
+    };
+  });
+}
+qInput.addEventListener("input", updateSearch);
+qInput.addEventListener("keydown", e => {
+  if (sDrop.style.display === "none" || !sResults.length) return;
+  if (e.key === "ArrowDown") { e.preventDefault(); sIdx = (sIdx + 1) % sResults.length; sDrop.querySelectorAll(".s-item").forEach((el, i) => el.classList.toggle("act", i === sIdx)); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); sIdx = (sIdx - 1 + sResults.length) % sResults.length; sDrop.querySelectorAll(".s-item").forEach((el, i) => el.classList.toggle("act", i === sIdx)); }
+  else if (e.key === "Enter") {
+    e.preventDefault(); const t = sResults[sIdx];
+    sDrop.style.display = "none"; qInput.value = "";
+    if (state.mode === "tree") openTreeFor(t.id, true, 3);
+    else selectInGraph(t.id, true);
+  }
+});
+document.addEventListener("click", e => {
+  if (!e.target.closest(".search-wrap")) sDrop.style.display = "none";
+  if (!e.target.closest(".menu-wrap")) document.querySelectorAll(".popover.open").forEach(p => p.classList.remove("open"));
+});
+
+// ==================== Boot ====================
+function setup() {
+  document.getElementById("top-stats").textContent = `${G.stats.nodes} 节点 · ${G.stats.prereq_edges} 关系`;
+
+  // Top Anchor quick buttons
+  const ab = document.getElementById("anchor-btns");
+  ab.innerHTML = ANCHORS.map(a =>
+    `<button class="btn gold" data-ab="${a.id}" title="${esc(a.name)}">${a.id} ${esc(a.name.slice(0, 5))}…</button>`
+  ).join("");
+  ab.querySelectorAll("[data-ab]").forEach(el => {
+    el.onclick = () => {
+      const id = "ANCHOR:" + el.dataset.ab;
+      if (state.mode === "tree") openTreeFor(id, true, 1);
+      else selectInGraph(id, true);
+    };
+  });
+
+  // Presets popover
+  const pop = document.getElementById("pop-presets");
+  const presets = [
+    { act: "tree", id: "scene.mp.ai-photo", name: "🌳 拍照识菜闭环 · 回溯依赖树", sub: "A1 核心" },
+    { act: "tree", id: "scene.rag.qa", name: "🌳 RAG 文档问答 · 回溯依赖树", sub: "A2 核心" },
+    { act: "tree", id: "scene.arch.split", name: "🌳 单体订单拆分 · 回溯依赖树", sub: "A3 核心" },
+    { act: "tree", id: "scene.mp.release", name: "🌳 小程序提审发布 · 14层回溯树", sub: "直达二进制" },
+    { act: "preset", id: "longest", name: "✦ 在图谱中点亮 14 层最长链", sub: "图谱全景" },
+    { act: "preset", id: "hubs", name: "✦ 核心枢纽节点 Top 12", sub: "高复用中心" },
+    { act: "preset", id: "fast", name: "✦ 快变节点（38 个）", sub: "需定期复审" }
+  ];
+  pop.innerHTML = `<div class="pop-title">一键探索</div>` +
+    presets.map(pr => `<div class="pop-item" data-act="${pr.act}" data-id="${pr.id}"><span>${pr.name}</span><small>${pr.sub}</small></div>`).join("");
+  pop.querySelectorAll(".pop-item").forEach(el => {
+    el.onclick = () => {
+      pop.classList.remove("open");
+      if (el.dataset.act === "tree") openTreeFor(el.dataset.id, true, 3);
+      else {
+        state.mode = "graph";
+        state.traceKind = "preset";
+        state.presetKey = el.dataset.id;
+        state.sel = null;
+        closeInspector();
+        recomputeGraphTrace();
+        fitCurrent(true);
+      }
+    };
+  });
+
+  renderLabelBar();
+
+  document.getElementById("btn-home").onclick = () => { clearAll(); fitCurrent(true); };
+  document.getElementById("mode-graph").onclick = () => {
+    resetHover();
+    state.mode = "graph";
+    updateUI();
+    fitCurrent(true);
+    ensureLoop();
+  };
+  document.getElementById("mode-tree").onclick = () => {
+    openTreeFor(state.treeRoot || state.sel || "scene.mp.ai-photo", false, 3);
+  };
+  document.getElementById("btn-presets").onclick = e => {
+    e.stopPropagation();
+    pop.classList.toggle("open");
+  };
+  document.getElementById("btn-color").onclick = e => {
+    state.colorBy = state.colorBy === "domain" ? "layer" : "domain";
+    e.target.textContent = state.colorBy === "domain" ? "色:域" : "色:层";
+    draw();
+  };
+  document.getElementById("btn-theme").onclick = e => {
+    state.light = !state.light;
+    document.body.classList.toggle("light", state.light);
+    e.target.textContent = state.light ? "☾" : "☀";
+    draw();
+  };
+
+  // Tree bar controls
+  document.getElementById("tb-back").onclick = () => {
+    const prev = state.treeHistory.pop();
+    if (prev) openTreeFor(prev, false, 3);
+  };
+  document.getElementById("td-back").onclick = () => {
+    state.treeDir = "back"; state.treeCollapsed.clear();
+    buildTreeLayout(); updateUI(); fitCurrent(true);
+  };
+  document.getElementById("td-fwd").onclick = () => {
+    state.treeDir = "fwd"; state.treeCollapsed.clear();
+    buildTreeLayout(); updateUI(); fitCurrent(true);
+  };
+  document.getElementById("ts-tree").onclick = () => {
+    state.treeStyle = "tree"; buildTreeLayout(); updateUI(); fitCurrent(true);
+  };
+  document.getElementById("ts-dag").onclick = () => {
+    state.treeStyle = "dag"; buildTreeLayout(); updateUI(); fitCurrent(true);
+  };
+  document.querySelectorAll("[data-exp]").forEach(b => {
+    b.onclick = () => setTreeExpandDepth(+b.dataset.exp);
+  });
+  document.getElementById("tb-hard").onclick = () => {
+    state.hardOnly = !state.hardOnly; buildTreeLayout(); updateUI(); fitCurrent(true);
+  };
+  document.getElementById("tb-to-graph").onclick = () => {
+    state.mode = "graph";
+    state.sel = state.treeRoot;
+    state.traceKind = "backtrack";
+    state.traceDir = state.treeDir;
+    state.traceDepth = 99;
+    recomputeGraphTrace();
+    fitCurrent(true);
+  };
+
+  document.getElementById("path-cancel").onclick = () => { state.pathPickFrom = null; updateUI(); };
+
+  // Zoom & unpin
+  document.getElementById("z-in").onclick = () => {
+    const k = Math.min(3.6, view.k * 1.28);
+    animateTo({ k, x: W / 2 - wx(W / 2) * k, y: H / 2 - wy(H / 2) * k }, 180);
+  };
+  document.getElementById("z-out").onclick = () => {
+    const k = Math.max(0.18, view.k * 0.78);
+    animateTo({ k, x: W / 2 - wx(W / 2) * k, y: H / 2 - wy(H / 2) * k }, 180);
+  };
+  document.getElementById("z-fit").onclick = () => fitCurrent(true);
+  document.getElementById("z-unpin").onclick = () => {
+    gNodes.forEach(n => { n.fx = null; n.fy = null; });
+    simAlpha = 0.45;
+    document.getElementById("z-unpin").style.display = "none";
+    ensureLoop();
+  };
+
+  window.addEventListener("keydown", e => {
+    if (e.key === "/" && document.activeElement !== qInput) { e.preventDefault(); qInput.focus(); }
+    else if (e.key === "Escape") {
+      if (sDrop.style.display === "block") { sDrop.style.display = "none"; qInput.blur(); }
+      else clearAll();
+    }
+  });
+  window.addEventListener("resize", () => { resize(); draw(); });
+
+  resize();
+  const hash = decodeURIComponent(location.hash.slice(1));
+  if (hash) {
+    if (hash.startsWith("tree:")) {
+      openTreeFor(hash.slice(5), false, 3);
+      fitCurrent(false);
+    } else if (hash.startsWith("dag:")) {
+      state.treeStyle = "dag";
+      openTreeFor(hash.slice(4), false, 99);
+      fitCurrent(false);
+    } else if (byId[hash] || hash.startsWith("ANCHOR:")) {
+      selectInGraph(hash, false);
+      fitCurrent(false);
+    } else {
+      fitCurrent(false);
+    }
+  } else {
+    fitCurrent(false);
+  }
+}
+
+setup();
+</script>
+</body>
+</html>

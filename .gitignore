@@ -1,0 +1,18 @@
+# Build & portable distribution outputs
+desktop/src-tauri/target/
+desktop/dist/
+
+# Local runtime state & logs
+workspace/
+debug.log
+
+# Tooling / agent local files
+.dsh/
+.orca-skill-guide.md
+ref/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/

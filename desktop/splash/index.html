@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>knet Studio · 启动中</title>
+<style>
+  :root {
+    --bg: #080c12; --panel: #101723; --line: rgba(255,255,255,.10);
+    --text: #eef3fa; --sub: #8ea1b8; --brand: #38bdf8; --brand2: #6366f1; --err: #f87171;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f5f7fb; --panel: #ffffff; --line: rgba(15,23,42,.10);
+      --text: #0f172a; --sub: #64748b; --brand: #0284c7; --brand2: #4f46e5; --err: #dc2626;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; display: grid; place-items: center;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .card {
+    width: min(440px, 90vw); padding: 30px 28px; border-radius: 18px;
+    background: var(--panel); border: 1px solid var(--line);
+    box-shadow: 0 24px 60px rgba(0,0,0,.28); text-align: center;
+  }
+  .logo {
+    width: 54px; height: 54px; margin: 0 auto 16px; border-radius: 16px;
+    display: grid; place-items: center;
+    background: radial-gradient(circle at 28% 25%, var(--brand), var(--brand2));
+    color: #fff; font-size: 26px; font-weight: 800;
+    box-shadow: 0 10px 28px rgba(56,189,248,.32);
+  }
+  h1 { margin: 0 0 6px; font-size: 19px; font-weight: 700; letter-spacing: -0.2px; }
+  p { margin: 0; font-size: 13.5px; color: var(--sub); line-height: 1.65; }
+  .bar {
+    margin: 22px auto 10px; height: 4px; width: 100%; border-radius: 999px;
+    background: var(--line); overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%; width: 42%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--brand), var(--brand2));
+    animation: slide 1.15s ease-in-out infinite;
+  }
+  @keyframes slide {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(300%); }
+  }
+  .err {
+    display: none; margin-top: 16px; padding: 12px 14px; border-radius: 12px;
+    background: rgba(248,113,113,.10); border: 1px solid rgba(248,113,113,.30);
+    color: var(--err); font-size: 12.5px; text-align: left; white-space: pre-wrap;
+    max-height: 220px; overflow: auto; word-break: break-all;
+  }
+  .err-acts {
+    display: none; margin-top: 12px; gap: 8px; justify-content: center; flex-wrap: wrap;
+  }
+  .err-acts button {
+    border: 1px solid var(--line); background: transparent; color: var(--text);
+    padding: 7px 14px; border-radius: 9px; font-size: 13px; cursor: pointer;
+  }
+  .err-acts button:hover { border-color: var(--brand); color: var(--brand); }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">k</div>
+    <h1>knet · Agent 知识树网</h1>
+    <p id="status">正在启动本地知识图谱引擎…</p>
+    <div class="bar" id="bar"><div class="bar-fill"></div></div>
+    <div class="err" id="err"></div>
+    <div class="err-acts" id="errActs">
+      <button id="copyErrBtn">复制错误详情</button>
+    </div>
+  </div>
+  <script>
+    window.__setBootStatus = function (msg) {
+      var el = document.getElementById('status');
+      if (el) el.textContent = msg;
+    };
+    window.__setBootError = function (msg) {
+      var bar = document.getElementById('bar');
+      var err = document.getElementById('err');
+      var acts = document.getElementById('errActs');
+      if (bar) bar.style.display = 'none';
+      if (err) { err.style.display = 'block'; err.textContent = msg; }
+      if (acts) acts.style.display = 'flex';
+      window.__setBootStatus('引擎启动受阻，可右键托盘打开数据目录查看 logs/engine.log 或重启后端：');
+    };
+    document.getElementById('copyErrBtn')?.addEventListener('click', function () {
+      var text = document.getElementById('err')?.textContent || '';
+      if (text && navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(function () {
+          document.getElementById('copyErrBtn').textContent = '已复制 ✓';
+        }).catch(function () {});
+      }
+    });
+    (function () {
+      try {
+        var params = new URLSearchParams(window.location.search || '');
+        var initStatus = params.get('status');
+        var initErr = params.get('err');
+        if (initStatus) window.__setBootStatus(initStatus);
+        if (initErr) window.__setBootError(initErr);
+      } catch (e) {}
+    })();
+  </script>
+</body>
+</html>

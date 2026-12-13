@@ -1,0 +1,129 @@
+# 数学基础域：AI 与工程共同的理论底座。层 4 = 不变量，层 3 = 可操作的判定方法。
+
+### math.set | 集合、关系与映射
+kind=foundation layer=4 domain=math depth=2 level=3 vol=stable
+summary=把对象归成集合，用关系和映射描述结构，是全部数学与类型系统的通用语言。
+why=类型、schema、权限集合、知识图谱的边，本质都是集合与关系。说不清关系就会把数据模型设计成一张平表。
+cando=把一个业务对象写成集合加关系的三元组; 说清一对一、一对多、多对多的存储差异
+root=最基础的数学对象，前面没有可归约的节点
+source=离散数学及其应用 第 2 章 基本结构|https://www.rose-hulman.edu/~bryan/lottamath/|exact
+
+### math.logic | 命题逻辑与布尔代数
+kind=foundation layer=4 domain=math depth=2 level=3 vol=stable
+summary=与或非、蕴含、量词构成可判定的推理系统，布尔代数把它变成电路与表达式。
+why=权限判断、SQL where 条件、feature flag 组合、类型收窄，写错一个德摩根定律就是线上事故。
+cando=化简一个多重否定与德摩根嵌套的条件; 把自然语言规则改写成无歧义布尔表达式
+prereq=math.set(soft)
+source=离散数学及其应用 第 1 章 逻辑与证明|https://www.rose-hulman.edu/~bryan/lottamath/|exact
+
+### math.function | 函数、极限与连续
+kind=foundation layer=4 domain=math depth=3 level=2 vol=stable
+summary=输入到输出的确定对应，极限刻画「无限逼近时趋向什么」。
+why=复杂度分析、损失收敛、采样温度、缓存命中率曲线，都要用函数与极限的语言描述。
+cando=画出常见函数的增长曲线并比较阶; 说清「趋近」与「等于」的区别
+prereq=math.set(soft)
+source=普林斯顿微积分读本 第 2 章|https://www.amazon.com/dp/0691177311|inferred
+
+### math.linear | 向量、矩阵与线性变换
+kind=foundation layer=4 domain=math depth=3 level=3 vol=stable
+summary=向量是空间中的点或方向，矩阵是对空间的线性变换，乘法是变换的复合。
+why=Embedding、注意力、图像张量、推荐打分，全部是矩阵乘法。不懂形状与广播就会写出静默错误的模型代码。
+cando=手算一次 2x3 与 3x2 矩阵乘法并说出形状规则; 解释余弦相似度的几何含义
+prereq=math.set(hard)
+source=线性代数及其应用 第 2 章 矩阵代数|https://www.pearson.com/|exact
+
+### math.decomp | 特征值分解与 SVD
+kind=foundation layer=4 domain=math depth=4 level=2 vol=stable
+summary=把矩阵拆成「旋转—缩放—旋转」，特征值给出主要变化方向。
+why=PCA 降维、推荐系统的隐语义、模型压缩、向量检索的降维索引，都建立在分解上。
+cando=说清 SVD 与特征分解的适用条件; 解释为什么降维能加速检索但损失精度
+prereq=math.linear(hard)
+source=线性代数及其应用 第 7 章 对称矩阵与二次型|https://www.pearson.com/|exact
+
+### math.calculus | 导数、偏导与梯度
+kind=foundation layer=4 domain=math depth=3 level=3 vol=stable
+summary=导数给出局部变化率，梯度是多元函数上升最快的方向，链式法则负责复合求导。
+why=反向传播、参数更新、学习率、梯度消失，全部是链式法则的直接推论。
+cando=对一个两层网络手推一次梯度; 解释学习率过大与过小各自的现象
+prereq=math.function(hard); math.linear(soft)
+source=深度学习 第 4 章 数值计算|https://www.deeplearningbook.org/|exact
+
+### math.optim | 凸优化与损失函数
+kind=foundation layer=4 domain=math depth=4 level=3 vol=stable
+summary=在约束下最小化目标函数，凸性保证局部最优即全局最优。
+why=训练是优化，调参是优化，容量规划也是优化。分不清凸与非凸，就会迷信「多训几轮一定更好」。
+cando=判断一个损失函数是否凸; 解释正则项如何抑制过拟合
+prereq=math.calculus(hard); math.linear(soft)
+source=Convex Optimization 第 4 章|https://web.stanford.edu/~boyd/cvxbook/|exact
+
+### math.prob | 概率与条件概率
+kind=foundation layer=4 domain=math depth=3 level=3 vol=stable
+summary=用分布描述不确定性，条件概率刻画「已知信息后信念如何更新」。
+why=采样、评估、A/B、限流阈值、风控评分，没有概率就只能拍脑袋定阈值。
+cando=用条件概率解释一次误报率上升; 说清独立与不独立的实际差别
+prereq=math.set(hard)
+source=概率论与数理统计 第 1 章|https://www.pearson.com/|exact
+
+### math.bayes | 贝叶斯与先验后验
+kind=foundation layer=4 domain=math depth=4 level=3 vol=stable
+summary=后验正比于似然乘先验，新证据按比例修正旧信念。
+why=垃圾过滤、诊断、推荐冷启动、LLM 的幻觉校准，都是「先验太强或似然太弱」的问题。
+cando=用一个二分类例子算一次后验; 解释为什么小样本下准确率会失真
+prereq=math.prob(hard); math.logic(soft)
+source=Pattern Recognition and Machine Learning 第 1 章|https://link.springer.com/book/10.1007/978-0-387-45528-0|exact
+
+### math.stat | 随机变量、分布与描述统计
+kind=foundation layer=4 domain=math depth=3 level=3 vol=stable
+summary=用均值、方差、分位数与分布族概括数据，区分总体与样本。
+why=监控用分位数而不是均值、延迟要看 P99、指标要看分布形状，都是这一章的直接应用。
+cando=解释为什么平均延迟会骗人; 从一组样本估出合理容量
+prereq=math.prob(hard)
+source=概率论与数理统计 第 4 章|https://www.pearson.com/|exact
+
+### math.hypothesis | 假设检验与置信区间
+kind=foundation layer=4 domain=math depth=4 level=3 vol=stable
+summary=用样本判断「差异是否只是随机波动」，p 值与置信区间是两种表述。
+why=上线效果、模型对比、压测结果，不做检验就会把噪声当成果。
+cando=解释 p 值的正确含义; 说清显著性、样本量与效应量的关系
+prereq=math.stat(hard)
+source=统计推断 第 9 章|https://www.pearson.com/|exact
+
+### math.abtest | A/B 实验与因果推断
+kind=foundation layer=3 domain=math depth=4 level=3 vol=slow
+summary=随机分流把「相关」变「因果」，需要样本量、分流一致性与多重比较校正。
+why=产品改版、模型替换、策略调参，没有实验设计就只能靠上线后吵架。
+cando=为一个改版设计分流与样本量; 指出一个「实验有效」结论里的偏差来源
+prereq=math.hypothesis(hard); math.stat(soft)
+source=Trustworthy Online Controlled Experiments 第 2 章|https://experimentguide.com/|exact
+
+### math.sampling | 抽样、偏差与幸存者偏差
+kind=foundation layer=4 domain=math depth=3 level=2 vol=stable
+summary=用样本推断总体，前提是样本对总体有代表性。
+why=用户调研、日志分析、模型评测集，样本一歪，后面全错，而且错得很自信。
+cando=指出一个用户调研样本的选择偏差; 设计一个分层抽样方案
+prereq=math.stat(soft)
+source=统计推断 第 7 章 抽样分布|https://www.pearson.com/|inferred
+
+### math.info | 信息熵与交叉熵
+kind=foundation layer=4 domain=math depth=4 level=3 vol=stable
+summary=熵度量不确定性，交叉熵度量「用错误分布编码真实分布」的代价。
+why=分类损失、困惑度、压缩率、特征选择、模型校准，都用同一套语言。
+cando=算出一个均匀分布与偏斜分布的熵; 解释交叉熵损失为什么配 softmax
+prereq=math.prob(hard); math.function(soft)
+source=Elements of Information Theory 第 2 章|https://onlinelibrary.wiley.com/doi/book/10.1002/047174882X|exact
+
+### math.graph | 图论
+kind=foundation layer=4 domain=math depth=3 level=3 vol=stable
+summary=用点与边刻画关系，度、连通性、路径、环是最基本的性质。
+why=依赖图、知识图谱、社交网络、任务编排，都是图论对象的工程投影。
+cando=判断一张有向图是否有环; 说出度分布对系统瓶颈的含义
+prereq=math.set(hard)
+source=图论导引 第 1 章|https://www.pearson.com/|inferred
+
+### math.numeric | 浮点数与数值稳定性
+kind=foundation layer=4 domain=math depth=3 level=3 vol=stable
+summary=有限精度下的实数运算会累积误差，减法相消与量级差是主要风险。
+why=金额算错、梯度爆炸、softmax 溢出、经纬度精度丢失，根源都在这里。
+cando=解释 0.1+0.2 的结果; 说出金额为什么必须用整数分或定点数
+prereq=cs.binary(hard); math.function(soft)
+source=What Every Computer Scientist Should Know About Floating-Point|https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html|exact

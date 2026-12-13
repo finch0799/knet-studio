@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>knet · Agent 知识树网</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='30%25' cy='30%25'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%236366f1'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='30' fill='url(%23g)'/%3E%3Ctext x='32' y='42' font-size='30' font-family='sans-serif' font-weight='700' text-anchor='middle' fill='white'%3Ek%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div id="shell">
+  <header id="topbar">
+    <div class="brand" id="btn-home" title="回到当前目标树 / 全库全景">
+      <span class="brand-mark">k</span>
+      <span class="brand-text">knet <small>Agent 知识树网</small></span>
+    </div>
+    <div class="vdiv"></div>
+
+    <div class="goal-wrap menu-wrap" id="workspace-wrap">
+      <button id="workspace-btn" class="workspace-btn" title="切换学习计划或浏览公共知识库">
+        <span id="workspace-label">🗺 探索知识库</span><span class="workspace-chevron">▾</span>
+      </button>
+      <div class="popover workspace-menu align-left" id="workspace-menu"></div>
+    </div>
+
+    <div class="seg" id="view-seg" role="tablist">
+      <button id="btn-view-tree" class="active" title="当前目标的可折叠学习路径">学习路线</button>
+      <button id="btn-view-graph" title="全库知识关系网">知识全景</button>
+    </div>
+
+    <div class="search-wrap">
+      <input id="q" placeholder="🔍 搜索知识点（按 / 快速搜索）" autocomplete="off">
+      <span class="search-kbd">/</span>
+      <div id="search-drop"></div>
+    </div>
+
+    <button class="model-pill" id="model-pill" title="查看或配置 Agent 模型">
+      <span class="agent-dot" id="agent-dot"></span>
+      <span id="model-label">演示模式 · 接入大模型</span><span class="model-gear">⚙</span>
+    </button>
+    <button class="btn top-export" id="btn-export" title="导出当前目标笔记">↓ 导出<span class="export-extra">笔记</span></button>
+    <div class="menu-wrap">
+      <button class="btn top-more" id="btn-more" title="更多操作">更多 ▾</button>
+      <div class="popover top-more" id="more-menu">
+        <button class="pop-item" id="btn-theme">☀ 切换亮色模式</button>
+        <button class="pop-item" id="btn-edit-goal">✎ 编辑当前目标信息</button>
+        <div class="pop-sep"></div>
+        <button class="pop-item" id="btn-backup-export">💾 导出完整备份 (.json)</button>
+        <button class="pop-item" id="btn-backup-import">📥 导入备份恢复 (.json)</button>
+        <div class="pop-sep"></div>
+        <button class="pop-item danger" id="btn-delete-goal">🗑 删除当前目标</button>
+      </div>
+      <input type="file" id="backup-file-input" accept=".json,application/json" style="display:none">
+    </div>
+  </header>
+
+  <div id="graphbar">
+    <div class="scope-switch" id="scope-switch">
+      <button data-scope="goal" class="active" title="只显示当前目标子网及其一跳上下文">只看当前目标</button>
+      <button data-scope="all" title="在全库 280 节点中定位并高亮当前目标">在全库 280 节点中定位</button>
+    </div>
+    <div class="menu-wrap align-left">
+      <button class="bar-btn" id="graph-filter-btn">
+        筛选领域与连线 <span class="badge-count" id="graph-filter-badge"></span> ▾
+      </button>
+      <div class="popover filter-pop align-left" id="graph-filter-pop"></div>
+    </div>
+  </div>
+
+  <div id="treebar">
+    <button class="btn sm" id="tb-back" style="display:none">◀ 返回上一级</button>
+    <button class="btn sm" id="tb-home" style="display:none">🏠 回到目标主树</button>
+    <span class="tb-root-title" id="tb-root-title"></span>
+    <span class="tb-root-meta" id="tb-root-meta"></span>
+    <div class="depth-btns">
+      <span>展开：</span>
+      <button class="btn sm" data-depth="1">仅看阶段</button>
+      <button class="btn sm" data-depth="2">展开节点</button>
+      <button class="btn sm" data-depth="99">全部展开</button>
+    </div>
+    <div class="menu-wrap align-left">
+      <button class="bar-btn" id="tb-filter-btn">树方向与去重 ▾</button>
+      <div class="popover filter-pop align-left" id="tree-filter-pop">
+        <div class="pop-title">分支怎么展开</div>
+        <div class="seg small">
+          <button id="tb-style-tree" class="active">分枝展开</button>
+          <button id="tb-style-dag">合并重复节点</button>
+        </div>
+        <div class="pop-title">沿哪个方向看</div>
+        <div class="seg small">
+          <button id="tb-dir-back" class="active">← 往前查必学前置</button>
+          <button id="tb-dir-fwd">→ 往后看可解锁项</button>
+        </div>
+        <div class="pop-sep"></div>
+        <button class="pop-item" id="tb-hard">☐ 只看必学前置（隐藏可选先修）</button>
+        <button class="pop-item" id="tb-to-graph">↗ 在关系网中高亮此树</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="work">
+    <main id="stage">
+      <canvas id="c"></canvas>
+
+      <div id="path-banner">
+        <span id="path-msg">两点寻路：请点击图上任意终点节点…</span>
+        <button class="btn sm" id="path-cancel">取消</button>
+      </div>
+
+      <div id="zoomctl">
+        <button class="zbtn" id="z-in" title="放大">+</button>
+        <button class="zbtn" id="z-out" title="缩小">−</button>
+        <button class="zbtn txt" id="z-fit" title="居中适配">居中适配</button>
+        <button class="zbtn txt" id="z-unpin" title="恢复自动排布" style="display:none">恢复自动排布</button>
+      </div>
+
+      <div id="canvas-guide">
+        单击知识点查看 · 双击展开学习树 · 右键更多操作
+      </div>
+
+      <div id="legend">
+        <button id="legend-toggle" class="legend-pill">? 图例与操作指南</button>
+        <div id="legend-panel">
+          <div class="lg-row"><span class="lg-line" style="background:var(--hard)"></span>硬先修（不会学不动）</div>
+          <div class="lg-row"><span class="lg-line" style="background:var(--soft);opacity:.85"></span>软先修（有帮助）</div>
+          <div class="lg-row"><span class="lg-dash" style="border-color:var(--rel)"></span>横向关联（非先修）</div>
+          <div class="lg-row"><span class="lg-line" style="background:var(--gold)"></span>目标根 / 交付锚点（L0）</div>
+          <div class="lg-row"><span class="lg-dot mastered"></span>已掌握 <span class="lg-dot learning"></span>学习中 <span class="lg-dot skipped"></span>跳过</div>
+          <div class="lg-row"><span>✨</span>Agent 新节点 <span>📝</span>有笔记 <span>💬</span>有提问</div>
+          <div class="legend-hint">
+            滚轮缩放 · 拖拽平移 / 固定节点 · 单击节点打开工作台 · 双击展开依赖树 · Shift+单击两点寻路
+          </div>
+        </div>
+      </div>
+
+      <div id="legend-mini">橙线=必学前置 · 绿圈=已掌握 · ✨=AI补充</div>
+      <div id="node-dock" role="toolbar" aria-label="选中节点快捷操作"></div>
+      <div id="tip"></div>
+      <div id="toast-stack"></div>
+    </main>
+
+    <button id="wb-handle" title="展开 / 收起右侧 Agent">‹</button>
+    <div id="wb-resizer" title="拖拽调整右侧面板宽度"></div>
+    <aside id="workbench"></aside>
+  </div>
+</div>
+
+<div id="ctx-menu" role="menu" aria-label="画布操作菜单"></div>
+
+<!-- ================= Agent 设置弹窗 ================= -->
+<div class="modal-backdrop" id="settings-modal">
+  <div class="modal settings-modal">
+    <header class="modal-head">
+      <div>
+        <h2>⚙ Agent 设置</h2>
+        <p>支持 OpenAI 兼容（DeepSeek / OpenAI / Ollama / 任意网关）与 Anthropic。未配置 Key 时自动使用 Demo 离线模式。</p>
+      </div>
+      <button class="modal-close" id="settings-close">✕</button>
+    </header>
+    <div class="modal-body">
+      <label class="field">
+        <span>Provider</span>
+        <select id="cfg-provider">
+          <option value="demo">Demo 离线体验模式（无需 Key）</option>
+          <option value="openai">OpenAI 兼容（DeepSeek / OpenAI / Ollama 等）</option>
+          <option value="anthropic">Anthropic 兼容</option>
+        </select>
+      </label>
+      <div class="preset-row">
+        <span>快捷预设：</span>
+        <button class="chip" data-preset="deepseek">DeepSeek</button>
+        <button class="chip" data-preset="openai">OpenAI</button>
+        <button class="chip" data-preset="ollama">Ollama 本地</button>
+        <button class="chip" data-preset="anthropic">Anthropic</button>
+      </div>
+      <label class="field">
+        <span>Base URL</span>
+        <input id="cfg-base-url" placeholder="https://api.deepseek.com/v1" autocomplete="off">
+      </label>
+      <label class="field">
+        <span>API Key</span>
+        <input id="cfg-api-key" type="password" placeholder="留空不覆盖已保存的 Key" autocomplete="new-password">
+        <small id="cfg-key-hint">Key 只保存在本地 workspace/config.json，界面永远脱敏显示。</small>
+      </label>
+      <label class="field">
+        <span>Model</span>
+        <input id="cfg-model" placeholder="deepseek-chat / gpt-4o-mini / claude-3-5-sonnet-latest" autocomplete="off">
+      </label>
+      <label class="field">
+        <span>Temperature <em id="cfg-temp-value">0.4</em></span>
+        <input id="cfg-temperature" type="range" min="0" max="1.5" step="0.1" value="0.4">
+      </label>
+      <div class="field thinking-field">
+        <span>思考模式（深度推理）</span>
+        <div class="thinking-seg" id="cfg-thinking" role="group" aria-label="思考模式">
+          <button type="button" data-thinking="off">关闭</button>
+          <button type="button" data-thinking="auto" class="active">自动</button>
+          <button type="button" data-thinking="low">轻度</button>
+          <button type="button" data-thinking="medium">标准</button>
+          <button type="button" data-thinking="high">深度</button>
+        </div>
+        <small>开启后会向支持推理的模型请求更深思考（如 DeepSeek / Claude / OpenAI 推理模型），并在对话中折叠展示思考过程；不支持的模型会自动兼容回退。</small>
+      </div>
+      <div class="test-row">
+        <button class="btn" id="cfg-test">测试连接</button>
+        <span id="cfg-test-result" class="test-result"></span>
+      </div>
+      <div class="form-error" id="cfg-error"></div>
+    </div>
+    <footer class="modal-foot">
+      <button class="btn" id="settings-cancel">取消</button>
+      <button class="btn primary" id="settings-save">保存设置</button>
+    </footer>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="goal-edit-modal">
+  <div class="modal">
+    <header class="modal-head">
+      <div><h2>✎ 编辑当前目标</h2><p>修改后会立即刷新目标任务卡与导出内容。</p></div>
+      <button class="modal-close" id="goal-edit-close">✕</button>
+    </header>
+    <div class="modal-body">
+      <label class="field"><span>目标标题</span><input id="edit-goal-title" autocomplete="off"></label>
+      <label class="field"><span>完成判据</span><textarea id="edit-goal-done" rows="3"></textarea></label>
+      <label class="field"><span>交付故事</span><textarea id="edit-goal-story" rows="3"></textarea></label>
+      <label class="field"><span>明确不做项（每行一条）</span><textarea id="edit-goal-non-goals" rows="3"></textarea></label>
+      <div class="form-error" id="edit-goal-error"></div>
+    </div>
+    <footer class="modal-foot">
+      <button class="btn" id="goal-edit-cancel">取消</button>
+      <button class="btn primary" id="goal-edit-save">保存</button>
+    </footer>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="node-edit-modal">
+  <div class="modal">
+    <header class="modal-head">
+      <div><h2>✎ 编辑节点</h2><p>只修改当前目标内的展示内容，不写入静态基座。</p></div>
+      <button class="modal-close" id="node-edit-close">✕</button>
+    </header>
+    <div class="modal-body">
+      <label class="field"><span>节点名称</span><input id="edit-node-name" autocomplete="off"></label>
+      <label class="field"><span>是什么</span><textarea id="edit-node-summary" rows="3"></textarea></label>
+      <label class="field"><span>为什么重要</span><textarea id="edit-node-why" rows="3"></textarea></label>
+      <div class="form-error" id="node-edit-error"></div>
+    </div>
+    <footer class="modal-foot">
+      <button class="btn" id="node-edit-cancel">取消</button>
+      <button class="btn primary" id="node-edit-save">保存</button>
+    </footer>
+  </div>
+</div>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>

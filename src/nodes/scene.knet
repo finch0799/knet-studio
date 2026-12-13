@@ -1,0 +1,67 @@
+# 场景节点（层 1）：把若干功能节点组装成用户能感知的一条闭环。
+# 它是锚点与功能节点之间的中间层：锚点说「交付什么」，场景说「哪条闭环」。
+
+### scene.mp.onboarding | 首次进入与登录授权闭环
+kind=capability layer=1 domain=product depth=2 level=3 vol=slow
+summary=从点开小程序到拿到可信身份，包含静默登录、隐私提示、按需授权与失败恢复。
+why=这是用户与系统的第一次握手。这里的任何一步断裂，后面所有功能都不可达。
+cando=画出首次进入的完整时序并标出三个可能中断点; 在拒绝授权后仍能让用户完成一次核心任务
+prereq=fe.mp.login(hard); fe.mp.auth(hard); ui.state(soft)
+anchor=A1:S3
+
+### scene.mp.ai-photo | 拍照识菜闭环
+kind=capability layer=1 domain=product depth=3 level=4 vol=slow
+summary=拍照或选图→压缩上传→识别→生成做法与热量→失败可重试、结果可保存。
+why=这是产品的主价值路径，也是延迟、成本与错误率最集中的地方。
+cando=端到端跑通一次并在 4 秒内出结果; 说出这条链路上三个最可能失败的环节
+prereq=fe.mp.camera(hard); fe.mp.upload(hard); be.upload-sign(hard); ai.vision(hard); ai.structured-output(soft)
+anchor=A1:S3; A1:S6
+
+### scene.mp.release | 小程序提审与发布闭环
+kind=capability layer=1 domain=product depth=3 level=4 vol=slow
+summary=体验版验收→提审→审核反馈→全量发布→可回滚，含版本号与灰度策略。
+why=发布不是点一个按钮，缺少回滚方案时一次坏版本就是一次事故。
+cando=写出一次带灰度与回滚的发布清单; 说明审核被拒后如何最小改动再提审
+prereq=fe.mp.review(hard); ops.release.mp(hard); craft.code-review(soft)
+anchor=A1:S8
+
+### scene.mp.observe | 上线后指标与反馈闭环
+kind=capability layer=1 domain=product depth=3 level=3 vol=stable
+summary=埋点→看板→异常告警→归因→改动→验证，形成周级循环。
+why=上线只是开始。没有闭环，产品会停在「能跑」，不会变「好用」。
+cando=为一个核心指标建立看板与告警阈值; 用一周数据指出最该优化的一步
+prereq=fe.track(hard); p.funnel(soft); ai.obs(soft)
+anchor=A1:S9
+
+### scene.mp.compliance | 隐私与合规过审闭环
+kind=capability layer=1 domain=product depth=3 level=3 vol=slow
+summary=最小必要采集→隐私政策→授权链路→内容安全→算法备案，逐项留痕。
+why=合规不是上线后补的材料，它决定你能不能上架、会不会被下架。
+cando=列出一份上线合规清单并标注责任人; 指出一处超范围采集
+prereq=sec.privacy(hard); sec.cn-regulation(hard); sec.content-safety(soft)
+anchor=A1:S10
+
+### scene.rag.ingest | 语料入库流水线
+kind=capability layer=1 domain=ai-app depth=3 level=3 vol=slow
+summary=采集→清洗→切分→向量化→入库→增量更新，带权限与版本。
+why=检索效果的上限由语料决定，垃圾进必定垃圾出，且很难在上层补救。
+cando=跑通一次全量入库并记录耗时与成本; 设计一次增量更新而不重建全库
+prereq=db.etl(hard); ai.rag.chunking(hard); ai.rag.embedding(hard)
+anchor=A2:S1; A2:S2
+
+### scene.rag.qa | 文档问答闭环
+kind=capability layer=1 domain=ai-app depth=4 level=4 vol=slow
+summary=问题改写→检索→重排→拼上下文→生成→引用→拒答，全链路可观测。
+why=单点调优没有意义，答案质量是这条链每一环的乘积。
+cando=端到端答对一道多跳问题并给出可点开的出处; 让一个无依据问题被正确拒答
+prereq=ai.rag.retrieval(hard); ai.rag.rerank(soft); ai.rag.citation(hard); ai.prompt(hard)
+anchor=A2:S3; A2:S4
+
+### scene.arch.split | 订单模块拆分闭环
+kind=capability layer=1 domain=arch depth=4 level=5 vol=slow
+summary=边界划分→契约→数据拆分→一致性→灰度→回滚，拆分期间不停机。
+why=拆分的难点不在技术，而在「数据与流量怎么在不中断的情况下搬过去」。
+cando=画出一次双写迁移的状态机; 给出任一步失败时的回滚路径
+prereq=arch.boundary(hard); arch.api-contract(hard); arch.saga(soft); ops.gray(soft)
+anchor=A3:S1; A3:S2; A3:S4
+

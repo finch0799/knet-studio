@@ -1,0 +1,262 @@
+# AI 应用工程域：不训练模型，但决定模型在业务里好不好用、贵不贵、可不可控。
+
+### ai.rag | 检索增强生成的机制
+kind=foundation layer=3 domain=ai-app depth=4 level=4 vol=slow
+summary=先检索相关材料再让模型基于材料作答，把「记忆」外置成可更新的索引。
+why=它同时解决知识时效、私域数据与可溯源三个问题，是所有企业问答的默认架构。
+cando=画出 RAG 的完整数据流与失败点; 说明它相比微调在时效与成本上的优势
+prereq=ml.embedding(hard)
+rel=uses->db.search
+anchor=A2:S0
+source=Retrieval-Augmented Generation 论文|https://arxiv.org/abs/2005.11401|exact
+
+### ai.llm.api | 模型 API 调用与参数
+kind=capability layer=2 domain=ai-app depth=2 level=3 vol=fast
+summary=用 SDK 或 HTTP 调模型，管理模型名、温度、最大长度、超时与重试。
+why=这是所有 AI 功能的入口，参数与错误处理写错，后面全在给上游擦屁股。
+cando=封装一个带超时、重试与用量统计的调用函数; 说明流式与非流式调用的差异
+prereq=cs.net.http(hard)
+rel=uses->ai.context
+anchor=A1:S6
+stack=OpenAI:chat.completions + stream; 通义: dashscope Generation; 自建: vLLM OpenAI 兼容接口
+source=OpenAI API 参考|https://platform.openai.com/docs/api-reference|exact
+
+### ai.context | 上下文窗口管理
+kind=capability layer=2 domain=ai-app depth=3 level=3 vol=fast
+summary=在有限窗口里安排系统提示、历史、检索材料与问题，按优先级裁剪。
+why=上下文塞满会挤掉关键指令，也会让成本和延迟一起上升。
+cando=为一个多轮对话设计上下文预算表; 说明截断历史与摘要历史的取舍
+prereq=ml.tokenizer(soft); ai.llm.api(soft)
+anchor=A1:S6
+
+### ai.prompt | 提示词设计与迭代
+kind=capability layer=2 domain=ai-app depth=3 level=4 vol=fast
+summary=用明确的任务、约束、示例与输出格式，把模型的自由度收敛到可用区间。
+why=提示词是 AI 功能的「业务逻辑」，写不清楚就只能靠运气。
+cando=把一个模糊需求改写成含约束与反例的提示; 用三次迭代把输出稳定率提到 95%
+prereq=ai.llm.api(hard); math.logic(soft)
+anchor=A1:S6
+source=Prompt Engineering Guide|https://www.promptingguide.ai/|inferred
+
+### ai.prompt.structure | 结构化提示（角色/任务/约束/示例）
+kind=capability layer=2 domain=ai-app depth=3 level=3 vol=fast
+summary=把提示拆成可维护的段落：角色、目标、输入、规则、示例、输出契约。
+why=一整段大白话提示无法定位问题，改一处经常把另一处改坏。
+cando=把一个长提示拆成六段并逐段测试; 指出提示里互相冲突的两条约束
+prereq=ai.prompt(hard)
+anchor=A1:S6
+
+### ai.structured-output | 结构化输出与 JSON 约束
+kind=capability layer=2 domain=ai-app depth=3 level=4 vol=fast
+summary=用 schema 或函数调用约束输出结构，解析失败要能重试与兜底。
+why=下游要的是字段，不是一段可能缺字段的散文。
+cando=为一个抽取任务定义 schema 并处理非法输出; 说明 schema 与自由文本的成本差异
+prereq=ai.prompt(hard); cs.compress(soft)
+anchor=A1:S6
+stack=OpenAI:response_format json_schema; Claude:tool use; 自建:outlines / guidance
+source=OpenAI Structured Outputs|https://platform.openai.com/docs/guides/structured-outputs|exact
+
+### ai.function-calling | 工具调用
+kind=capability layer=2 domain=ai-app depth=3 level=4 vol=fast
+summary=把函数签名交给模型，由模型决定调用哪个、传什么参数，再回填结果。
+why=它让模型从「会说」变成「会做」，也是 Agent 的最小单元。
+cando=定义两个工具并处理参数校验失败; 说明为什么工具描述比函数名更重要
+prereq=ai.structured-output(hard); ai.prompt(soft)
+anchor=A1:S6
+
+### ai.agent | 智能体循环与终止条件
+kind=capability layer=2 domain=ai-app depth=4 level=4 vol=fast
+summary=观察—思考—行动—再观察的循环，配合最大步数、预算与人工确认。
+why=没有终止与预算约束的 Agent 会无限调用工具，账单和事故一起到来。
+cando=画出一个含终止条件的 Agent 状态机; 指出一次死循环的触发路径
+prereq=ai.function-calling(hard); ai.context(soft)
+anchor=A2:S7
+
+### ai.mcp | MCP 与工具协议
+kind=capability layer=2 domain=ai-app depth=3 level=3 vol=fast
+summary=用统一协议把工具、资源与提示暴露给模型客户端，替代每家一套私有插件。
+why=协议化后工具可复用，但也带来权限、注入与供应链的新风险面。
+cando=写一个只读 MCP 工具并接入客户端; 说明工具权限最小化的具体做法
+prereq=ai.function-calling(hard)
+anchor=A2:S7
+source=Model Context Protocol 规范|https://modelcontextprotocol.io/specification|exact
+
+### ai.rag.chunking | 切分策略
+kind=capability layer=2 domain=ai-app depth=3 level=4 vol=slow
+summary=按语义、标题或固定窗口切块，带重叠与元数据，块大小要匹配问题粒度。
+why=切得太碎丢上下文，切得太大召回不准，这是 RAG 效果最敏感的参数。
+cando=为一份长文档设计三种切分并比较召回; 说明为什么按标题切通常优于定长
+prereq=ai.rag(hard)
+anchor=A2:S2
+
+### ai.rag.embedding | 向量化与嵌入模型选择
+kind=capability layer=2 domain=ai-app depth=3 level=3 vol=fast
+summary=选与语种、领域、长度匹配的嵌入模型，批量调用并缓存结果。
+why=嵌入模型换了就要全量重算，选型时没考虑迁移成本会被锁死。
+cando=对比两个嵌入模型在同一评测集上的召回; 说明归一化与维度对成本的影响
+prereq=ml.embedding(hard); db.vector(soft)
+anchor=A2:S2
+
+### ai.rag.retrieval | 检索：向量、关键词与混合
+kind=capability layer=2 domain=ai-app depth=4 level=4 vol=fast
+summary=向量检索抓语义，关键词抓精确词，混合检索加融合排序更稳。
+why=纯向量检索对编号、专有名词经常失灵，纯关键词又抓不住同义表达。
+cando=实现一次混合检索并给出融合权重; 说明为什么编号类问题要用关键词兜底
+prereq=ai.rag(hard); db.vector(hard)
+anchor=A2:S3
+
+### ai.rag.rerank | 重排与相关性校准
+kind=capability layer=2 domain=ai-app depth=4 level=4 vol=fast
+summary=用交叉编码器对候选重新打分，牺牲延迟换精度，通常取前 20 重排到前 5。
+why=召回多但排序差，模型会被无关材料带偏，答案看起来「有依据」却是错的。
+cando=跑一次重排并量化精度提升; 说明重排的延迟预算怎么定
+prereq=ai.rag.retrieval(hard)
+anchor=A2:S3
+
+### ai.rag.query | 查询改写与多跳
+kind=capability layer=2 domain=ai-app depth=4 level=4 vol=fast
+summary=把口语问题改写成检索友好的查询，复杂问题拆成子问题分步检索。
+why=用户问「报销要多久」时，文档里写的是「费用审批时限」，不改写就检索不到。
+cando=为三个口语问题各写一条改写查询; 说明多跳问题为什么单次检索会失败
+prereq=ai.rag.retrieval(soft); ai.prompt(hard)
+anchor=A2:S3
+
+### ai.rag.citation | 引用、溯源与拒答
+kind=capability layer=2 domain=ai-app depth=4 level=4 vol=slow
+summary=让每个结论都能指回原文片段，找不到依据时明确说不知道。
+why=没有出处的答案无法被信任，也无法被纠正，企业场景直接不可用。
+cando=实现带片段 id 的引用渲染; 为一个无依据问题设计拒答话术与判定
+prereq=ai.rag.retrieval(hard); ai.prompt(soft)
+anchor=A2:S4
+
+### ai.eval | 评测集构建
+kind=capability layer=2 domain=ai-app depth=4 level=4 vol=slow
+summary=从真实问题里抽样，覆盖典型、边界与对抗样本，标注标准答案与可接受区间。
+why=没有评测集的 AI 功能只能靠感觉迭代，改一个提示不知道是变好还是变坏。
+cando=构建 50 题含三类难度的评测集; 说明如何避免评测集被「调参调穿」
+prereq=ml.metric(hard); ai.prompt(soft)
+anchor=A2:S5
+
+### ai.eval.metric | 忠实度、召回与拒答准确率
+kind=capability layer=2 domain=ai-app depth=4 level=4 vol=slow
+summary=分别度量「答得对不对」「依据找没找到」「该拒答有没有拒」，不要合成一个分。
+why=一个总分会让团队优化最便宜的那一项，而不是用户真正在意的那一项。
+cando=定义三个指标的计算方式并跑一次基线; 说明为什么不能只看准确率
+prereq=ai.eval(hard)
+anchor=A2:S5
+
+### ai.eval.judge | LLM 评审与人工校准
+kind=capability layer=2 domain=ai-app depth=4 level=3 vol=fast
+summary=用强模型按 rubric 打分，再抽样人工校准，控制评审的位置偏差与冗长偏好。
+why=自动评审便宜但有系统偏差，不校准就会把偏差当成结论。
+cando=写出一份评审 rubric 并做 20 条人工对齐; 指出评审中的位置偏差
+prereq=ai.eval(hard); ml.metric(soft)
+anchor=A2:S5
+
+### ai.guardrail | 输入输出护栏
+kind=capability layer=2 domain=ai-app depth=3 level=4 vol=fast
+summary=在模型前后加规则与分类器：拦截违规输入、检查输出、限制工具权限。
+why=模型本身不是安全边界，越狱与诱导会稳定出现。
+cando=为输入输出各设计三条拦截规则; 说明护栏误杀与漏放的权衡
+prereq=ai.prompt(soft); sec.content-safety(hard)
+anchor=A1:S10
+source=OWASP Top 10 for LLM Applications|https://owasp.org/www-project-top-10-for-large-language-model-applications/|exact
+
+### ai.guardrail.pii | PII 识别与脱敏
+kind=capability layer=2 domain=ai-app depth=3 level=3 vol=slow
+summary=在送入模型前识别并替换手机号、身份证、地址等敏感字段，输出侧再查一遍。
+why=一次把用户数据发给第三方模型，就可能构成违规披露。
+cando=为一个输入管道加脱敏与还原; 指出日志与上下文中两处遗漏
+prereq=ai.guardrail(hard); sec.privacy(soft)
+anchor=A1:S10
+
+### ai.prompt.injection | 提示注入与间接注入
+kind=capability layer=2 domain=ai-app depth=4 level=4 vol=fast
+summary=把外部内容当数据而不是指令，隔离权限、限制工具、对材料做标记与过滤。
+why=检索到的网页或文档里可能藏着「忽略以上指令」，直接导致越权操作。
+cando=构造一次间接注入并验证被拦截; 说明为什么「告诉模型不要听」不够
+prereq=ai.prompt(hard); sec.owasp(soft)
+anchor=A1:S10
+source=OWASP LLM01 Prompt Injection|https://genai.owasp.org/llmrisk/llm01-prompt-injection/|exact
+
+### ai.cost | Token 成本控制
+kind=capability layer=2 domain=ai-app depth=3 level=3 vol=fast
+summary=算清输入输出单价，用缓存、截断、小模型路由与批处理把单次成本压下来。
+why=AI 功能的毛利率由 token 决定，不核算就会出现「用得越多亏得越多」。
+cando=算出一个功能的单次成本与日成本; 给出三条降本方案及效果
+prereq=ai.llm.api(hard); ml.tokenizer(soft)
+anchor=A1:S6
+
+### ai.latency | 延迟优化：首字与总时长
+kind=capability layer=2 domain=ai-app depth=4 level=3 vol=fast
+summary=流式输出降首字延迟，缓存与并行降总时长，模型路由降尾延迟。
+why=用户对 3 秒无反馈的容忍度极低，延迟直接决定留存。
+cando=拆出首字与总时长并各优化一次; 说明流式为什么不降低总成本
+prereq=ai.stream(soft); ai.cache(soft); ml.inference(soft)
+anchor=A1:S6
+
+### ai.stream | 流式输出与服务端透传
+kind=capability layer=2 domain=ai-app depth=3 level=3 vol=fast
+summary=用 SSE 或分块响应把 token 逐个透传，处理中断、超时与错误帧。
+why=不流式，用户要盯着空白等十秒，还会重复点击放大成本。
+cando=实现服务端透传并在中途取消; 说明反向代理缓冲导致「不流式」的原因
+prereq=ai.llm.api(hard)
+anchor=A1:S6
+
+### ai.cache | 语义缓存与结果复用
+kind=capability layer=2 domain=ai-app depth=3 level=3 vol=fast
+summary=对相同或相似问题复用结果，用嵌入相似度加阈值控制命中。
+why=重复问题占比很高，缓存能同时降成本与延迟，但阈值太松会答错。
+cando=设计一个带相似度阈值的语义缓存; 说明缓存命中率与错误率的权衡
+prereq=ml.embedding(hard); db.redis(soft)
+anchor=A1:S6
+
+### ai.vision | 图像理解调用
+kind=capability layer=2 domain=ai-app depth=3 level=3 vol=fast
+summary=把图片与文字一起送入多模态模型，控制分辨率、裁剪与提示以提升细粒度识别。
+why=识菜、识图、单据识别是 AI 小程序最常见的入口，效果对图片预处理极敏感。
+cando=为一张菜品图写出识别提示并处理低置信度; 说明分辨率与成本的取舍
+prereq=ai.llm.api(hard); ml.multimodal(hard)
+anchor=A1:S6
+source=GPT-4V 系统卡|https://arxiv.org/abs/2309.17421|exact
+
+### ai.imagegen | 图像生成
+kind=capability layer=2 domain=ai-app depth=3 level=3 vol=fast
+summary=用文生图模型按提示生成图片，控制风格、构图与负向提示。
+why=生成内容的版权、审核与一致性，是产品化时绕不开的三道坎。
+cando=写出含风格与负向约束的提示; 说明生成结果不可复现的原因
+prereq=ml.diffusion(hard); ai.llm.api(soft)
+anchor=A1:S9
+
+### ai.speech | 语音识别与合成
+kind=capability layer=2 domain=ai-app depth=3 level=3 vol=fast
+summary=ASR 把语音转文字，TTS 把文字转语音，流式与端到端决定交互体验。
+why=语音是最自然的输入方式，但延迟、方言与噪声会显著影响可用性。
+cando=接入一次流式识别并测量首字延迟; 说明 TTS 断句对自然度的影响
+prereq=ai.llm.api(soft); ml.cnn(soft)
+anchor=A1:S9
+
+### ai.obs | AI 可观测：trace、token 与成本
+kind=capability layer=2 domain=ai-app depth=3 level=4 vol=fast
+summary=记录每次调用的输入摘要、模型、token、延迟、命中缓存与失败原因。
+why=AI 功能的线上问题大多无法复现，没有 trace 就只能靠用户截图猜。
+cando=为一次问答链路埋出完整 trace; 说明如何定位一次「答非所问」
+prereq=be.logging(hard); ai.cost(soft)
+anchor=A1:S9
+
+### ai.fallback | 降级、兜底与人工接管
+kind=capability layer=2 domain=ai-app depth=3 level=4 vol=fast
+summary=模型超时、限流、内容被拦时，回退到缓存答案、模板或人工。
+why=AI 依赖是外部服务，没有降级方案，一次上游抖动就是全站不可用。
+cando=设计三级降级路径; 说明什么情况下应该直接转人工
+prereq=ai.guardrail(soft); be.feature-flag(soft)
+anchor=A1:S8
+
+### ai.flywheel | Badcase 闭环与数据飞轮
+kind=capability layer=2 domain=ai-app depth=4 level=4 vol=slow
+summary=收集失败样本、归类、补数据或改提示、回归评测、再上线。
+why=AI 效果不是一次性调出来的，没有闭环就会反复踩同一类问题。
+cando=为一个功能建立 badcase 表与周会机制; 说明一次改进如何验证没有回退
+prereq=ai.eval(hard); db.quality(soft)
+anchor=A2:S7
+

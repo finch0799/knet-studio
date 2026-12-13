@@ -1,0 +1,259 @@
+# 计算基础域：纯理论，不随框架更新。层 3 = 机制，层 4 = 不变量。
+# 字段缩写见 README「源文件格式」。
+
+### cs.binary | 二进制、补码与位运算
+kind=foundation layer=4 domain=cs depth=3 level=2 vol=stable
+summary=计算机用定长二进制表示一切，补码把减法变成加法，位运算是成本最低的并行。
+why=溢出、精度、哈希、编码、权限位最后都回到二进制。不懂这层就看不懂「0.1+0.2 为什么不等于 0.3」。
+cando=手算 8 位补码加减并判断溢出; 说清 & | ^ << >> 在掩码、权限、哈希里的用途
+root=数的表示是最底层不变量，前面没有更基础的节点
+rel=bridges->math.numeric
+source=CSAPP 第 2 章 信息的表示和处理|https://csapp.cs.cmu.edu/|exact
+
+### cs.encoding | 字符编码（Unicode / UTF-8）
+kind=foundation layer=4 domain=cs depth=2 level=2 vol=stable
+summary=字符到字节的映射规则。UTF-8 是变长前缀码，用字节数换兼容与省空间。
+why=乱码、截断、字节长度与字符长度不一致，是端上和后端最常见也最丢人的事故。
+cando=解释一个 emoji 占几个字节; 定位一次乱码是编码声明、截断还是转义问题
+prereq=cs.binary(hard)
+source=Unicode 标准 Annex 15|https://www.unicode.org/reports/tr15/|exact
+
+### cs.array | 数组与内存布局
+kind=foundation layer=4 domain=cs depth=2 level=2 vol=stable
+summary=连续内存加下标寻址，O(1) 随机访问来自地址算术而不是魔法。
+why=缓存友好、切片共享、越界、扩容拷贝，全是连续布局的直接后果。
+cando=算出二维数组按行与按列遍历的缓存差异; 解释切片为什么常导致内存泄漏
+prereq=cs.binary(hard)
+source=CSAPP 第 3 章 程序的机器级表示|https://csapp.cs.cmu.edu/|exact
+
+### cs.linked-list | 链表与指针语义
+kind=foundation layer=4 domain=cs depth=2 level=2 vol=stable
+summary=节点加指针串成结构，插入删除 O(1)，随机访问 O(n)。
+why=理解引用、共享可变状态与「改一个节点影响谁」，才能看懂 LRU、对象池、渲染树。
+cando=手写单链表反转与环检测; 说明链表为什么在 CPU 缓存上打不过数组
+prereq=cs.array(soft)
+source=CLRS 第 10 章 基本数据结构|https://mitpress.mit.edu/9780262046305/|exact
+
+### cs.hash-table | 哈希表
+kind=foundation layer=4 domain=cs depth=3 level=3 vol=stable
+summary=用哈希把键映射到桶，平均 O(1)，冲突靠链地址或开放寻址解决。
+why=字典、缓存、去重、分片、布隆过滤器都是它的变体，也是哈希碰撞攻击的入口。
+cando=解释负载因子与扩容的代价; 说明为什么可变对象不能当 key
+prereq=cs.array(hard); cs.crypto-hash(soft)
+source=CLRS 第 11 章 散列表|https://mitpress.mit.edu/9780262046305/|exact
+
+### cs.complexity | 时间与空间复杂度
+kind=foundation layer=4 domain=cs depth=3 level=3 vol=stable
+summary=用增长阶描述成本随规模的变化，忽略常数与低阶项。
+why=选型、容量评估、慢查询定位的第一把尺子。不会估复杂度就只能靠试。
+cando=给出一段代码的均摊复杂度; 说清 10^6 数据下 O(n log n) 与 O(n²) 的实际差距
+root=只需要「数操作次数」的初等直觉，不依赖其他节点
+source=CLRS 第 3 章 函数的增长|https://mitpress.mit.edu/9780262046305/|exact
+
+### cs.recursion | 递归与分治
+kind=foundation layer=4 domain=cs depth=3 level=3 vol=stable
+summary=把问题缩成同构子问题，靠调用栈回溯。分治是它的工程形态。
+why=树遍历、语法解析、快排归并、回溯搜索都以它为骨架，栈溢出也来自它。
+cando=把递归改写成显式栈; 写出递归式并估算复杂度
+prereq=cs.complexity(soft)
+source=CLRS 第 4 章 分治策略|https://mitpress.mit.edu/9780262046305/|exact
+
+### cs.tree | 树与遍历
+kind=foundation layer=4 domain=cs depth=3 level=3 vol=stable
+summary=无环连通的分层结构，深度优先与层序是最小完备的访问方式。
+why=DOM、组件树、语法树、B+ 树、决策树、目录结构，全是树。
+cando=手写三种深度遍历与层序遍历; 解释为什么深递归会爆栈
+prereq=cs.linked-list(hard); cs.recursion(hard)
+source=CLRS 第 12 章 二叉搜索树|https://mitpress.mit.edu/9780262046305/|exact
+
+### cs.bst | 平衡搜索树与 B+ 树
+kind=foundation layer=4 domain=cs depth=4 level=3 vol=stable
+summary=靠有序性把查找压到 O(log n)。B+ 树用多叉和叶子链表适配磁盘页。
+why=数据库索引不是黑盒，它就是 B+ 树。范围查询、最左前缀、回表都由它解释。
+cando=画出一次 B+ 树插入分裂; 解释联合索引为什么按最左前缀匹配
+prereq=cs.tree(hard)
+source=数据库系统概念 第 11 章 索引结构|https://db-book.com/|exact
+
+### cs.heap | 堆与优先队列
+kind=foundation layer=4 domain=cs depth=3 level=3 vol=stable
+summary=完全二叉树用数组存储，O(log n) 取最值，适合调度与 Top-K。
+why=定时器、任务队列、限流、多路归并，底层都是堆。
+cando=实现一个带过期时间的最小堆; 说明堆为什么不适合范围查询
+prereq=cs.tree(hard); cs.array(hard)
+source=CLRS 第 6 章 堆排序|https://mitpress.mit.edu/9780262046305/|exact
+
+### cs.graph | 图与图算法
+kind=foundation layer=4 domain=cs depth=4 level=3 vol=stable
+summary=点与边构成的任意关系网，BFS、DFS、最短路、拓扑排序是四个基本动作。
+why=依赖分析、任务编排、知识图谱、构建系统，本质都是图。
+cando=对依赖图做拓扑排序并检测环; 说明 BFS 与 DFS 各自适用的问题
+prereq=cs.tree(soft); math.graph(hard)
+source=CLRS 第 22 章 基本的图算法|https://mitpress.mit.edu/9780262046305/|exact
+
+### cs.trie | 前缀树
+kind=foundation layer=4 domain=cs depth=3 level=2 vol=stable
+summary=按字符分层共享前缀，查询代价只与串长有关。
+why=搜索联想、敏感词过滤、路由匹配、IP 路由表都用它省空间省时间。
+cando=用 Trie 实现前缀联想; 估算 10 万词的 Trie 内存占用
+prereq=cs.tree(hard); cs.string(soft)
+source=Algorithms 第 5 章 字符串|https://algs4.cs.princeton.edu/|exact
+
+### cs.sorting | 排序与比较
+kind=foundation layer=4 domain=cs depth=2 level=2 vol=stable
+summary=比较排序的下界是 O(n log n)，工程里更关心稳定性、内存与输入分布。
+why=分页、去重、合并、Top-K 都以前置排序为步骤，选错排序会让延迟抖动。
+cando=按稳定性、内存、数据分布选排序; 解释快排为什么在近乎有序时退化
+prereq=cs.complexity(hard); cs.array(soft)
+source=CLRS 第 2 章 算法基础|https://mitpress.mit.edu/9780262046305/|exact
+
+### cs.binary-search | 二分与单调性
+kind=foundation layer=4 domain=cs depth=3 level=3 vol=stable
+summary=在有序空间里每次砍半，把线性搜索降为对数。全部难点在边界。
+why=分页定位、时间线查找、版本回滚点、答案二分，都是它的变体。
+cando=写出四种边界都不出错的二分; 把「最小可行值」问题改写成二分判定
+prereq=cs.array(hard); cs.complexity(soft)
+source=Programming Pearls 第 4 章|https://www.cs.bell-labs.com/cm/cs/pearls/|exact
+
+### cs.dp | 动态规划
+kind=foundation layer=4 domain=cs depth=4 level=3 vol=stable
+summary=把重叠子问题的结果存下来，用状态与转移方程换时间。
+why=编辑距离、分词、序列对齐、调度、背包，很多看似要搜索的问题其实是 DP。
+cando=写出编辑距离的状态转移; 判断一个问题是否满足最优子结构
+prereq=cs.recursion(hard); cs.complexity(soft)
+source=CLRS 第 15 章 动态规划|https://mitpress.mit.edu/9780262046305/|exact
+
+### cs.greedy | 贪心与正确性
+kind=foundation layer=4 domain=cs depth=3 level=2 vol=stable
+summary=每步取局部最优，只有在可交换或拟阵性质成立时才全局最优。
+why=调度、压缩、找零、区间覆盖的默认解法，但误用会安静地给出错答案。
+cando=构造一个贪心失效的反例; 用交换论证证明一个贪心策略
+prereq=cs.complexity(soft)
+source=CLRS 第 16 章 贪心算法|https://mitpress.mit.edu/9780262046305/|exact
+
+### cs.string | 字符串与匹配
+kind=foundation layer=4 domain=cs depth=3 level=2 vol=stable
+summary=字节序列上的操作集合，KMP 与自动机把朴素匹配降到线性。
+why=日志解析、模板渲染、敏感词、URL 路由、Diff，全是字符串算法。
+cando=写出 KMP 的 next 数组; 解释正则回溯为什么会导致灾难性耗时
+prereq=cs.array(hard); cs.encoding(hard)
+source=Algorithms 第 5 章 字符串|https://algs4.cs.princeton.edu/|exact
+
+### cs.os-memory | 虚拟内存与页表
+kind=foundation layer=4 domain=cs depth=4 level=3 vol=stable
+summary=进程看到连续地址，实际由页表映射到物理页，缺页时才真正分配。
+why=OOM、内存碎片、mmap、进程隔离、缓存命中率，都从这里解释。
+cando=描述一次缺页中断的完整路径; 解释容器内存指标为什么「虚高」
+prereq=cs.binary(hard)
+source=CSAPP 第 9 章 虚拟内存|https://csapp.cs.cmu.edu/|exact
+
+### cs.os-process | 进程、线程与调度
+kind=foundation layer=4 domain=cs depth=3 level=3 vol=stable
+summary=进程是资源隔离单位，线程是调度单位，上下文切换有真实成本。
+why=并发模型选型、线程池大小、容器 CPU 限额、GC 停顿，都要回到调度。
+cando=给出 CPU 密集与 IO 密集场景的合理线程数; 解释容器里 CPU 节流的表现
+prereq=cs.os-memory(hard)
+source=CSAPP 第 8 章 异常控制流|https://csapp.cs.cmu.edu/|exact
+
+### cs.os-io | 文件系统与 IO 模型
+kind=foundation layer=4 domain=cs depth=3 level=3 vol=stable
+summary=阻塞、非阻塞、多路复用、异步四种模型，决定一个进程能扛多少连接。
+why=为什么单线程能扛高并发、为什么日志写满会拖垮服务，答案都在 IO 模型。
+cando=画出 select、poll、epoll 的差异; 描述一次 write 从用户态到磁盘的路径
+prereq=cs.os-memory(soft); cs.os-process(soft)
+source=UNIX 网络编程 第 6 章 IO 复用|https://www.unpbook.com/|exact
+
+### cs.concurrency | 并发与竞态
+kind=foundation layer=4 domain=cs depth=3 level=3 vol=stable
+summary=多个执行流交错访问共享状态，结果依赖时序，就是竞态。
+why=超卖、重复扣款、计数丢失，绝大多数线上资损都源于此。
+cando=复现一个竞态并给出三种修法; 区分数据竞争与业务逻辑竞态
+prereq=cs.os-process(hard)
+source=Java 并发编程实战 第 1 章|https://jcip.net/|exact
+
+### cs.lock | 互斥、原子操作与内存序
+kind=foundation layer=4 domain=cs depth=4 level=3 vol=stable
+summary=用锁或 CAS 把临界区串行化，内存序决定其他线程何时能看到写入。
+why=锁粒度、伪共享、可见性，决定并发代码是真的对，还是只是「跑得通」。
+cando=解释 CAS 的 ABA 问题; 说清 volatile 与 synchronized 各自解决什么
+prereq=cs.concurrency(hard)
+source=Java 并发编程实战 第 3 章|https://jcip.net/|exact
+
+### cs.deadlock | 死锁与活锁
+kind=foundation layer=4 domain=cs depth=3 level=2 vol=stable
+summary=互斥、持有并等待、不可抢占、循环等待四条同时成立才会死锁。
+why=数据库行锁、线程池、分布式锁都会死锁，排查时要能看穿等待图。
+cando=根据线程栈画出等待环; 给出破坏任一条件的修复方案
+prereq=cs.lock(hard)
+source=操作系统概念 第 7 章 死锁|https://os-book.com/|exact
+
+### cs.net.tcp | TCP/IP 分层与可靠传输
+kind=foundation layer=4 domain=cs depth=4 level=3 vol=stable
+summary=分组交换加序号确认重传与拥塞控制，在不可靠网络上做出可靠字节流。
+why=超时、重传、粘包、TIME_WAIT、队头阻塞，所有网络问题都从这里出发。
+cando=画出三次握手与四次挥手的状态迁移; 解释弱网下小包延迟为什么被放大
+prereq=cs.binary(soft)
+source=RFC 9293 TCP|https://www.rfc-editor.org/rfc/rfc9293|exact
+
+### cs.net.http | HTTP 语义
+kind=foundation layer=3 domain=cs depth=3 level=3 vol=stable
+summary=用方法、状态码与头字段表达「对资源的操作」，缓存与幂等是语义核心。
+why=接口设计、缓存策略、重试安全、网关转发，全部建立在 HTTP 语义上。
+cando=判断一个接口该用 PUT 还是 POST; 说清 301、302、307、308 的差别
+prereq=cs.net.tcp(hard); cs.encoding(soft)
+source=RFC 9110 HTTP Semantics|https://www.rfc-editor.org/rfc/rfc9110|exact
+
+### cs.net.dns | DNS 与解析
+kind=foundation layer=3 domain=cs depth=2 level=2 vol=stable
+summary=分层委派的分布式名字系统，带 TTL 缓存，UDP 为主、TCP 兜底。
+why=域名切换、灰度、CDN 调度、解析劫持，第一现场都在 DNS。
+cando=用 dig 追一次完整解析链; 解释 TTL 与生效延迟的关系
+prereq=cs.net.tcp(soft)
+source=RFC 1034 域名概念与设施|https://www.rfc-editor.org/rfc/rfc1034|exact
+
+### cs.net.tls | TLS 握手与证书
+kind=foundation layer=3 domain=cs depth=3 level=3 vol=stable
+summary=非对称协商出对称密钥，证书链把域名绑定到公钥，之后全程加密。
+why=证书过期、链不全、中间人、双向认证，都是这一层的具体故障。
+cando=用 openssl 排查一次证书链错误; 解释 TLS1.3 为什么只需一次往返
+prereq=cs.net.tcp(hard); cs.crypto-asym(hard)
+source=RFC 8446 TLS 1.3|https://www.rfc-editor.org/rfc/rfc8446|exact
+
+### cs.net.http2 | HTTP/2、HTTP/3 与队头阻塞
+kind=foundation layer=3 domain=cs depth=3 level=2 vol=slow
+summary=多路复用解决应用层队头阻塞，QUIC 把可靠传输搬到 UDP 上解决传输层队头阻塞。
+why=资源合并、域名分片这些旧优化在新协议下反而有害，选型要懂协议演进。
+cando=解释 HTTP/2 下雪碧图为什么失去意义; 说出 QUIC 建连为什么更快
+prereq=cs.net.http(hard); cs.net.tls(soft)
+source=RFC 9113 HTTP/2|https://www.rfc-editor.org/rfc/rfc9113|exact
+
+### cs.compress | 序列化与压缩
+kind=foundation layer=3 domain=cs depth=3 level=2 vol=stable
+summary=把结构变成字节：文本协议可读但冗余，二进制协议紧凑但依赖 schema。
+why=接口体积、跨语言兼容、日志成本、消息大小，都由序列化格式决定。
+cando=对比 JSON 与 Protobuf 的体积和兼容性; 解释 gzip 为什么压不动已压缩数据
+prereq=cs.binary(hard); cs.encoding(soft)
+source=Protocol Buffers 编码指南|https://protobuf.dev/programming-guides/encoding/|exact
+
+### cs.cache-locality | CPU 缓存与局部性
+kind=foundation layer=4 domain=cs depth=4 level=2 vol=stable
+summary=多级缓存按缓存行加载，顺序访问比随机访问快一到两个数量级。
+why=数组为什么比链表快、伪共享为什么拖慢多线程、列存为什么适合分析，都靠它解释。
+cando=估算一次 L3 缺失的代价; 解释伪共享并给出填充方案
+prereq=cs.os-memory(hard); cs.array(soft)
+source=CSAPP 第 6 章 存储器层次结构|https://csapp.cs.cmu.edu/|exact
+
+### cs.crypto-hash | 哈希函数与消息摘要
+kind=foundation layer=4 domain=cs depth=3 level=2 vol=stable
+summary=单向压缩函数，任意输入定长输出，抗碰撞、抗篡改、不可逆。
+why=密码存储、签名、去重、内容寻址、Merkle 树、布隆过滤器都建立在它上面。
+cando=说清 MD5 为什么不能存密码; 解释加盐与慢哈希的作用
+prereq=cs.binary(hard)
+source=NIST FIPS 180-4|https://csrc.nist.gov/pubs/fips/180-4/upd1/final|exact
+
+### cs.crypto-asym | 对称与非对称加密、签名
+kind=foundation layer=4 domain=cs depth=3 level=2 vol=stable
+summary=对称快但难分发密钥，非对称慢但能协商与签名，工程上组合使用。
+why=HTTPS、JWT 签名、支付验签、密钥轮换，选错原语等于没加密。
+cando=说清该用公钥加密还是私钥签名; 解释为什么 JWT 载荷不能放敏感信息
+prereq=cs.crypto-hash(soft); cs.binary(soft)
+source=NIST SP 800-57 密钥管理|https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final|exact

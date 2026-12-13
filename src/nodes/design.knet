@@ -1,0 +1,91 @@
+# 交互与视觉域：让「能用」变成「不用想就会用」。层 2 = 可执行动作。
+
+### ui.layout | 布局、栅格与间距
+kind=capability layer=2 domain=design depth=2 level=3 vol=stable
+summary=用栅格与固定间距刻度建立秩序，让页面在任意尺寸下都可预测。
+why=间距随手写会导致页面越改越乱，且响应式时要全部返工。
+cando=用 4/8 刻度定义一套间距并落到组件; 把一个页面改成两栏自适应而不改视觉关系
+prereq=p.prototype(hard)
+anchor=A1:S1
+source=Refactoring UI 第 3 章|https://www.refactoringui.com/|inferred
+
+### ui.type | 字体、层级与可读性
+kind=capability layer=2 domain=design depth=2 level=3 vol=stable
+summary=用字号、字重、颜色建立不超过三级的视觉层次，正文保证行长与行高。
+why=层次不清时用户找不到重点，会把时间花在理解界面而不是完成任务。
+cando=为一个页面定义三级文字层级并说明用途; 指出一处可读性不足并给出修正
+prereq=ui.layout(soft)
+anchor=A1:S1
+source=Refactoring UI 第 4 章|https://www.refactoringui.com/|inferred
+
+### ui.color | 色彩、对比度与语义色
+kind=capability layer=2 domain=design depth=2 level=3 vol=stable
+summary=用一套主色加语义色（成功/警告/危险）表达状态，正文对比度达到 4.5:1。
+why=颜色只当装饰时，状态就只剩下文字，用户会漏掉关键提示。
+cando=给出一套语义色并标注对比度; 指出一个只靠颜色传达状态的设计缺陷
+prereq=ui.type(soft)
+anchor=A1:S1
+source=Web Content Accessibility Guidelines 1.4.3|https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html|exact
+
+### ui.nav | 导航与信息层级
+kind=capability layer=2 domain=design depth=3 level=3 vol=stable
+summary=用有限的顶级入口与清晰的当前位置，回答「我在哪、能去哪、怎么回去」。
+why=导航层级过深或入口过多，会让核心功能被埋没。
+cando=画出三级导航与返回路径; 用一次找路测试验证入口是否可发现
+prereq=p.ia(hard); ui.component(soft)
+anchor=A1:S1
+source=About Face 第 12 章|https://www.wiley.com/|inferred
+
+### ui.component | 组件与设计系统
+kind=capability layer=2 domain=design depth=3 level=3 vol=stable
+summary=把重复出现的界面模式抽成带状态的组件，并约定命名、尺寸与用法。
+why=没有组件库，同一个按钮会有七种写法，改一次样式要改七个地方。
+cando=抽出一个含默认、悬停、禁用、加载四态的组件; 写出组件使用约束三条
+prereq=ui.layout(hard); ui.color(soft)
+anchor=A1:S1
+source=Atomic Design 第 2 章|https://atomicdesign.bradfrost.com/|exact
+
+### ui.state | 状态设计（空、加载、错误、边界）
+kind=capability layer=2 domain=design depth=3 level=4 vol=stable
+summary=每个界面都要回答：没有数据、正在加载、失败、部分成功、无权限时显示什么。
+why=只设计成功态，上线后用户看到的是白屏与转圈，投诉会集中在这些时刻。
+cando=为一个列表页画出五种状态; 为一个异步按钮设计防重复点击的反馈
+prereq=ui.component(hard); p.acceptance(soft)
+anchor=A1:S1
+source=Designing Interfaces 第 5 章|https://www.oreilly.com/|inferred
+
+### ui.motion | 动效与反馈
+kind=capability layer=2 domain=design depth=2 level=2 vol=stable
+summary=用 150–300ms 的过渡解释「什么变了、从哪来、到哪去」，而不是装饰。
+why=没有过渡的状态变化会让用户以为点错了，过长动效又会拖慢操作。
+cando=为一次页面转场设计方向与时长; 指出一个无意义动效并说明该删的理由
+prereq=ui.state(soft)
+anchor=A1:S1
+source=Material Design 动效原则|https://m3.material.io/styles/motion/overview|exact
+
+### ui.usability | 可用性走查
+kind=capability layer=2 domain=design depth=3 level=3 vol=stable
+summary=按任务走一遍，记录卡点、误点与犹豫，而不是评价「好不好看」。
+why=设计师自己觉得清楚的路径，新用户经常第一步就走错。
+cando=用五条启发式做一次走查并给出优先级; 记录一次任务完成的时间与错误次数
+prereq=ui.state(hard); p.user(soft)
+anchor=A1:S7
+source=Nielsen 十大可用性启发式|https://www.nngroup.com/articles/ten-usability-heuristics/|exact
+
+### ui.dark | 深色模式与主题化
+kind=capability layer=2 domain=design depth=2 level=2 vol=stable
+summary=把颜色抽象成语义变量，按主题换值，而不是给每个元素写两套颜色。
+why=硬编码颜色后加深色模式，会出现白底白字与刺眼的纯白块。
+cando=列出一套主题变量表; 指出一处深色模式下对比度不足的地方
+prereq=ui.color(hard); ui.component(soft)
+anchor=A1:S1
+source=Material Design 深色主题|https://m3.material.io/styles/color/dark-theme|exact
+
+### ui.handoff | 设计交付与标注
+kind=capability layer=2 domain=design depth=2 level=2 vol=stable
+summary=交付可实现的规格：尺寸、间距、状态、边界与资源，附交互说明。
+why=只给一张视觉稿，前端只能猜，猜错后返工的成本由团队共同承担。
+cando=为一个页面写出含五态的交付说明; 标注一个自适应规则并说明断点
+prereq=ui.component(hard); ui.state(soft)
+anchor=A1:S1
+source=Design Systems 交付实践|https://www.designsystems.com/|inferred

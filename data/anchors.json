@@ -1,0 +1,409 @@
+[
+ {
+  "id": "A1",
+  "name": "上线一个 AI 小程序（拍照 → 菜名/热量/做法）",
+  "steps": [
+   {
+    "code": "S0",
+    "label": "立项与边界",
+    "nodes": [
+     "craft.estimate",
+     "p.competitor",
+     "p.interview",
+     "p.metric",
+     "p.prioritize",
+     "p.scope",
+     "p.user"
+    ]
+   },
+   {
+    "code": "S1",
+    "label": "交互原型",
+    "nodes": [
+     "p.ia",
+     "p.prototype",
+     "ui.color",
+     "ui.component",
+     "ui.dark",
+     "ui.handoff",
+     "ui.layout",
+     "ui.motion",
+     "ui.nav",
+     "ui.state",
+     "ui.type"
+    ]
+   },
+   {
+    "code": "S2",
+    "label": "技术选型",
+    "nodes": [
+     "craft.git",
+     "craft.tech-selection",
+     "fe.cross",
+     "fe.mp.cloud",
+     "fe.web.a11y",
+     "fe.web.bundler",
+     "fe.web.component",
+     "fe.web.css",
+     "fe.web.storage",
+     "ops.serverless"
+    ]
+   },
+   {
+    "code": "S3",
+    "label": "端上实现",
+    "nodes": [
+     "fe.mp.auth",
+     "fe.mp.camera",
+     "fe.mp.component",
+     "fe.mp.login",
+     "fe.mp.page",
+     "fe.mp.render",
+     "fe.mp.request",
+     "fe.mp.runtime",
+     "fe.mp.startup",
+     "fe.mp.state",
+     "fe.mp.upload",
+     "scene.mp.ai-photo",
+     "scene.mp.onboarding"
+    ]
+   },
+   {
+    "code": "S4",
+    "label": "服务端与接口",
+    "nodes": [
+     "arch.api-contract",
+     "be.async",
+     "be.authn",
+     "be.authz",
+     "be.concurrency",
+     "be.config",
+     "be.error",
+     "be.http",
+     "be.idempotency",
+     "be.idgen",
+     "be.layering",
+     "be.ratelimit",
+     "be.retry",
+     "be.rpc",
+     "be.timeout",
+     "be.transaction",
+     "be.upload-sign",
+     "be.validation",
+     "be.version",
+     "be.webhook",
+     "sec.cookie",
+     "sec.jwt",
+     "sec.oauth2",
+     "sec.oidc",
+     "sec.password",
+     "sec.rbac"
+    ]
+   },
+   {
+    "code": "S5",
+    "label": "数据与存储",
+    "nodes": [
+     "db.cache-consistency",
+     "db.cache-pattern",
+     "db.index",
+     "db.kv",
+     "db.migration",
+     "db.modeling",
+     "db.mvcc",
+     "db.object",
+     "db.redis",
+     "db.replica",
+     "db.sharding",
+     "db.sql",
+     "db.transaction"
+    ]
+   },
+   {
+    "code": "S6",
+    "label": "AI 能力",
+    "nodes": [
+     "ai.cache",
+     "ai.context",
+     "ai.cost",
+     "ai.function-calling",
+     "ai.latency",
+     "ai.llm.api",
+     "ai.prompt",
+     "ai.prompt.structure",
+     "ai.stream",
+     "ai.structured-output",
+     "ai.vision",
+     "fe.web.stream",
+     "scene.mp.ai-photo"
+    ]
+   },
+   {
+    "code": "S7",
+    "label": "联调与测试",
+    "nodes": [
+     "be.logging",
+     "craft.debug",
+     "craft.mock",
+     "craft.test",
+     "craft.unit-test",
+     "fe.error",
+     "ops.alert",
+     "ops.log",
+     "ops.monitor",
+     "ops.trace",
+     "p.acceptance",
+     "ui.usability"
+    ]
+   },
+   {
+    "code": "S8",
+    "label": "部署与发布",
+    "nodes": [
+     "ai.fallback",
+     "be.feature-flag",
+     "craft.code-review",
+     "craft.doc",
+     "db.backup",
+     "db.cdn",
+     "fe.mp.review",
+     "fe.mp.subpackage",
+     "ops.backup",
+     "ops.cd",
+     "ops.ci",
+     "ops.container",
+     "ops.env",
+     "ops.gray",
+     "ops.iac",
+     "ops.k8s",
+     "ops.release.mp",
+     "ops.rollback",
+     "scene.mp.release"
+    ]
+   },
+   {
+    "code": "S9",
+    "label": "上线运营",
+    "nodes": [
+     "ai.imagegen",
+     "ai.obs",
+     "ai.speech",
+     "be.msg",
+     "be.payment",
+     "be.scheduler",
+     "craft.incident",
+     "craft.refactor",
+     "db.olap",
+     "db.stream",
+     "fe.mp.share",
+     "fe.track",
+     "ops.cost",
+     "ops.runbook",
+     "ops.slo",
+     "p.experiment",
+     "p.feedback",
+     "p.funnel",
+     "scene.mp.observe"
+    ]
+   },
+   {
+    "code": "S10",
+    "label": "合规风控",
+    "nodes": [
+     "ai.guardrail",
+     "ai.guardrail.pii",
+     "ai.prompt.injection",
+     "db.privacy",
+     "ops.audit",
+     "ops.secret",
+     "scene.mp.compliance",
+     "sec.audit",
+     "sec.cn-regulation",
+     "sec.content-safety",
+     "sec.csrf",
+     "sec.encryption",
+     "sec.owasp",
+     "sec.privacy",
+     "sec.secrets",
+     "sec.sqli",
+     "sec.ssrf",
+     "sec.supply-chain",
+     "sec.threat-model",
+     "sec.xss"
+    ]
+   }
+  ],
+  "story": "用户拍一张家常菜，3 秒内拿到菜名、热量区间和两个可执行做法，愿意分享给朋友",
+  "done": "审核通过并全量发布；真机 P95 首屏 < 2s、识别 P95 < 4s；单次调用成本 < 0.05 元；7 日崩溃率 < 0.5%；隐私政策与算法备案齐备",
+  "non_goals": [
+   "不做社区与评论；不做多语言；不自训视觉模型；不做付费会员（首版验证留存即可）"
+  ]
+ },
+ {
+  "id": "A2",
+  "name": "给已有系统加 RAG 问答（内部文档助手）",
+  "steps": [
+   {
+    "code": "S0",
+    "label": "场景与边界",
+    "nodes": [
+     "ai.rag",
+     "p.scope"
+    ]
+   },
+   {
+    "code": "S1",
+    "label": "语料治理",
+    "nodes": [
+     "db.etl",
+     "db.warehouse",
+     "scene.rag.ingest"
+    ]
+   },
+   {
+    "code": "S2",
+    "label": "切分与索引",
+    "nodes": [
+     "ai.rag.chunking",
+     "ai.rag.embedding",
+     "db.ann",
+     "db.vector",
+     "scene.rag.ingest"
+    ]
+   },
+   {
+    "code": "S3",
+    "label": "检索与重排",
+    "nodes": [
+     "ai.rag.query",
+     "ai.rag.rerank",
+     "ai.rag.retrieval",
+     "db.search",
+     "scene.rag.qa"
+    ]
+   },
+   {
+    "code": "S4",
+    "label": "生成与引用",
+    "nodes": [
+     "ai.rag.citation",
+     "scene.rag.qa"
+    ]
+   },
+   {
+    "code": "S5",
+    "label": "评测",
+    "nodes": [
+     "ai.eval",
+     "ai.eval.judge",
+     "ai.eval.metric",
+     "db.quality"
+    ]
+   },
+   {
+    "code": "S6",
+    "label": "上线与灰度",
+    "nodes": [
+     "ops.gray"
+    ]
+   },
+   {
+    "code": "S7",
+    "label": "迭代闭环",
+    "nodes": [
+     "ai.agent",
+     "ai.flywheel",
+     "ai.mcp"
+    ]
+   }
+  ],
+  "story": "同事在群里问「报销标准是什么」，机器人 10 秒内答出并给出文档出处，答不了就说不知道",
+  "done": "评测集 120 题上答案忠实度 ≥ 90%、拒答准确率 ≥ 85%；P95 延迟 < 8s；单次成本 < 0.03 元；灰度两周无 P1",
+  "non_goals": [
+   "不做多轮复杂任务编排；不接写操作（只读问答）；不追求覆盖全部历史文档"
+  ]
+ },
+ {
+  "id": "A3",
+  "name": "把单体拆成可扩展服务（架构演进）",
+  "steps": [
+   {
+    "code": "S0",
+    "label": "现状度量",
+    "nodes": [
+     "arch.capacity",
+     "arch.cost",
+     "arch.monolith",
+     "arch.tech-debt",
+     "craft.adr",
+     "craft.legacy"
+    ]
+   },
+   {
+    "code": "S1",
+    "label": "边界划分",
+    "nodes": [
+     "arch.boundary",
+     "arch.layer",
+     "arch.microservices",
+     "arch.modular",
+     "scene.arch.split"
+    ]
+   },
+   {
+    "code": "S2",
+    "label": "契约先行",
+    "nodes": [
+     "scene.arch.split"
+    ]
+   },
+   {
+    "code": "S3",
+    "label": "数据拆分",
+    "nodes": [
+     "db.migration",
+     "db.replica",
+     "db.sharding"
+    ]
+   },
+   {
+    "code": "S4",
+    "label": "一致性方案",
+    "nodes": [
+     "arch.cap",
+     "arch.cqrs",
+     "arch.event-driven",
+     "arch.idempotent-consumer",
+     "arch.outbox",
+     "arch.saga",
+     "scene.arch.split"
+    ]
+   },
+   {
+    "code": "S5",
+    "label": "观测与灰度",
+    "nodes": [
+     "arch.cache-arch",
+     "arch.gateway",
+     "arch.ha",
+     "arch.observability",
+     "arch.scale"
+    ]
+   },
+   {
+    "code": "S6",
+    "label": "迁移与回滚",
+    "nodes": [
+     "arch.evolution",
+     "ops.backup",
+     "ops.rollback"
+    ]
+   }
+  ],
+  "story": "订单模块每次大促都被其他模块拖垮，团队希望按业务边界拆分，拆分过程中不停机",
+  "done": "订单链路独立部署与扩容；核心接口 P99 不退化；双写期数据零丢失；任一步可回滚",
+  "non_goals": [
+   "不追求一次拆完；不引入服务网格；不重写业务逻辑"
+  ]
+ }
+]

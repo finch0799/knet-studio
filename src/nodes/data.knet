@@ -1,0 +1,206 @@
+# 数据与存储域：数据放在哪、怎么查得动、怎么不丢不乱。
+
+### db.modeling | 数据建模与范式取舍
+kind=capability layer=2 domain=data depth=3 level=4 vol=stable
+summary=用实体、关系、约束描述业务，范式减少冗余，反范式换查询性能。
+why=模型错了，后面每个查询都要写兼容代码，迁移成本随数据量指数上升。
+cando=为一个业务画出 ER 图并说明反范式的那一处; 指出模型里会导致更新异常的地方
+prereq=math.set(hard)
+anchor=A1:S5
+source=数据库系统概念 第 2 章 关系模型|https://db-book.com/|exact
+
+### db.sql | SQL 与查询语义
+kind=capability layer=2 domain=data depth=3 level=3 vol=stable
+summary=用连接、聚合、子查询、窗口函数表达取数逻辑，注意 NULL 与去重语义。
+why=SQL 写错不会报错，只会安静地返回错数据，比崩溃更危险。
+cando=用窗口函数写出一次分组取最新; 指出一个因 NULL 导致的统计错误
+prereq=db.modeling(hard); cs.compress(soft)
+anchor=A1:S5
+source=SQL 权威指南 第 3 章|https://www.oreilly.com/library/view/sql-in-a/9781492057611/|inferred
+
+### db.index | 索引与执行计划
+kind=capability layer=2 domain=data depth=4 level=4 vol=stable
+summary=B+ 树索引按最左前缀生效，回表与覆盖索引决定真实代价。
+why=慢查询十有八九是索引没走对，加索引不看计划就是在赌博。
+cando=用 explain 解释一次全表扫描的原因; 为一个查询设计覆盖索引
+prereq=cs.bst(hard); db.sql(soft)
+anchor=A1:S5
+stack=MySQL:EXPLAIN / 联合索引 / 覆盖索引; PostgreSQL:EXPLAIN ANALYZE
+source=高性能 MySQL 第 5 章 创建高性能索引|https://www.oreilly.com/library/view/high-performance-mysql/9781492080503/|exact
+
+### db.transaction | 事务与隔离级别
+kind=capability layer=2 domain=data depth=4 level=4 vol=stable
+summary=ACID 加四种隔离级别，靠锁与多版本控制实现，级别越高并发越差。
+why=隔离级别选错会出现幻读与丢失更新，而这些 bug 在高并发下才暴露。
+cando=复现一次不可重复读; 说明为什么长事务会拖垮整个库
+prereq=db.sql(hard); cs.concurrency(soft)
+anchor=A1:S5
+source=数据库系统概念 第 17 章 事务|https://db-book.com/|exact
+
+### db.mvcc | MVCC 与版本链
+kind=capability layer=2 domain=data depth=4 level=4 vol=stable
+summary=写时保留旧版本，读不加锁，用可见性规则决定读哪个版本。
+why=不懂 MVCC 就解释不了「为什么我读到了旧数据」和 undo 膨胀。
+cando=说明一次快照读能看到哪些版本; 解释长事务导致 undo 膨胀的原因
+prereq=db.transaction(hard); cs.lock(soft)
+anchor=A1:S5
+source=MySQL 技术内幕 InnoDB 第 6 章|https://www.oreilly.com/|inferred
+
+### db.replica | 主从复制与读写分离
+kind=capability layer=2 domain=data depth=3 level=3 vol=stable
+summary=主库写、从库读，异步复制带来延迟窗口，需要处理读己之写。
+why=刚下的单查不到，就是读写分离的经典坑。
+cando=设计一个读己之写的方案; 说明复制延迟对业务的三种影响
+prereq=db.transaction(hard); cs.net.tcp(soft)
+anchor=A1:S5; A3:S3
+
+### db.sharding | 分库分表与路由
+kind=capability layer=2 domain=data depth=4 level=4 vol=stable
+summary=按分片键把数据切到多个库表，路由、扩容、跨片查询都要单独设计。
+why=分片键选错会造成热点与跨片聚合，之后几乎无法在线纠正。
+cando=为一个订单表选分片键并说明理由; 列出跨片查询的两种解法
+prereq=db.index(hard); cs.hash-table(soft)
+anchor=A1:S5; A3:S3
+
+### db.kv | KV 与文档存储
+kind=capability layer=2 domain=data depth=3 level=3 vol=slow
+summary=按键存取，弱 schema，适合会话、配置、内容与稀疏结构。
+why=把关系型强事务的数据塞进 KV，会在业务层重写一遍数据库。
+cando=判断一类数据该用关系库还是 KV; 说明最终一致性对业务的影响
+prereq=cs.hash-table(hard); db.modeling(soft)
+anchor=A1:S5
+
+### db.redis | Redis 与内存缓存
+kind=capability layer=2 domain=data depth=3 level=3 vol=slow
+summary=单线程模型加多路复用，支持字符串、哈希、列表、集合、有序集合与过期。
+why=缓存是性价比最高的性能手段，也是「数据不一致」的最大来源。
+cando=为三种数据结构各选一个业务场景; 说明大 key 与热 key 的危害
+prereq=db.kv(hard); cs.os-memory(soft)
+anchor=A1:S5
+stack=Redis:SETEX / ZSET 排行榜 / Lua 原子脚本
+source=Redis 设计与实现 第 2 章|https://redisbook.readthedocs.io/|exact
+
+### db.cache-pattern | 缓存模式与失效
+kind=capability layer=2 domain=data depth=4 level=4 vol=stable
+summary=旁路缓存、写穿、写回、多级缓存，各有一致性与实现复杂度代价。
+why=缓存模式选错，会出现「更新了库但页面还是旧数据」的长期投诉。
+cando=为一个读多写少场景写出缓存读写时序; 说明穿透、击穿、雪崩的三种解法
+prereq=db.redis(hard)
+anchor=A1:S5
+
+### db.cache-consistency | 缓存一致性
+kind=capability layer=2 domain=data depth=4 level=5 vol=stable
+summary=先更库再删缓存，配合延迟双删、版本号或订阅 binlog 收敛不一致窗口。
+why=缓存与库不可能强一致，工程上只能缩短窗口并让它可观测。
+cando=给出一套更新时序并说明残余不一致窗口; 指出先删缓存再更库的问题
+prereq=db.cache-pattern(hard)
+anchor=A1:S5
+
+### db.object | 对象存储与文件生命周期
+kind=capability layer=2 domain=data depth=2 level=3 vol=slow
+summary=按桶与键存二进制，用签名 URL 控制访问，靠生命周期规则降成本。
+why=图片存数据库会让备份与查询一起变慢，成本也不可控。
+cando=设计一套键命名与访问控制; 说明为什么不能把桶设成公共读
+prereq=cs.net.http(soft)
+anchor=A1:S5
+
+### db.cdn | CDN 与边缘缓存
+kind=capability layer=2 domain=data depth=3 level=3 vol=slow
+summary=把静态资源推到离用户近的节点，用 cache-control 与刷新策略控制新鲜度。
+why=接口优化到 100ms，图片却要 2s，用户感知仍然是慢。
+cando=为一组资源配置缓存头; 说明一次发布后如何避免用户拿到旧 JS
+prereq=cs.net.dns(hard); db.object(soft)
+anchor=A1:S8
+
+### db.etl | 数据管道与 ETL
+kind=capability layer=2 domain=data depth=3 level=3 vol=stable
+summary=抽取、清洗、转换、加载，把业务库变成可分析的数据。
+why=直接在生产库跑分析查询，会把线上拖垮，指标也会各算各的。
+cando=画出一条从业务库到报表的管道; 指出一个口径不一致的环节
+prereq=db.sql(hard)
+anchor=A2:S1
+
+### db.warehouse | 数仓分层与建模
+kind=capability layer=2 domain=data depth=3 level=3 vol=slow
+summary=ODS→DWD→DWS→ADS 分层，宽表与维度建模服务不同查询。
+why=不分层会让每张报表重复算一遍，口径无法复用。
+cando=为三个指标设计分层落点; 说明为什么明细层要保留原始事件
+prereq=db.etl(hard)
+anchor=A2:S1
+
+### db.olap | 列存与 OLAP
+kind=capability layer=2 domain=data depth=3 level=3 vol=slow
+summary=按列存储与压缩，适合大范围聚合，不适合单行点查。
+why=用行存数据库做分析会全表扫，用列存做点查会慢得离谱。
+cando=判断一个查询该走 OLTP 还是 OLAP; 说明列存为什么适合聚合
+prereq=db.warehouse(hard); cs.cache-locality(soft)
+anchor=A1:S9
+
+### db.stream | 流处理与事件时间
+kind=capability layer=2 domain=data depth=4 level=4 vol=slow
+summary=按事件时间窗口聚合，处理乱序、迟到与 exactly-once 语义。
+why=实时指标算错，通常不是逻辑错，而是窗口与水位线设错。
+cando=为一个实时指标设计窗口与迟到策略; 说明至少一次与恰好一次的实现差别
+prereq=db.etl(hard); be.async(soft)
+anchor=A1:S9
+
+### db.vector | 向量数据库
+kind=capability layer=2 domain=data depth=3 level=3 vol=fast
+summary=存高维向量并做近似最近邻检索，支持元数据过滤与混合查询。
+why=RAG 的召回质量与延迟，一半取决于向量库的索引与过滤策略。
+cando=为一批文档建索引并测召回; 说明过滤与向量检索的先后顺序影响
+prereq=db.kv(soft); math.linear(hard)
+anchor=A2:S2
+stack=pgvector:vector 类型 + ivfflat/hnsw; Milvus:collection + partition; Qdrant:payload filter
+source=pgvector README|https://github.com/pgvector/pgvector|exact
+
+### db.ann | 近似最近邻索引（HNSW / IVF）
+kind=capability layer=2 domain=data depth=4 level=4 vol=fast
+summary=用图或聚类把搜索空间剪枝，以少量召回损失换数量级的速度。
+why=不调参的向量索引要么慢到不可用，要么召回率低到答非所问。
+cando=解释 HNSW 的 M 与 ef 对召回和延迟的影响; 给出一次索引参数对比实验
+prereq=db.vector(hard); math.decomp(soft)
+anchor=A2:S2
+source=HNSW 论文|https://arxiv.org/abs/1603.09320|exact
+
+### db.search | 倒排索引与全文检索
+kind=capability layer=2 domain=data depth=3 level=3 vol=slow
+summary=把词映射到文档列表，配合分词、打分与高亮实现全文搜索。
+why=用 LIKE '%关键词%' 做搜索，数据量一大就全表扫且无法排序。
+cando=设计一个含分词的倒排索引; 说明 BM25 相比 TF-IDF 的改进
+prereq=cs.trie(soft); db.index(soft)
+anchor=A2:S3
+
+### db.quality | 数据质量与校验
+kind=capability layer=2 domain=data depth=3 level=3 vol=stable
+summary=对完整性、唯一性、及时性、分布做断言，异常时阻断或告警。
+why=脏数据进入下游后，修数比重跑贵十倍，而且常常已经发出去了。
+cando=为一张核心表写出五条质量断言; 说明一次口径变更如何做影响分析
+prereq=db.etl(soft); math.stat(soft)
+anchor=A2:S5
+
+### db.privacy | 数据分级、脱敏与留存
+kind=capability layer=2 domain=data depth=3 level=3 vol=slow
+summary=按敏感度分级，采集最小必要，展示脱敏，到期删除并留审计。
+why=日志里一条明文手机号，就足以让整条合规链路失效。
+cando=给出一张字段分级表; 指出日志与备份里的两处泄露风险
+prereq=db.modeling(soft); sec.privacy(hard)
+anchor=A1:S10
+
+### db.backup | 备份、恢复与容灾
+kind=capability layer=2 domain=data depth=3 level=3 vol=stable
+summary=全量加增量备份，异地保存，定期演练恢复而不是只验证备份成功。
+why=没演练过的备份等于没有备份，真出事时才发现恢复要十小时。
+cando=设计一个 RPO/RTO 目标与对应方案; 写出一次恢复演练的步骤
+prereq=db.replica(hard)
+anchor=A1:S8
+
+### db.migration | Schema 迁移与在线变更
+kind=capability layer=2 domain=data depth=3 level=3 vol=stable
+summary=用可回滚的版本化脚本改结构，大表变更走影子表或在线工具。
+why=直接 ALTER 大表会锁表，几百万行就是几分钟不可用。
+cando=把一个加索引操作改成不锁表方案; 说明一次双写迁移的回滚点
+prereq=db.modeling(hard); ops.cd(soft)
+anchor=A1:S5; A3:S3
+
+

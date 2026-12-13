@@ -1,0 +1,1699 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Agent Provider：OpenAI 兼容 / Anthropic 兼容 SSE + 内置 Demo 启发式模式。
+
+设计要点：
+- 只用 urllib.request + json，无第三方依赖；
+- 所有模型输出都经过 `extract_json` 容错解析（Markdown 围栏、前后解释、尾逗号）；
+- 未配置 API Key 时自动回落到 Demo，保证零门槛可运行；
+- 配置文件默认 `workspace/config.json`，API Key 对外永远脱敏；
+- 绝不读取用户家目录下的 `.credentials.yaml` / `.env` 等外部凭据文件。
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any, Callable, Iterable, Iterator
+
+from . import prompts
+from .graph_engine import DOMAIN_KEYWORDS, DOMAINS, REL_TYPES
+
+DEFAULT_CONFIG = {
+    "provider": "demo",
+    "base_url": "",
+    "api_key": "",
+    "model": "",
+    "temperature": 0.4,
+    "thinking_mode": "auto",
+}
+PROVIDERS = ("demo", "openai", "anthropic")
+THINKING_MODES = ("off", "auto", "low", "medium", "high")
+ANTHROPIC_THINKING_BUDGETS = {"low": 1024, "medium": 4096, "high": 10000}
+
+DEFAULT_BASE_URLS = {
+    "openai": "https://api.openai.com/v1",
+    "anthropic": "https://api.anthropic.com",
+}
+DEFAULT_MODELS = {
+    "openai": "gpt-4o-mini",
+    "anthropic": "claude-3-5-sonnet-latest",
+}
+
+
+class ProviderError(RuntimeError):
+    """外部模型调用失败（网络 / 鉴权 / 响应格式）。"""
+
+
+# ---------------------------------------------------------------------------
+# 配置
+# ---------------------------------------------------------------------------
+class ConfigStore:
+    def __init__(self, path: str | Path):
+        self.path = Path(path).expanduser().resolve()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+
+    def load(self) -> dict:
+        config = dict(DEFAULT_CONFIG)
+        if self.path.exists():
+            try:
+                data = json.loads(self.path.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    for key in DEFAULT_CONFIG:
+                        if key in data and data[key] is not None:
+                            config[key] = data[key]
+            except (ValueError, OSError):
+                pass
+        config["provider"] = str(config.get("provider") or "demo").lower()
+        if config["provider"] not in PROVIDERS:
+            config["provider"] = "demo"
+        config["thinking_mode"] = str(config.get("thinking_mode") or "auto").lower()
+        if config["thinking_mode"] not in THINKING_MODES:
+            config["thinking_mode"] = "auto"
+        try:
+            config["temperature"] = max(0.0, min(2.0, float(config.get("temperature", 0.4))))
+        except (TypeError, ValueError):
+            config["temperature"] = 0.4
+        for key in ("base_url", "api_key", "model"):
+            config[key] = str(config.get(key) or "").strip()
+        return config
+
+    def save(self, config: dict) -> dict:
+        clean = {
+            "provider": config.get("provider", "demo"),
+            "base_url": str(config.get("base_url") or "").strip(),
+            "api_key": str(config.get("api_key") or "").strip(),
+            "model": str(config.get("model") or "").strip(),
+            "temperature": float(config.get("temperature", 0.4)),
+            "thinking_mode": str(config.get("thinking_mode") or "auto").lower()
+                if str(config.get("thinking_mode") or "auto").lower() in THINKING_MODES else "auto",
+        }
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(clean, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, self.path)
+        try:
+            os.chmod(self.path, 0o600)
+        except OSError:
+            pass
+        return clean
+
+    def update(self, payload: dict) -> dict:
+        current = self.load()
+        provider = str(payload.get("provider", current["provider"])).lower()
+        if provider in PROVIDERS:
+            current["provider"] = provider
+        if "base_url" in payload:
+            current["base_url"] = str(payload.get("base_url") or "").strip()
+        if "model" in payload:
+            current["model"] = str(payload.get("model") or "").strip()
+        if "temperature" in payload:
+            try:
+                current["temperature"] = max(0.0, min(2.0, float(payload["temperature"])))
+            except (TypeError, ValueError):
+                pass
+        if "api_key" in payload:
+            key = str(payload.get("api_key") or "").strip()
+            if key and "****" not in key and key != "__KEEP__":
+                current["api_key"] = key
+        if "thinking_mode" in payload:
+            mode = str(payload.get("thinking_mode") or "auto").lower()
+            if mode not in THINKING_MODES:
+                raise ValueError(f"非法思考模式：{mode}")
+            current["thinking_mode"] = mode
+        return self.save(current)
+
+    @staticmethod
+    def mask_key(key: str) -> str:
+        key = str(key or "")
+        if not key:
+            return ""
+        if len(key) <= 8:
+            return "****" + key[-2:]
+        return f"{key[:3]}****{key[-4:]}"
+
+    def public(self, catalog_size: int = 0, db_counts: dict | None = None) -> dict:
+        config = self.load()
+        effective = effective_provider(config)
+        out = {
+            "provider": config["provider"],
+            "effective_provider": effective,
+            "base_url": config["base_url"],
+            "model": config["model"] or DEFAULT_MODELS.get(effective, ""),
+            "temperature": config["temperature"],
+            "thinking_mode": config.get("thinking_mode", "auto"),
+            "thinking_modes": list(THINKING_MODES),
+            "api_key": self.mask_key(config["api_key"]),
+            "has_api_key": bool(config["api_key"]),
+            "base_nodes": catalog_size,
+        }
+        if db_counts:
+            out["db"] = db_counts
+        return out
+
+
+def effective_provider(config: dict) -> str:
+    provider = str(config.get("provider") or "demo").lower()
+    if provider not in ("openai", "anthropic"):
+        return "demo"
+    if config.get("api_key"):
+        return provider
+    base_url = str(config.get("base_url") or "").lower()
+    if provider == "openai" and ("localhost" in base_url or "127.0.0.1" in base_url or "0.0.0.0" in base_url):
+        return provider
+    return "demo"
+
+
+# ---------------------------------------------------------------------------
+# JSON 容错解析
+# ---------------------------------------------------------------------------
+def _balanced_json_slice(text: str) -> str | None:
+    """从第一个 { 或 [ 开始，找到字符串感知的配平结束位置。"""
+    start = None
+    for index, char in enumerate(text):
+        if char in "{[":
+            start = index
+            break
+    if start is None:
+        return None
+    depth = 0
+    in_string = False
+    escape = False
+    for index in range(start, len(text)):
+        char = text[index]
+        if in_string:
+            if escape:
+                escape = False
+            elif char == "\\":
+                escape = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char in "{[":
+            depth += 1
+        elif char in "}]":
+            depth -= 1
+            if depth == 0:
+                return text[start:index + 1]
+    return None
+
+
+def _try_json(text: str) -> Any | None:
+    text = text.strip().lstrip("\ufeff")
+    if not text:
+        return None
+    attempts = [text]
+    sliced = _balanced_json_slice(text)
+    if sliced and sliced != text:
+        attempts.append(sliced)
+    for attempt in attempts:
+        try:
+            return json.loads(attempt)
+        except (ValueError, TypeError):
+            fixed = re.sub(r",\s*([}\]])", r"\1", attempt)
+            if fixed != attempt:
+                try:
+                    return json.loads(fixed)
+                except (ValueError, TypeError):
+                    pass
+    return None
+
+
+def extract_json(text: str) -> Any | None:
+    """从模型输出中提取 JSON：支持 ```json 围栏、前后解释、尾逗号。"""
+    if not text:
+        return None
+    text = str(text).strip().lstrip("\ufeff")
+    candidates: list[str] = []
+    for match in re.finditer(r"```(?:json|JSON)?\s*\n?([\s\S]*?)```", text):
+        block = match.group(1).strip()
+        if block:
+            candidates.append(block)
+    candidates.append(text)
+    sliced = _balanced_json_slice(text)
+    if sliced:
+        candidates.append(sliced)
+    for candidate in candidates:
+        parsed = _try_json(candidate)
+        if isinstance(parsed, (dict, list)):
+            return parsed
+    return None
+
+
+# ---------------------------------------------------------------------------
+# SSE 解析（可独立单元测试，无需网络）
+# ---------------------------------------------------------------------------
+def _decode_line(raw: Any) -> str:
+    if isinstance(raw, bytes):
+        return raw.decode("utf-8", errors="replace")
+    return str(raw)
+
+
+def iter_sse_events(lines: Iterable[Any]) -> Iterator[tuple[str, str]]:
+    """把 SSE 行流解析为 `(event, data)`；兼容多行 data 与分块粘包。"""
+    event = "message"
+    data_lines: list[str] = []
+    for raw in lines:
+        line = _decode_line(raw).rstrip("\r\n")
+        if line == "":
+            if data_lines:
+                yield event, "\n".join(data_lines)
+            event = "message"
+            data_lines = []
+            continue
+        if line.startswith(":"):
+            continue
+        if line.startswith("event:"):
+            event = line[len("event:"):].strip()
+        elif line.startswith("data:"):
+            data_lines.append(line[len("data:"):].lstrip())
+    if data_lines:
+        yield event, "\n".join(data_lines)
+
+
+def _json_or_none(data: str) -> dict | None:
+    try:
+        value = json.loads(data)
+        return value if isinstance(value, dict) else None
+    except (ValueError, TypeError):
+        return None
+
+
+def parse_openai_sse_events(lines: Iterable[Any]) -> Iterator[tuple[str, str]]:
+    """解析 OpenAI 兼容流，产出 `("thinking"|"text", 增量)`。"""
+    for _event, data in iter_sse_events(lines):
+        if data.strip() == "[DONE]":
+            break
+        payload = _json_or_none(data)
+        if payload is None:
+            continue
+        if payload.get("error"):
+            message = payload["error"]
+            if isinstance(message, dict):
+                message = message.get("message") or json.dumps(message, ensure_ascii=False)
+            raise ProviderError(f"模型返回错误：{message}")
+        choices = payload.get("choices") or []
+        if not choices:
+            continue
+        choice = choices[0] or {}
+        delta = choice.get("delta") or {}
+        reasoning = delta.get("reasoning_content")
+        if reasoning is None:
+            reasoning = delta.get("reasoning")
+        if reasoning:
+            yield "thinking", str(reasoning)
+        text = delta.get("content")
+        if text is None:
+            message = choice.get("message") or {}
+            text = message.get("content") if isinstance(message, dict) else None
+        if text:
+            yield "text", str(text)
+
+
+def parse_openai_sse(lines: Iterable[Any]) -> Iterator[str]:
+    """向后兼容：只产出正文文本增量。"""
+    for kind, text in parse_openai_sse_events(lines):
+        if kind == "text":
+            yield text
+
+
+def parse_anthropic_sse_events(lines: Iterable[Any]) -> Iterator[tuple[str, str]]:
+    """解析 Anthropic 流，产出 `("thinking"|"text", 增量)`。"""
+    for event, data in iter_sse_events(lines):
+        payload = _json_or_none(data)
+        if payload is None:
+            continue
+        kind = payload.get("type") or event
+        if kind == "error" or payload.get("error"):
+            err = payload.get("error")
+            if isinstance(err, dict):
+                err = err.get("message") or json.dumps(err, ensure_ascii=False)
+            raise ProviderError(f"Anthropic 返回错误：{err}")
+        if kind == "content_block_delta":
+            delta = payload.get("delta") or {}
+            if delta.get("type") == "thinking_delta" or delta.get("thinking"):
+                thinking = delta.get("thinking") or ""
+                if thinking:
+                    yield "thinking", str(thinking)
+                continue
+            text = delta.get("text")
+            if text:
+                yield "text", str(text)
+        elif kind == "content_block_start":
+            block = payload.get("content_block") or {}
+            text = block.get("text")
+            if text:
+                yield "text", str(text)
+
+
+def parse_anthropic_sse(lines: Iterable[Any]) -> Iterator[str]:
+    """向后兼容：只产出正文文本增量。"""
+    for kind, text in parse_anthropic_sse_events(lines):
+        if kind == "text":
+            yield text
+
+
+def _stream_response(response, parser: Callable[[Iterable[Any]], Iterator[str]]) -> Iterator[str]:
+    try:
+        yield from parser(response)
+    finally:
+        try:
+            response.close()
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------------------
+# HTTP Provider
+# ---------------------------------------------------------------------------
+class HttpLLMProvider:
+    def __init__(self, config: dict, timeout: float = 90.0):
+        self.config = config
+        self.kind = config.get("provider", "openai")
+        self.api_key = str(config.get("api_key") or "")
+        self.base_url = str(config.get("base_url") or DEFAULT_BASE_URLS.get(self.kind, "")).rstrip("/")
+        self.model = str(config.get("model") or DEFAULT_MODELS.get(self.kind, ""))
+        self.temperature = float(config.get("temperature", 0.4))
+        self.thinking_mode = str(config.get("thinking_mode") or "auto").lower()
+        if self.thinking_mode not in THINKING_MODES:
+            self.thinking_mode = "auto"
+        self.timeout = timeout
+
+    @property
+    def thinking_enabled(self) -> bool:
+        return self.thinking_mode in ("low", "medium", "high")
+
+    # ------------------------------------------------------------------ urls
+    def _url(self) -> str:
+        base = self.base_url
+        if self.kind == "anthropic":
+            if base.endswith("/messages"):
+                return base
+            if base.endswith("/v1"):
+                return base + "/messages"
+            return base + "/v1/messages"
+        if base.endswith("/chat/completions"):
+            return base
+        if base.endswith("/v1"):
+            return base + "/chat/completions"
+        return base + "/v1/chat/completions"
+
+    def _headers(self, stream: bool = True) -> dict:
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "text/event-stream" if stream else "application/json",
+            "User-Agent": "knet-agent/1.0",
+        }
+        if self.kind == "anthropic":
+            if self.api_key:
+                headers["x-api-key"] = self.api_key
+            headers["anthropic-version"] = "2023-06-01"
+        else:
+            if self.api_key:
+                headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
+
+    def _payload(self, messages: list[dict], stream: bool, max_tokens: int,
+                 include_thinking: bool = True) -> dict:
+        if self.kind == "anthropic":
+            system_parts = [m["content"] for m in messages if m.get("role") == "system"]
+            chat_messages = [
+                {"role": m["role"], "content": m["content"]}
+                for m in messages
+                if m.get("role") in ("user", "assistant")
+            ]
+            payload = {
+                "model": self.model,
+                "messages": chat_messages,
+                "max_tokens": max_tokens,
+                "temperature": self.temperature,
+                "stream": stream,
+            }
+            if system_parts:
+                payload["system"] = "\n\n".join(system_parts)
+            if include_thinking and self.thinking_enabled:
+                budget = ANTHROPIC_THINKING_BUDGETS.get(self.thinking_mode, 4096)
+                payload["thinking"] = {"type": "enabled", "budget_tokens": budget}
+                payload["max_tokens"] = max(max_tokens, budget + 1024)
+                payload["temperature"] = 1
+            return payload
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": self.temperature,
+            "max_tokens": max_tokens,
+            "stream": stream,
+        }
+        if include_thinking and self.thinking_enabled:
+            payload["reasoning_effort"] = self.thinking_mode
+        return payload
+
+    def _open(self, messages: list[dict], stream: bool, max_tokens: int = 4096,
+              include_thinking: bool = True):
+        body = json.dumps(
+            self._payload(messages, stream, max_tokens, include_thinking),
+            ensure_ascii=False,
+        ).encode("utf-8")
+        request = urllib.request.Request(self._url(), data=body, headers=self._headers(), method="POST")
+        try:
+            return urllib.request.urlopen(request, timeout=self.timeout)
+        except urllib.error.HTTPError as exc:
+            try:
+                detail = exc.read().decode("utf-8", errors="replace")[:800]
+            except Exception:
+                detail = ""
+            # 不支持 reasoning_effort / thinking 的网关：自动去掉扩展字段重试一次
+            if include_thinking and self.thinking_enabled and exc.code in (400, 422):
+                return self._open(messages, stream, max_tokens, include_thinking=False)
+            raise ProviderError(f"HTTP {exc.code}：{detail or exc.reason}") from exc
+        except urllib.error.URLError as exc:
+            raise ProviderError(f"无法连接模型服务：{exc.reason}") from exc
+        except TimeoutError as exc:
+            raise ProviderError("连接模型服务超时") from exc
+
+    # --------------------------------------------------------------- stream
+    def stream_events(self, messages: list[dict], max_tokens: int = 4096) -> Iterator[tuple[str, str]]:
+        response = self._open(messages, stream=True, max_tokens=max_tokens)
+        parser = parse_anthropic_sse_events if self.kind == "anthropic" else parse_openai_sse_events
+        content_type = (response.headers.get("Content-Type") or "").lower()
+        if "text/event-stream" not in content_type:
+            try:
+                raw = response.read().decode("utf-8", errors="replace")
+            finally:
+                response.close()
+            payload = _json_or_none(raw)
+            if payload:
+                text = _extract_non_stream_text(payload, self.kind)
+                if text:
+                    yield "text", text
+                    return
+            raise ProviderError(f"模型返回了非 SSE 响应：{raw[:300]}")
+        try:
+            yield from parser(response)
+        finally:
+            try:
+                response.close()
+            except Exception:
+                pass
+
+    def stream_text(self, messages: list[dict], max_tokens: int = 4096) -> Iterator[str]:
+        for kind, text in self.stream_events(messages, max_tokens=max_tokens):
+            if kind == "text":
+                yield text
+
+    def _events(self, messages: list[dict], max_tokens: int = 4096) -> Iterator[tuple[str, str]]:
+        """保留旧测试/旧调用方对 stream_text 的猴子补丁兼容。"""
+        if "stream_text" in self.__dict__:
+            for text in self.stream_text(messages, max_tokens=max_tokens):
+                yield "text", text
+            return
+        yield from self.stream_events(messages, max_tokens=max_tokens)
+
+    def complete_text(self, messages: list[dict], max_tokens: int = 4096) -> str:
+        return "".join(self.stream_text(messages, max_tokens=max_tokens))
+
+    # ---------------------------------------------------------- structured
+    def generate_goal(
+        self,
+        *,
+        title: str,
+        prompt: str,
+        user_background: str,
+        depth: str,
+        catalog: str,
+        on_delta: Callable[[str], None] | None = None,
+        on_stage: Callable[[str, str], None] | None = None,
+        on_thinking: Callable[[str], None] | None = None,
+    ) -> dict:
+        messages = prompts.goal_generation_messages(title, prompt, user_background, depth, catalog)
+        if on_stage:
+            on_stage("call_model", "已提交结构化扩散协议，等待模型返回 JSON…")
+        chunks: list[str] = []
+        for kind, text in self._events(messages, max_tokens=6000):
+            if kind == "thinking":
+                if on_thinking:
+                    on_thinking(text)
+                continue
+            chunks.append(text)
+            if on_delta:
+                on_delta(text)
+        raw = "".join(chunks)
+        data = extract_json(raw)
+        if not isinstance(data, dict):
+            # 一次温和的修复重试
+            repair_messages = messages + [
+                {"role": "user", "content": "上次输出无法解析为 JSON。请只输出合法 JSON，不要任何解释或 Markdown 围栏。"}
+            ]
+            raw2 = self.complete_text(repair_messages, max_tokens=6000)
+            data = extract_json(raw2)
+        if not isinstance(data, dict):
+            raise ProviderError("模型未返回可解析的 JSON 结构，请检查模型是否支持严格 JSON 输出")
+        return data
+
+    def route_intent(
+        self,
+        *,
+        message: str,
+        active_goal: dict | None,
+        focus_node: dict | None,
+        goals: list[dict],
+        catalog: str,
+        history: list[dict] | None = None,
+    ) -> dict:
+        messages = prompts.route_intent_messages(
+            message,
+            active_goal=active_goal,
+            focus_node=focus_node,
+            goals=goals,
+            catalog=catalog,
+            history=history,
+        )
+        raw = self.complete_text(messages, max_tokens=1200)
+        data = extract_json(raw)
+        if not isinstance(data, dict):
+            repair = messages + [{"role": "user", "content": "只输出合法 JSON，不要 Markdown。"}]
+            data = extract_json(self.complete_text(repair, max_tokens=1200))
+        if not isinstance(data, dict):
+            raise ProviderError("意图路由未返回可解析 JSON")
+        return data
+
+    def expand_node(
+        self,
+        *,
+        node: dict,
+        goal: dict,
+        context: dict,
+        operator: str,
+        instruction: str,
+        count: int,
+        catalog: str,
+        on_delta: Callable[[str], None] | None = None,
+        on_stage: Callable[[str, str], None] | None = None,
+        background: str = "",
+        prereq_status: str = "",
+        note: str = "",
+        on_thinking: Callable[[str], None] | None = None,
+    ) -> dict:
+        messages = prompts.expand_messages(
+            node, goal, context.get("prereq", []), context.get("dependents", []),
+            context.get("rel", []), operator, instruction, count, catalog,
+            background=background, prereq_status=prereq_status, note=note,
+        )
+        if on_stage:
+            on_stage("call_model", "已提交单节点扩散协议，等待模型返回 JSON…")
+        chunks: list[str] = []
+        for kind, text in self._events(messages, max_tokens=5000):
+            if kind == "thinking":
+                if on_thinking:
+                    on_thinking(text)
+                continue
+            chunks.append(text)
+            if on_delta:
+                on_delta(text)
+        data = extract_json("".join(chunks))
+        if not isinstance(data, dict):
+            # 与 generate_goal 相同的 1 次 JSON 修复重试
+            repair_messages = messages + [
+                {"role": "user", "content": "上次输出无法解析为 JSON。请只输出合法 JSON，不要任何解释或 Markdown 围栏。"}
+            ]
+            raw2 = self.complete_text(repair_messages, max_tokens=5000)
+            data = extract_json(raw2)
+        if not isinstance(data, dict):
+            raise ProviderError("模型未返回可解析的扩散 JSON 结构")
+        return data
+
+    def chat(
+        self,
+        messages: list[dict],
+        *,
+        node: dict,
+        goal: dict,
+        context: dict,
+        user_message: str,
+        quick_action: str = "",
+        on_delta: Callable[[str], None] | None = None,
+        on_thinking: Callable[[str], None] | None = None,
+    ) -> Iterator[str]:
+        for kind, text in self._events(messages, max_tokens=2500):
+            if kind == "thinking":
+                if on_thinking:
+                    on_thinking(text)
+                continue
+            if on_delta:
+                on_delta(text)
+            yield text
+
+    def workspace_chat(
+        self,
+        messages: list[dict],
+        *,
+        goal: dict | None,
+        focus_node: dict | None,
+        context: dict | None,
+        user_message: str,
+        intent: str = "",
+        on_delta: Callable[[str], None] | None = None,
+        on_thinking: Callable[[str], None] | None = None,
+    ) -> Iterator[str]:
+        for kind, text in self._events(messages, max_tokens=3000):
+            if kind == "thinking":
+                if on_thinking:
+                    on_thinking(text)
+                continue
+            if on_delta:
+                on_delta(text)
+            yield text
+
+    def study_guide(
+        self,
+        messages: list[dict],
+        *,
+        node: dict,
+        goal: dict,
+        progress: dict | None = None,
+        on_delta: Callable[[str], None] | None = None,
+        on_thinking: Callable[[str], None] | None = None,
+    ) -> Iterator[str]:
+        for kind, text in self._events(messages, max_tokens=3000):
+            if kind == "thinking":
+                if on_thinking:
+                    on_thinking(text)
+                continue
+            if on_delta:
+                on_delta(text)
+            yield text
+
+    # ----------------------------------------------------------------- test
+    def test_connection(self) -> dict:
+        started = time.perf_counter()
+        try:
+            if self.kind == "anthropic":
+                payload = {
+                    "model": self.model,
+                    "messages": [{"role": "user", "content": "只回复 OK"}],
+                    "max_tokens": 8,
+                    "temperature": 0,
+                }
+            else:
+                payload = {
+                    "model": self.model,
+                    "messages": [{"role": "user", "content": "只回复 OK"}],
+                    "max_tokens": 8,
+                    "temperature": 0,
+                }
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            request = urllib.request.Request(self._url(), data=body, headers=self._headers(stream=False), method="POST")
+            with urllib.request.urlopen(request, timeout=25) as response:
+                raw = response.read().decode("utf-8", errors="replace")
+            latency = int((time.perf_counter() - started) * 1000)
+            payload_obj = _json_or_none(raw)
+            if not payload_obj:
+                raise ProviderError(f"响应不是 JSON：{raw[:150]}")
+            if payload_obj.get("error"):
+                err = payload_obj["error"]
+                if isinstance(err, dict):
+                    err = err.get("message") or err
+                raise ProviderError(str(err))
+            text = _extract_non_stream_text(payload_obj, self.kind)
+            return {"ok": True, "latency_ms": latency, "message": f"连接成功，模型回复：{text[:60] or 'OK'}"}
+        except ProviderError as exc:
+            latency = int((time.perf_counter() - started) * 1000)
+            return {"ok": False, "latency_ms": latency, "message": str(exc)}
+        except Exception as exc:  # noqa: BLE001 - 配置测试需要把错误报告给 UI
+            latency = int((time.perf_counter() - started) * 1000)
+            return {"ok": False, "latency_ms": latency, "message": f"{type(exc).__name__}: {exc}"}
+
+
+def _extract_non_stream_text(payload: dict, kind: str) -> str:
+    if kind == "anthropic":
+        blocks = payload.get("content") or []
+        return "".join(str(b.get("text") or "") for b in blocks if isinstance(b, dict))
+    choices = payload.get("choices") or []
+    if choices:
+        message = choices[0].get("message") or {}
+        return str(message.get("content") or choices[0].get("text") or "")
+    return ""
+
+
+# ---------------------------------------------------------------------------
+# Demo Provider（离线启发式）
+# ---------------------------------------------------------------------------
+class DemoProvider:
+    """无需 API Key 的离线启发式 Provider。
+
+    基于基座 280 节点做关键词匹配复用，再生成合理的阶段、新节点与新边，
+    并模拟 SSE 分阶段进度、上下文感知问答与学习指南。
+    """
+
+    name = "demo"
+
+    def __init__(self, catalog: list[dict], chunk_delay: float = 0.003, thinking_mode: str = "auto"):
+        self.catalog = list(catalog or [])
+        self.by_id = {n["id"]: n for n in self.catalog}
+        self.chunk_delay = chunk_delay
+        self.thinking_mode = thinking_mode if thinking_mode in THINKING_MODES else "auto"
+
+    def _thinking_enabled(self, text: str = "") -> bool:
+        if self.thinking_mode == "off":
+            return False
+        if self.thinking_mode == "auto":
+            return len(text or "") >= 12
+        return True
+
+    def _thinking_lines(self, subject: str, *, goal: bool = False) -> list[str]:
+        if not self._thinking_enabled(subject):
+            return []
+        lines = [
+            f"先看清「{subject}」真正要交付什么，避免把学习方向当成目标。",
+            "再扫描基座 280 个知识点，优先找可以直接复用的既有能力，而不是重复造点。",
+            "最后按先修关系排序：先补会卡住当前动作的前置，再拆可验收的实操步骤。",
+        ]
+        if goal:
+            lines.insert(1, "同时检查已有目标，避免和用户已经建过的路线重复。")
+        return lines
+
+    # --------------------------------------------------------------- matching
+    @staticmethod
+    def _guess_domain(text: str) -> str:
+        text = (text or "").lower()
+        scores = {domain: 0 for domain in DOMAINS}
+        for domain, keywords in DOMAIN_KEYWORDS.items():
+            for keyword in keywords:
+                if keyword and keyword.lower() in text:
+                    scores[domain] += 3 if len(keyword) >= 3 else 1
+        best = max(scores, key=lambda d: scores[d])
+        return best if scores[best] > 0 else "ai-app"
+
+    @staticmethod
+    def _ngrams(text: str, sizes=(4, 3, 2)) -> Iterator[str]:
+        text = re.sub(r"\s+", "", text or "")
+        for size in sizes:
+            for index in range(0, max(0, len(text) - size + 1)):
+                token = text[index:index + size]
+                if token.strip():
+                    yield token
+
+    def match_nodes(self, text: str, limit: int = 10, min_layer: int = 1) -> list[dict]:
+        if not self.catalog:
+            return []
+        query = (text or "").lower()
+        ascii_words = set(re.findall(r"[a-z][a-z0-9.+-]{1,}", query))
+        grams = list(self._ngrams(text))
+        domain_hint = self._guess_domain(text)
+        scored: list[tuple[float, dict]] = []
+        for node in self.catalog:
+            if int(node.get("layer", 2)) < min_layer:
+                continue
+            haystack = " ".join([
+                str(node.get("name", "")),
+                str(node.get("summary", "")),
+                " ".join(str(a) for a in (node.get("aliases") or [])),
+                str(node.get("domain", "")),
+            ]).lower()
+            score = 0.0
+            for gram in grams:
+                if gram in haystack:
+                    score += len(gram) * 1.2
+            for word in ascii_words:
+                if word in str(node.get("id", "")).lower():
+                    score += 4
+            if node.get("domain") == domain_hint:
+                score += 2.5
+            score += min(3.0, float(node.get("hub", 0) or 0) * 0.12)
+            if score > 2.0:
+                scored.append((score, node))
+        scored.sort(key=lambda item: (-item[0], item[1].get("id", "")))
+        return [node for _score, node in scored[:limit]]
+
+    def _reuse_pool(self, text: str, count: int) -> list[dict]:
+        matched = self.match_nodes(text, count)
+        if len(matched) < count:
+            seen = {n["id"] for n in matched}
+            fallback = sorted(
+                self.catalog,
+                key=lambda n: (-float(n.get("hub", 0) or 0), int(n.get("layer", 2))),
+            )
+            for node in fallback:
+                if node["id"] not in seen:
+                    matched.append(node)
+                    seen.add(node["id"])
+                if len(matched) >= count:
+                    break
+        return matched[:count]
+
+    @staticmethod
+    def _stage(on_stage: Callable[[str, str], None] | None, step: str, message: str) -> None:
+        if on_stage:
+            on_stage(step, message)
+
+    @staticmethod
+    def _delta(on_delta: Callable[[str], None] | None, text: str) -> None:
+        if on_delta:
+            on_delta(text)
+
+    # ------------------------------------------------------------ routing
+    def route_intent(
+        self,
+        *,
+        message: str,
+        active_goal: dict | None,
+        focus_node: dict | None,
+        goals: list[dict],
+        catalog: str = "",
+        history: list[dict] | None = None,
+    ) -> dict:
+        text = (message or "").strip()
+        lower = text.lower()
+        active_id = (active_goal or {}).get("id", "")
+        broad_shape = bool(re.fullmatch(
+            r"(我想|想|我要|帮我)?(学|学习|了解|入门|研究|搞|做)?\s*"
+            r"(ai|人工智能|机器学习|深度学习|后端|前端|编程|写代码|数据分析|产品|设计)?\s*$",
+            lower,
+        ))
+        broad_direction = bool(re.search(r"(我想学|想学|我要学|帮我定|帮我规划|学习路线|入门|怎么学)", lower))
+        broad = (broad_shape or broad_direction) and len(text) <= 40 and not re.search(
+            r"(做一个|做个|搭建|上线|实现|开发|落地|完成|写一个|设计一个)", lower
+        )
+        if broad and re.search(r"(学|了解|入门|研究|ai|人工智能|后端|前端|编程|数据分析|产品|设计)", lower):
+            domain = self._guess_domain(text)
+            options = {
+                "ai-app": [
+                    {"title": "做一个 RAG 客服助手", "prompt": "用产品文档和 FAQ 做知识库，回答引用来源，2 周内上线", "domain": "ai-app"},
+                    {"title": "AI 拍照识菜小程序", "prompt": "拍照识别菜品并给出热量与做法，先支持 50 道菜", "domain": "ai-app"},
+                    {"title": "搭建 AI 文档问答机器人", "prompt": "把内部文档变成可追溯的问答助手，支持权限过滤", "domain": "ai-app"},
+                ],
+                "backend": [
+                    {"title": "订单服务拆分", "prompt": "把单体订单模块拆成独立服务，保证幂等与可回滚", "domain": "backend"},
+                    {"title": "设计高并发短链服务", "prompt": "支持百万级短链生成与跳转，给出容量与降级方案", "domain": "backend"},
+                    {"title": "搭建可观测告警闭环", "prompt": "为现有服务补指标、日志、追踪与告警演练", "domain": "ops"},
+                ],
+                "frontend": [
+                    {"title": "做一个可用的数据看板", "prompt": "完成筛选、图表联动与移动端适配，2 周上线。", "domain": "frontend"},
+                    {"title": "实现登录与权限前端闭环", "prompt": "支持登录、刷新令牌、路由守卫与错误态", "domain": "frontend"},
+                    {"title": "优化首屏性能", "prompt": "把 LCP 降到 2.5s 内，给出测量、优化与回归报告。", "domain": "frontend"},
+                ],
+            }.get(domain) or [
+                {"title": "做一个可验收的实战项目", "prompt": f"围绕「{text}」完成一个 2 周可上线的最小闭环。", "domain": domain},
+                {"title": "补齐目标岗位的核心能力", "prompt": f"围绕「{text}」拆出能力清单与验收项目", "domain": domain},
+                {"title": "完成一次端到端交付", "prompt": f"围绕「{text}」从需求到上线完整走一遍", "domain": domain},
+            ]
+            return {
+                "intent": "clarify_goal", "confidence": 0.92,
+                "reason": "目标只有学习方向，没有具体交付物",
+                "target_goal_id": "", "target_node_id": "", "operator": "",
+                "highlight_domain": domain, "clarify_options": options,
+                "confirm_actions": [], "fallback_actions": [],
+            }
+
+        # 与已有其他目标高度重合 -> 只确认，不静默切换
+        best_goal, best_score = None, 0
+        for goal in goals or []:
+            if goal.get("id") == active_id:
+                continue
+            title = str(goal.get("title", ""))
+            score = sum(1 for gram in set(self._ngrams(title, (3, 2))) if gram in text)
+            if score > best_score:
+                best_goal, best_score = goal, score
+        if best_goal and best_score >= 3:
+            return {
+                "intent": "confirm_switch_goal", "confidence": 0.82,
+                "reason": f"与已有目标「{best_goal.get('title')}」主题高度重合",
+                "target_goal_id": best_goal.get("id", ""), "target_node_id": "", "operator": "",
+                "highlight_domain": "", "clarify_options": [],
+                "confirm_actions": [
+                    {"action": "switch", "label": f"切换到「{best_goal.get('title')}」继续"},
+                    {"action": "new", "label": "仍新建一个独立目标"},
+                    {"action": "answer_only", "label": "只回答，不改目标"},
+                ],
+                "fallback_actions": [],
+            }
+
+        if focus_node and re.search(r"(拆|补|先修|对比|排障|继续|展开|细化|往下|下一步)", text):
+            operator = "why" if re.search(r"(先修|前置|补)", text) else (
+                "alt_fail" if re.search(r"(对比|排障|替代|故障)", text) else "how"
+            )
+            return {
+                "intent": "expand_node", "confidence": 0.88,
+                "reason": "围绕当前聚焦节点继续拆解",
+                "target_goal_id": active_id, "target_node_id": focus_node.get("id", ""),
+                "operator": operator, "highlight_domain": "", "clarify_options": [],
+                "confirm_actions": [], "fallback_actions": [],
+            }
+
+        matched = self.match_nodes(text, limit=3)
+        if matched and (re.search(r"[?？]|什么|怎么|为什么|讲讲|解释|区别|如何", text)
+                        or (focus_node and matched[0]["id"] != focus_node.get("id"))):
+            node = matched[0]
+            return {
+                "intent": "locate_and_chat", "confidence": 0.8,
+                "reason": f"命中知识点「{node.get('name')}」",
+                "target_goal_id": active_id, "target_node_id": node["id"], "operator": "",
+                "highlight_domain": node.get("domain", ""), "clarify_options": [],
+                "confirm_actions": [],
+                "fallback_actions": [
+                    {"action": "expand_why", "label": "围绕它拆解子步骤"},
+                    {"action": "new_goal", "label": "单独建为新学习目标"},
+                ],
+            }
+
+        if re.search(r"(做一个|做个|搭建|上线|实现|开发|落地|完成|建一个|帮我做|设计一个|写一个)", text):
+            return {
+                "intent": "create_goal", "confidence": 0.86,
+                "reason": "用户描述了明确的新交付目标",
+                "target_goal_id": "", "target_node_id": "", "operator": "",
+                "highlight_domain": self._guess_domain(text), "clarify_options": [],
+                "confirm_actions": [], "fallback_actions": [],
+            }
+
+        return {
+            "intent": "chat_general", "confidence": 0.55,
+            "reason": "通用学习咨询",
+            "target_goal_id": active_id, "target_node_id": (focus_node or {}).get("id", ""),
+            "operator": "", "highlight_domain": "", "clarify_options": [],
+            "confirm_actions": [],
+            "fallback_actions": [{"action": "new_goal", "label": "把这个问题变成学习目标"}],
+        }
+
+    # ------------------------------------------------------------ goal
+    def generate_goal(
+        self,
+        *,
+        title: str,
+        prompt: str,
+        user_background: str,
+        depth: str,
+        catalog: str = "",
+        on_delta: Callable[[str], None] | None = None,
+        on_stage: Callable[[str, str], None] | None = None,
+        on_thinking: Callable[[str], None] | None = None,
+    ) -> dict:
+        text = f"{title} {prompt} {user_background}"
+        if on_thinking:
+            for line in self._thinking_lines(title or prompt, goal=True):
+                on_thinking(line + "\n")
+        domain = self._guess_domain(text)
+        depth_config = {
+            "quick": (3, 6),
+            "standard": (5, 9),
+            "deep": (7, 13),
+        }
+        new_count, reuse_count = depth_config.get(depth, depth_config["standard"])
+        self._stage(on_stage, "parse", "解析目标边界、交付物与验收判据…")
+        self._delta(on_delta, f"目标域推断：{domain}（{DOMAINS.get(domain, domain)}）\n")
+        time.sleep(self.chunk_delay * 4)
+
+        self._stage(on_stage, "match", "匹配基座 280 节点，优先复用已有语义 ID…")
+        reuse_nodes = self._reuse_pool(text, reuse_count)
+        reused_ids = [n["id"] for n in reuse_nodes]
+        self._delta(on_delta, f"匹配到 {len(reused_ids)} 个基座节点：" + "、".join(reused_ids[:6]) + "\n")
+        time.sleep(self.chunk_delay * 4)
+
+        self._stage(on_stage, "generate", "生成阶段与能力节点，补全基座缺失的语义 ID…")
+        slug = hashlib.sha1(f"{title}|{prompt}".encode("utf-8")).hexdigest()[:6]
+        prefix = domain
+        core_name = title.strip() or "目标"
+
+        def nid(tag: str) -> str:
+            return f"{prefix}.goal-{slug}-{tag}"
+
+        base_prereq = [n for n in reuse_nodes if int(n.get("layer", 2)) >= 2]
+        strong_prereq = [n for n in reuse_nodes if int(n.get("layer", 2)) >= 3]
+        p0 = base_prereq[0]["id"] if base_prereq else None
+        p1 = base_prereq[1]["id"] if len(base_prereq) > 1 else p0
+        foundation0 = strong_prereq[0]["id"] if strong_prereq else None
+
+        new_nodes: list[dict] = []
+        new_edges: list[dict] = []
+
+        def add_node(
+            tag: str,
+            name: str,
+            layer: int,
+            summary: str,
+            why: str,
+            cando: list[str],
+            prereq: list[dict] | None = None,
+            rel: list[dict] | None = None,
+            kind: str | None = None,
+        ) -> str:
+            node_id = nid(tag)
+            new_nodes.append({
+                "id": node_id,
+                "name": name,
+                "kind": kind or ("foundation" if layer >= 3 else "capability"),
+                "layer": layer,
+                "domain": domain,
+                "depth": 3,
+                "level": 3,
+                "vol": "slow",
+                "summary": summary,
+                "why": why,
+                "cando": cando,
+                "prereq": prereq or [],
+                "rel": rel or [],
+            })
+            return node_id
+
+        want_arch = new_count >= 5
+        want_observe = new_count >= 5
+        want_mechanism = new_count >= 7
+        want_failure = new_count >= 7
+
+        scope_id = add_node(
+            "scope",
+            f"{core_name} · 交付边界与验收设计",
+            2,
+            f"把「{core_name}」拆成可交付范围、成功指标与明确不做项，避免目标发散。",
+            "没有边界与验收判据，后续实现无法判断做到什么程度算完成。",
+            [f"写出「{core_name}」的 3 条可验收判据与 3 条 non-goals", "和利益相关方确认范围，冻结第一版交付清单"],
+            [{"id": p0, "strength": "soft", "reason": "需要理解需求与验收的基本方法"}] if p0 else [],
+        )
+        arch_id = add_node(
+            "arch",
+            f"{core_name} · 端到端链路与技术选型",
+            2,
+            f"画出「{core_name}」从输入到产出的端到端链路，并给出关键技术选型理由。",
+            "链路不清会导致集成阶段返工，选型缺少依据会在容量或成本上失控。",
+            ["画出包含数据流、依赖与失败点的链路图", "为 2 个关键选型写出对比表与决策理由"],
+            [{"id": scope_id, "strength": "hard", "reason": "先明确交付边界才能做选型"}]
+            + ([{"id": p1, "strength": "soft", "reason": "复用基座中的架构能力"}] if p1 else []),
+        ) if want_arch else None
+        impl_id = add_node(
+            "impl",
+            f"{core_name} · 最小可用实现与联调",
+            2,
+            f"完成「{core_name}」的最小可用闭环，打通真实输入、处理与输出。",
+            "只有跑通端到端最小闭环，才能暴露真实的接口、数据与性能问题。",
+            ["用真实样例跑通一次完整链路并保留日志", "记录并修复至少 3 个联调问题"],
+            [{"id": arch_id or scope_id, "strength": "hard", "reason": "按既定链路与选型实现"}],
+        )
+        eval_id = add_node(
+            "eval",
+            f"{core_name} · 效果评估与回归基线",
+            2,
+            f"为「{core_name}」建立可重复的效果评估集与回归基线，防止迭代劣化。",
+            "没有基线与评估集，任何优化都无法证明有效，也无法发现回归。",
+            ["建立 20 条真实样例的评估集并记录基线分数", "把评估脚本接入一次可重复执行的回归流程"],
+            [{"id": impl_id, "strength": "hard", "reason": "需要可运行实现才能评估"}],
+        )
+        observe_id = add_node(
+            "observe",
+            f"{core_name} · 上线监控与回滚预案",
+            2,
+            f"为「{core_name}」补齐上线监控、告警阈值与可执行回滚预案。",
+            "没有监控与回滚，线上异常只能靠用户投诉发现，故障持续时间不可控。",
+            ["定义 3 个核心指标与告警阈值", "演练一次回滚并记录耗时"],
+            [{"id": eval_id, "strength": "soft", "reason": "评估指标可转化为线上监控指标"}],
+        ) if want_observe else None
+        mechanism_id = add_node(
+            "mechanism",
+            f"{core_name} · 核心机制与失效边界",
+            3,
+            f"解释「{core_name}」依赖的核心机制、成立前提与失效边界。",
+            "只会在顺境中调用而不理解机制，遇到边界条件时无法定位根因。",
+            ["画出机制的关键状态与不变量", "构造一个边界输入并解释系统为何失效"],
+            [{"id": foundation0, "strength": "soft", "reason": "需要基座中的底层机制作为支撑"}] if foundation0 else [],
+            kind="foundation",
+        ) if want_mechanism else None
+        failure_id = add_node(
+            "failure",
+            f"{core_name} · 失败模式与降级策略",
+            3,
+            f"枚举「{core_name}」的主要失败模式，并给出检测信号与降级策略。",
+            "失败模式未预先设计，异常会直接放大为不可用事故。",
+            ["列出 5 类失败模式及对应检测信号", "实现一个可自动触发的降级开关"],
+            [{"id": mechanism_id, "strength": "hard", "reason": "失败模式需要机制层解释"}] if mechanism_id else [],
+            kind="foundation",
+        ) if want_failure else None
+        # 额外节点按深度追加
+        pool = [
+            ("cost", f"{core_name} · 成本与性能预算", 2, "把延迟、吞吐与成本量化成可验证的预算。", "没有预算约束，方案会在规模化时不可持续。",
+             ["给出 P95 延迟与单次成本预算", "用压测验证预算是否成立"], eval_id),
+            ("security", f"{core_name} · 权限与数据安全边界", 2, "明确数据分级、权限边界与敏感信息处理方式。", "权限与数据边界缺失会直接构成合规风险。",
+             ["画出角色-资源权限矩阵", "对敏感字段做一次脱敏与访问审计验证"], arch_id or scope_id),
+            ("iteration", f"{core_name} · 迭代实验与反馈闭环", 2, "建立从线上反馈到下一轮迭代的实验闭环。", "没有反馈闭环，优化只能靠猜。",
+             ["设计一个可灰度实验并定义成功指标", "把用户反馈归类并转化为下一轮需求"], observe_id or eval_id),
+            ("theory", f"{core_name} · 理论假设与不变量", 4, "提炼目标背后的理论假设与必须保持的不变量。", "不变量被破坏时，系统会在长期运行中缓慢劣化。",
+             ["写出 3 条系统不变量", "为每条不变量设计一个自动检查"], mechanism_id or eval_id),
+        ]
+        for tag, name, layer, summary, why, cando, parent in pool:
+            if len(new_nodes) >= new_count:
+                break
+            add_node(tag, name, layer, summary, why, cando,
+                     [{"id": parent, "strength": "soft", "reason": "承接上一层的产出"}] if parent else [],
+                     kind="foundation" if layer >= 3 else "capability")
+        # 如果深度要求更多节点，补充通用能力节点
+        extra_index = 1
+        while len(new_nodes) < new_count:
+            add_node(
+                f"extra-{extra_index}",
+                f"{core_name} · 关键能力补强 {extra_index}",
+                2,
+                f"补强「{core_name}」在真实场景中的一项关键执行能力。",
+                "该能力缺失会让目标在复杂场景下无法稳定复现。",
+                ["完成一个真实场景的演练并记录结果", "总结一条可复用的检查清单"],
+                [{"id": impl_id, "strength": "soft", "reason": "在最小闭环上补强"}],
+            )
+            extra_index += 1
+
+        # 横向关联：把新节点接入基座网络
+        if reuse_nodes:
+            new_edges.append({
+                "edge_kind": "rel", "from_id": impl_id, "to_id": reuse_nodes[0]["id"],
+                "strength_or_type": "uses", "reason": "复用基座能力完成实现",
+            })
+        if len(reuse_nodes) > 1:
+            new_edges.append({
+                "edge_kind": "rel", "from_id": eval_id, "to_id": reuse_nodes[1]["id"],
+                "strength_or_type": "bridges", "reason": "评估需要对齐基座中的相邻能力",
+            })
+        if failure_id and mechanism_id:
+            new_edges.append({
+                "edge_kind": "rel", "from_id": failure_id, "to_id": mechanism_id,
+                "strength_or_type": "part-of", "reason": "失败模式从属于核心机制",
+            })
+
+        stage_plan = [
+            ("S0", "目标与边界", "冻结范围、验收判据与 non-goals", [scope_id]),
+            ("S1", "基础准备", "补齐机制与理论先修", [x for x in (mechanism_id, failure_id) if x]),
+            ("S2", "核心实现", "打通端到端最小闭环", [x for x in (arch_id, impl_id) if x]),
+            ("S3", "评估与联调", "建立评估集、基线并修复问题", [eval_id]),
+            ("S4", "上线与运营", "监控、回滚与迭代闭环", [x for x in (observe_id,) if x]),
+        ]
+        # 将复用节点按层/域分配到阶段
+        for node in reuse_nodes:
+            layer = int(node.get("layer", 2))
+            target = 1 if layer >= 3 else (4 if node.get("domain") in ("ops", "security") else 2)
+            if node["id"] not in stage_plan[target][3]:
+                stage_plan[target][3].append(node["id"])
+        steps = [
+            {"code": code, "label": label, "goal": goal, "nodes": list(dict.fromkeys(nodes))}
+            for code, label, goal, nodes in stage_plan
+        ]
+
+        self._stage(on_stage, "validate", "执行 knet 无环校验、层级单调性检查与基座去重…")
+        self._delta(on_delta, f"生成 {len(new_nodes)} 个新节点、{len(new_edges)} 条横向关联，准备入库校验。\n")
+        time.sleep(self.chunk_delay * 4)
+
+        story = (
+            f"用户要在既有知识网络中找到最短路径，交付「{core_name}」："
+            f"先冻结边界，再复用 {len(reused_ids)} 个基座能力，补齐 {len(new_nodes)} 个缺失环节，最后用可验收指标闭环。"
+        )
+        done = (
+            f"「{core_name}」端到端链路可稳定运行；评估集与基线可重复；"
+            f"核心指标达到预算；监控告警与回滚预案经过一次演练。"
+        )
+        non_goals = [
+            "不追求一次性覆盖所有边缘场景，先保证主链路可验收",
+            "不在本目标内重建基座已有能力，优先复用并只补缺口",
+            "不引入未经验证的重型依赖或不可回滚的架构改造",
+        ]
+        return {
+            "story": story,
+            "done": done,
+            "non_goals": non_goals,
+            "steps": steps,
+            "reused_nodes": reused_ids,
+            "new_nodes": new_nodes,
+            "new_edges": new_edges,
+        }
+
+    # --------------------------------------------------------- expansion
+    def expand_node(
+        self,
+        *,
+        node: dict,
+        goal: dict,
+        context: dict,
+        operator: str,
+        instruction: str,
+        count: int,
+        catalog: str = "",
+        on_delta: Callable[[str], None] | None = None,
+        on_stage: Callable[[str, str], None] | None = None,
+        background: str = "",
+        prereq_status: str = "",
+        note: str = "",
+        on_thinking: Callable[[str], None] | None = None,
+    ) -> dict:
+        if on_thinking:
+            for line in self._thinking_lines(str(node.get("name") or node.get("id") or "")):
+                on_thinking(line + "\n")
+        count = max(1, min(8, int(count or 3)))
+        domain = str(node.get("domain") or "craft")
+        layer = int(node.get("layer", 2))
+        name = str(node.get("name") or node.get("id"))
+        node_id = str(node.get("id"))
+        slug = hashlib.sha1(f"{node_id}|{operator}|{instruction}".encode("utf-8")).hexdigest()[:6]
+        text = f"{name} {node.get('summary', '')} {instruction}"
+        matched = self.match_nodes(text, 4)
+        base_prereq = [n for n in matched if int(n.get("layer", 2)) >= max(2, layer)]
+
+        self._stage(on_stage, "analyze", f"分析节点「{name}」的上下文与已有先修/关联…")
+        self._delta(on_delta, f"算子：{operator}；目标：{goal.get('title', '')}\n")
+        time.sleep(self.chunk_delay * 3)
+
+        new_nodes: list[dict] = []
+        new_edges: list[dict] = []
+        reused: list[str] = []
+
+        def add(
+            tag: str,
+            title: str,
+            target_layer: int,
+            summary: str,
+            why: str,
+            cando: list[str],
+            prereq: list[dict] | None = None,
+            rel: list[dict] | None = None,
+            kind: str | None = None,
+        ) -> str:
+            new_id = f"{domain}.{tag}-{slug}"
+            new_nodes.append({
+                "id": new_id,
+                "name": title,
+                "kind": kind or ("foundation" if target_layer >= 3 else "capability"),
+                "layer": target_layer,
+                "domain": domain,
+                "depth": 3,
+                "level": 3,
+                "vol": node.get("vol", "slow"),
+                "summary": summary,
+                "why": why,
+                "cando": cando,
+                "prereq": prereq or [],
+                "rel": rel or [],
+            })
+            return new_id
+
+        self._stage(on_stage, "generate", "围绕当前节点生成新的能力/机制节点与关系…")
+        if operator == "why":
+            target_layer = min(4, max(3, layer + 1))
+            deeper = [n for n in matched if int(n.get("layer", 2)) >= target_layer]
+            parent_prereq = deeper[0]["id"] if deeper else None
+            templates = [
+                (f"{name}的底层机制", f"解释「{name}」为什么成立，以及它依赖的关键机制。",
+                 "不理解机制，只会在固定套路里调用，遇到边界条件无法判断根因。",
+                 ["画出该机制的关键状态与输入输出", "构造一个边界输入并解释失效原因"]),
+                (f"{name}的前提假设与不变量", f"明确「{name}」成立所依赖的前提假设与必须保持的不变量。",
+                 "前提被破坏时系统会静默出错，而不是显式失败。",
+                 ["列出 3 条前提假设", "为每条不变量写一个可自动检查的断言"]),
+                (f"{name}的理论与权衡边界", f"提炼「{name}」背后的理论依据与不同方案的权衡边界。",
+                 "没有权衡框架，选型只能凭直觉，无法解释为什么不用另一种方案。",
+                 ["用一张表对比 2 种实现的理论代价", "给出一个不该使用它的真实场景"]),
+            ]
+            for index in range(count):
+                title, summary, why, cando = templates[index % len(templates)]
+                add(
+                    f"why{index + 1}",
+                    f"{title}（{index + 1}）",
+                    target_layer,
+                    summary,
+                    why,
+                    cando,
+                    [{"id": parent_prereq, "strength": "soft", "reason": "需要基座底层机制支撑"}] if parent_prereq else [],
+                    kind="foundation" if target_layer >= 3 else "capability",
+                )
+            # 新机制成为当前节点的先修
+            for item in new_nodes:
+                new_edges.append({
+                    "edge_kind": "prereq", "from_id": node_id, "to_id": item["id"],
+                    "strength_or_type": "soft", "reason": f"补强「{name}」的前置机制",
+                })
+        elif operator == "how":
+            target_layer = max(1, min(2, layer if layer <= 2 else 2))
+            templates = [
+                ("步骤拆解", f"把「{name}」拆成可执行的最小步骤，并定义每步的完成信号。",
+                 "步骤不拆细，执行时会在模糊环节反复返工。",
+                 ["写出 5 个可执行步骤及完成信号", "按步骤跑一遍并记录卡点"]),
+                ("接口与数据契约", f"明确「{name}」落地时的输入输出、数据结构与错误码契约。",
+                 "契约不清会让人工联调变成猜谜，异常路径无法覆盖。",
+                 ["写出接口字段表与错误码表", "用 mock 数据验证 3 条异常路径"]),
+                ("验收脚本", f"为「{name}」编写可重复执行的验收脚本与样例数据。",
+                 "没有自动化验收，每次改动都要靠手工回归，容易漏测。",
+                 ["编写一个覆盖主链路的验收脚本", "在 CI 或本地一键执行并输出报告"]),
+            ]
+            for index in range(count):
+                title, summary, why, cando = templates[index % len(templates)]
+                add(
+                    f"how{index + 1}",
+                    f"{name} · {title}（{index + 1}）",
+                    target_layer,
+                    summary,
+                    why,
+                    cando,
+                    [{"id": node_id, "strength": "hard", "reason": f"必须先掌握「{name}」"}],
+                )
+            # 新子能力依赖当前节点（已在 prereq 中）
+        elif operator == "alt_fail":
+            rel_types = ["alternative", "contrast", "diagnoses"]
+            templates = [
+                ("替代方案对比", "alternative", f"评估「{name}」的替代方案与切换成本。",
+                 "只知一种方案会在约束变化时失去选择空间。",
+                 ["列出 2 个替代方案与切换成本", "给出一个明确的选型决策表"]),
+                ("易混概念对照", "contrast", f"对照「{name}」与相邻易混概念的边界。",
+                 "概念混淆会导致在错误场景使用错误工具。",
+                 ["写出一张 3 列对照表（概念/适用/禁用）", "各举一个真实误用案例"]),
+                ("故障诊断与排障", "diagnoses", f"为「{name}」建立症状到根因的排障路径。",
+                 "没有排障路径，线上问题只能靠反复试错。",
+                 ["写出症状 → 检查项 → 根因的决策树", "用一次真实故障复盘验证"]),
+            ]
+            for index in range(count):
+                title, rel_type, summary, why, cando = templates[index % len(templates)]
+                new_id = add(
+                    f"alt{index + 1}",
+                    f"{name} · {title}",
+                    max(1, min(2, layer if layer <= 2 else 2)),
+                    summary,
+                    why,
+                    cando,
+                    rel=[{"type": rel_type, "to": node_id}],
+                )
+                new_edges.append({
+                    "edge_kind": "rel", "from_id": new_id, "to_id": node_id,
+                    "strength_or_type": rel_type, "reason": f"围绕「{name}」的横向对比/排障",
+                })
+        else:
+            custom = instruction.strip() or f"围绕「{name}」补强一项关键能力"
+            target_layer = max(1, min(2, layer if layer <= 2 else 2))
+            for index in range(count):
+                add(
+                    f"custom{index + 1}",
+                    f"{name} · {custom[:24]}（{index + 1}）",
+                    target_layer,
+                    f"按用户指令「{custom}」围绕「{name}」补充的可执行能力。",
+                    f"该能力补齐后，才能把「{name}」稳定应用到当前目标。",
+                    [f"围绕「{custom}」完成一个真实练习", "写出练习结果与下一步改进项"],
+                    prereq=[{"id": node_id, "strength": "soft", "reason": "在当前节点基础上扩展"}] if layer <= target_layer else [],
+                    rel=[{"type": "uses", "to": node_id}],
+                )
+
+        # 复用基座节点，横向接入网络
+        for item in matched[:2]:
+            if item["id"] == node_id:
+                continue
+            reused.append(item["id"])
+            new_edges.append({
+                "edge_kind": "rel", "from_id": node_id, "to_id": item["id"],
+                "strength_or_type": "uses", "reason": "复用基座中的相邻能力形成网络",
+            })
+
+        self._stage(on_stage, "validate", "执行自环拦截、层级单调与先修 DAG 无环校验…")
+        self._delta(on_delta, f"生成 {len(new_nodes)} 个节点、{len(new_edges)} 条关系。\n")
+        time.sleep(self.chunk_delay * 3)
+        return {
+            "reused_nodes": reused,
+            "new_nodes": new_nodes,
+            "new_edges": new_edges,
+            "story": "",
+            "done": "",
+            "non_goals": [],
+            "steps": [],
+        }
+
+    # ------------------------------------------------------------- chat
+    def _stream_markdown(self, text: str, on_delta: Callable[[str], None] | None = None) -> Iterator[str]:
+        # 按 18-30 字符切块，模拟真实模型的流式输出
+        index = 0
+        step = 22
+        while index < len(text):
+            chunk = text[index:index + step]
+            index += step
+            if on_delta:
+                on_delta(chunk)
+            if self.chunk_delay:
+                time.sleep(self.chunk_delay)
+            yield chunk
+
+    def chat(
+        self,
+        messages: list[dict],
+        *,
+        node: dict,
+        goal: dict,
+        context: dict,
+        user_message: str,
+        quick_action: str = "",
+        on_delta: Callable[[str], None] | None = None,
+        on_thinking: Callable[[str], None] | None = None,
+    ) -> Iterator[str]:
+        name = node.get("name", node.get("id"))
+        if on_thinking:
+            for line in self._thinking_lines(str(name)):
+                on_thinking(line + "\n")
+        node_id = node.get("id", "")
+        cando = node.get("cando") or []
+        prereq = context.get("prereq") or []
+        dependents = context.get("dependents") or []
+        goal_title = goal.get("title", "") or "当前目标"
+        question = (user_message or "").strip()
+        quick = quick_action or ""
+
+        intro = {
+            "explain": f"先把「{name}」讲成人话：它不是为了考试存在，而是为了解决「{goal_title}」里一个具体的卡点。",
+            "pitfall": f"「{name}」最危险的地方不是不会用，而是**以为自己在用**。下面按失败信号来拆。",
+            "landing": f"把「{name}」落进「{goal_title}」，关键不是学完，而是找到最小可验收闭环。",
+            "exercise": f"给你一道围绕「{name}」的实操题，做完就能判断是否真的掌握。",
+        }.get(quick, f"你问的是「{name}」在「{goal_title}」里的用法。先给结论，再拆依据。")
+
+        lines = [
+            f"## {name}",
+            "",
+            f"> {intro}",
+            "",
+            "### 一句话结论",
+            "",
+            f"{node.get('summary') or name} 在目标「{goal_title}」中承担的是"
+            f"{'底层机制支撑' if int(node.get('layer', 2)) >= 3 else '可执行能力环节'}。"
+            f"掌握标准不是「看过」，而是能完成可验收动作。",
+            "",
+            "### 为什么它在这里",
+            "",
+            f"{node.get('why') or '缺少它会导致后续环节无法稳定成立。'}",
+            "",
+        ]
+        if prereq:
+            lines += [
+                "### 先修检查",
+                "",
+                "在继续之前，确认你已经能：",
+                "",
+            ]
+            for item in prereq[:4]:
+                lines.append(f"- `{item.get('id')}` {item.get('name', '')}（{item.get('strength', 'hard')}先修）")
+            lines.append("")
+        if quick == "pitfall":
+            lines += [
+                "### 三个典型踩坑",
+                "",
+                "1. **只复制步骤，不理解边界**：换个输入就失效。现象是「本地能跑、线上不对」。",
+                "2. **跳过先修直接上手**：调不通时无法判断是工具问题还是前置概念缺失。",
+                "3. **没有验收信号**：做完不知道对不对，最后靠感觉判断。",
+                "",
+                "规避方式：每个动作都配一个可观察的验证信号，先小样本跑通再放量。",
+                "",
+            ]
+        elif quick == "exercise":
+            lines += [
+                "### 实操题（30 分钟）",
+                "",
+                f"围绕「{name}」构造一个最小场景：",
+                "",
+                "1. 准备 3 条真实输入，其中 1 条是边界或异常输入；",
+                "2. 跑通主链路并记录关键中间结果；",
+                "3. 故意制造一次失败，写出你如何定位根因；",
+                "4. 给出你会如何验证修复有效。",
+                "",
+                "**验收标准**：能解释每一步为什么这样做；异常输入有明确处理；"
+                "结果可被他人按你的记录复现。",
+                "",
+            ]
+        else:
+            lines += [
+                "### 最小落地路径",
+                "",
+                f"1. 用一句话写清「{name}」在「{goal_title}」中的输入、输出与失败信号；",
+                f"2. 找到它依赖的先修（{'、'.join(p.get('id', '') for p in prereq[:3]) or '当前无硬先修'}），先补最短缺口；",
+                "3. 做一个最小闭环，只保留必要步骤，记录真实日志；",
+                "4. 用下面的验收动作自测，未通过就回到第 2 步；",
+                "5. 把结论写回笔记，并标注仍不确定的边界。",
+                "",
+            ]
+        if cando:
+            lines += ["### 验收动作", ""]
+            for item in cando[:5]:
+                lines.append(f"- [ ] {item}")
+            lines.append("")
+        if dependents:
+            lines += [
+                "### 学会后会解锁",
+                "",
+                "、".join(f"`{d.get('id')}` {d.get('name', '')}" for d in dependents[:5]),
+                "",
+            ]
+        if question:
+            lines += [
+                "### 针对你的问题",
+                "",
+                f"你问：“{question}”。",
+                "",
+                f"直接回答：先把「{name}」当成一个**有边界的工具**，"
+                "明确它在什么输入下可靠、什么情况下必须降级；然后用一个真实样例验证，"
+                "不要用玩具数据得出「已经掌握」的结论。",
+                "",
+            ]
+        lines += [
+            "---",
+            "",
+            f"下一步：在「学习」Tab 勾选你能做到的验收项；做不到的，点「以此为起点继续扩散」补先修。",
+        ]
+        yield from self._stream_markdown("\n".join(lines), on_delta)
+
+    def workspace_chat(
+        self,
+        messages: list[dict],
+        *,
+        goal: dict | None,
+        focus_node: dict | None,
+        context: dict | None,
+        user_message: str,
+        intent: str = "",
+        on_delta: Callable[[str], None] | None = None,
+        on_thinking: Callable[[str], None] | None = None,
+    ) -> Iterator[str]:
+        if focus_node:
+            yield from self.chat(
+                messages,
+                node=focus_node,
+                goal=goal or {"title": "全库浏览"},
+                context=context or {},
+                user_message=user_message,
+                on_delta=on_delta,
+                on_thinking=on_thinking,
+            )
+            return
+        if on_thinking:
+            for line in self._thinking_lines(user_message):
+                on_thinking(line + "\n")
+        goal_title = (goal or {}).get("title", "全库知识网")
+        lines = [
+            f"## 关于「{goal_title}」",
+            "",
+            f"> 收到：{user_message}",
+            "",
+            "### 先给结论",
+            "",
+            "你不需要先「学完所有基础」再开始。更有效的做法是把目标压成一个 2 周内可验收的最小闭环，"
+            "只补会阻塞这个闭环的先修。",
+            "",
+            "### 建议的下一步",
+            "",
+            "1. **写清交付物**：一句话说明最终给谁用、解决什么问题、如何判断成功；",
+            "2. **选一个最小场景**：只覆盖主链路，暂时不做边缘功能；",
+            "3. **建立验收基线**：准备 3 条真实输入和 1 条异常输入；",
+            "4. **让系统推荐下一站**：从当前目标最早未完成阶段里，先做硬先修已就绪的节点。",
+            "",
+            "如果你愿意，我可以直接把这个方向拆成一个可执行目标树。",
+        ]
+        yield from self._stream_markdown("\n".join(lines), on_delta)
+
+    # -------------------------------------------------------- study guide
+    def study_guide(
+        self,
+        messages: list[dict],
+        *,
+        node: dict,
+        goal: dict,
+        progress: dict | None = None,
+        on_delta: Callable[[str], None] | None = None,
+    ) -> Iterator[str]:
+        name = node.get("name", node.get("id"))
+        goal_title = goal.get("title", "")
+        cando = node.get("cando") or []
+        custom = (progress or {}).get("custom_cando") or []
+        lines = [
+            f"# {name} · 学习卡",
+            "",
+            f"> 目标：{goal_title} · 节点 `{node.get('id')}` · L{node.get('layer')} / {node.get('domain')}",
+            "",
+            "## 核心心智模型",
+            "",
+            f"{node.get('summary') or name}。把它放进「{goal_title}」时，先问三个问题：",
+            "",
+            "1. **它解决什么问题**：没有它，哪一步会变得不可靠？",
+            "2. **它的边界在哪**：什么输入/规模/约束下不再适用？",
+            "3. **它和相邻概念的区别**：什么时候该用它，什么时候该换方案？",
+            "",
+            f"一句话记忆：*{name} 的价值不在「会用」，而在「知道何时不该用」。*",
+            "",
+            "## 最小实战步骤",
+            "",
+            f"1. **对齐目标**：写出「{name}」在当前目标中的输入、输出与失败信号。",
+            "2. **补最短先修**：只补阻塞当前动作的那一个先修，不要展开成无限学习。",
+            "3. **跑最小闭环**：用 3 条真实样例跑通，保留日志与中间结果。",
+            "4. **制造一次失败**：构造边界输入，观察系统如何失败，记录根因。",
+            "5. **建立验收**：把下面的 cando 变成可重复执行的检查。",
+            "6. **写回笔记**：记录结论、仍不确定的边界与下一步。",
+            "",
+            "## 常见踩坑",
+            "",
+            "1. **现象**：示例能跑，真实数据失败。**原因**：只验证了理想输入。**规避**：先收集边界样例。",
+            "2. **现象**：调参很久没有提升。**原因**：没有基线，无法判断是否真的变好。**规避**：先固化评估集与基线。",
+            "3. **现象**：上线后问题发现很慢。**原因**：缺少可观察指标。**规避**：每个关键环节至少一个日志或指标。",
+            "4. **现象**：换个环境就不可用。**原因**：隐含依赖未显式声明。**规避**：把配置、版本与数据依赖写进运行说明。",
+            "",
+            "## 自测检验题",
+            "",
+            f"1. 用 3 句话解释「{name}」的核心机制，并指出一个它不适用的场景。",
+            "2. 给出一个边界输入，说明系统会发生什么，你如何检测。",
+            "3. 如果要把延迟降低 30%，你会先改哪一层？为什么？",
+            "4. 设计一个能在 10 分钟内跑完的回归检查，覆盖主链路与一个异常路径。",
+            "5. 写出你会如何向非技术同学解释它的价值与限制。",
+            "",
+            "**参考答案要点**：机制题看是否提到前提与不变量；边界题看是否有可观察信号；"
+            "优化题看是否有基线；回归题看是否覆盖异常；表达题看是否能不用术语讲清权衡。",
+            "",
+        ]
+        if cando or custom:
+            lines += ["## 本节点的验收清单", ""]
+            for item in cando:
+                lines.append(f"- [ ] {item}")
+            for item in custom:
+                lines.append(f"- [ ] {item}（自定义）")
+            lines.append("")
+        yield from self._stream_markdown("\n".join(lines), on_delta)
+
+    # --------------------------------------------------------------- test
+    def test_connection(self) -> dict:
+        return {
+            "ok": True,
+            "latency_ms": 1,
+            "message": "Demo 离线模式可用：基于基座 280 节点做关键词复用与启发式扩散，无需 API Key。",
+        }
+
+
+# ---------------------------------------------------------------------------
+# 工厂
+# ---------------------------------------------------------------------------
+def build_provider(config: dict, catalog: list[dict], *, force_demo: bool = False):
+    effective = "demo" if force_demo else effective_provider(config)
+    if effective == "demo":
+        return DemoProvider(catalog, thinking_mode=str(config.get("thinking_mode") or "auto"))
+    return HttpLLMProvider(config)
+
+
+def provider_name(provider) -> str:
+    return "demo" if isinstance(provider, DemoProvider) else str(getattr(provider, "kind", "unknown"))
+
+
+def provider_model(provider, config: dict) -> str:
+    if isinstance(provider, DemoProvider):
+        return "demo-heuristic-v1"
+    return str(getattr(provider, "model", "") or config.get("model") or "")
+
