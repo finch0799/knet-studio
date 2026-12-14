@@ -330,7 +330,7 @@ class ServerLifecycleTest(unittest.TestCase):
             "operator": "unknown",
         })
         self.assertEqual(status, 400)
-        self.assertIn("未知扩散算子", error["error"])
+        self.assertIn("未知操作", error["error"])
 
     # ------------------------------------------------------------------ 04
     def test_04_node_chat_note_progress_guide_export(self):
@@ -653,7 +653,7 @@ class ServerLifecycleTest(unittest.TestCase):
             "node_id": node_id, "operator": "why",
         })
         self.assertEqual(status, 400)
-        self.assertIn("全库模式", expand_error["error"])
+        self.assertIn("公共知识库", expand_error["error"])
 
     # ------------------------------------------------------------------ 09
     def test_09_provider_accept_headers_and_expand_repair(self):
@@ -1297,6 +1297,50 @@ class ServerLifecycleTest(unittest.TestCase):
             server.server_close()
             thread.join(timeout=5)
             shutil.rmtree(tempdir, ignore_errors=True)
+
+    # ------------------------------------------------------------------ 25
+    def test_25_beginner_goal_clear_key_and_example_route(self):
+        demo = DemoProvider(engine_catalog())
+        route = demo.route_intent(
+            message="我想学编程，但是什么都不懂",
+            active_goal=None, focus_node=None, goals=[], catalog="",
+        )
+        self.assertEqual(route["intent"], "clarify_goal")
+        self.assertEqual(len(route["clarify_options"]), 3)
+        self.assertTrue(any("零基础" in item.get("title", "") for item in route["clarify_options"]))
+
+        events = self.sse("/api/goals/generate", {
+            "title": "零基础做第一个网页",
+            "prompt": "从完全零基础开始，学会做一个能展示自我介绍的小网页，并发布到网上。",
+            "user_background": "完全零基础，没写过代码。",
+            "depth": "standard",
+        })
+        done = self.done_of(events)
+        goal_id = done["goal_id"]
+        names = " ".join(node.get("name", "") for node in done["added_nodes"])
+        self.assertIn("HTML", names)
+        self.assertIn("个人介绍页", names)
+        self.assertIn("个人介绍网页", done["graph"]["goal"]["done"])
+        self.assertFalse(any("监控告警" in (node.get("summary") or "") for node in done["added_nodes"]))
+        # 弹窗生成后，目标对话里应有一条生成结果说明
+        status, _, messages = self.http("GET", f"/api/goals/{goal_id}/messages")
+        self.assertEqual(status, 200)
+        self.assertTrue(any(item["role"] == "assistant" for item in messages["messages"]))
+
+        # 配置页显式清除 Key
+        self.http("PUT", "/api/config", {
+            "provider": "openai",
+            "base_url": "https://example.invalid/v1",
+            "api_key": "sk-test-should-clear-0001",
+            "model": "demo-model",
+        })
+        saved = self.http("GET", "/api/config")[2]
+        self.assertTrue(saved["has_api_key"])
+        self.assertTrue(saved.get("data_dir"))
+        cleared = self.http("PUT", "/api/config", {"clear_api_key": True})[2]
+        self.assertFalse(cleared["has_api_key"])
+        self.assertEqual(cleared["effective_provider"], "demo")
+        self.http("PUT", "/api/config", {"provider": "demo", "base_url": "", "model": "", "api_key": ""})
 
 
 def engine_catalog() -> list[dict]:

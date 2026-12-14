@@ -29,11 +29,15 @@ SYSTEM_PROMPT = """你是「knet · 执行锚点反推式知识网络」的结�
    layer = 1 场景 / 2 功能 / 3 机制 / 4 理论
    vol = stable/slow/fast
    rel.type = implements/alternative/part-of/uses/contrast/diagnoses/evolves/bridges
+8. 用零基础用户也能懂的中文写名称、说明与 cando；专业术语第一次出现时先用一句话解释，非必要不使用黑话。
+9. 先判断目标是「交付型」（要上线/做出具体产品）还是「学习型」（想学会某个方向、零基础入门）。
+   学习型目标按「先懂什么 → 动手练什么 → 做成什么小作品」组织，不要套用上线监控、回滚预案、
+   评估基线等交付模板；cando 必须是一个新手能照着完成并自我检查的动作。
 """
 
 JSON_CONTRACT = """{
-  "story": "一句话交付故事（仅新建目标时）",
-  "done": "可验收完成判据（仅新建目标时）",
+  "story": "一句话目标说明（仅新建目标时）",
+  "done": "学完或做完后能做到什么（仅新建目标时）",
   "non_goals": ["明确不做项1", "明确不做项2"],
   "steps": [
     {"code": "S0", "label": "阶段名", "goal": "阶段产出", "nodes": ["be.http", "ai.rag.chunk-eval"]}
@@ -83,18 +87,26 @@ def goal_generation_messages(
     catalog: str,
 ) -> list[dict]:
     depth_hint = {
-        "quick": "快速骨架：3 个阶段、5-7 个关键节点，优先复用基座，只补 3-4 个新节点。",
-        "standard": "标准链路：4-5 个阶段、8-12 个关键节点，补 4-6 个新节点，覆盖核心实现与验收。",
-        "deep": "深度拆解：5-6 个阶段、12-16 个关键节点，补 6-8 个新节点，包含机制层与失败模式。",
-    }.get(depth, "标准链路：4-5 个阶段、8-12 个关键节点。")
+        "quick": "快速骨架：3 个阶段、5-7 个关键节点；学习型目标聚焦最基础的概念和一个小练习。",
+        "standard": "标准路径：4-5 个阶段、8-12 个关键节点，优先复用基座，只补缺失的节点。",
+        "deep": "详细路径：5-6 个阶段、12-16 个关键节点；学习型目标可以多一个进阶小作品，不必套用失败模式。",
+    }.get(depth, "标准路径：4-5 个阶段、8-12 个关键节点。")
 
     user = f"""## 用户目标
 标题：{title}
 详细说明：{prompt or title}
-当前背景 / 已会技能：{user_background or "未提供，按初学者到中级工程师之间设计"}
+当前背景 / 已会技能：{user_background or "未提供，按完全零基础到入门设计；如果目标明显是工程项目，再按初级开发者设计"}
 
-## 扩散深度
+## 路径深度
 {depth_hint}
+
+## 目标类型判断（先做这一步，很重要）
+- 交付型：用户要上线/做出一个具体产品、服务或项目。按交付阶段拆解，可以包含实现、验收、上线等环节。
+- 学习型：用户想学会一个方向、零基础入门，或者没有明确交付物。按「先懂什么 → 动手练什么 → 做成一个小作品」组织，
+  例如「认识网页 → 写第一段 HTML → 加样式 → 做出个人介绍页 → 发布」。
+- 如果用户说自己零基础、完全不懂、没写过代码、第一次做，必须按学习型处理：阶段名和节点名都要用大白话，
+  不要出现「交付边界」「端到端链路」「上线监控」这类离新手很远的词，也不要生成需要工作经验的验收动作。
+- 即使偏交付型，也要保证零基础读者能看懂每个节点的 summary/why/cando。
 
 ## 基座知识库（280 节点中可复用的候选；ID 必须逐字一致）
 {catalog}
@@ -102,9 +114,11 @@ def goal_generation_messages(
 ## 任务
 把目标反推成一条「从现有基座生长出来」的树网：
 1. 先判断目标真正需要的能力边界，明确 non_goals；
-2. 从基座中挑选 6-12 个可直接复用的节点（写进 reused_nodes 与对应 steps.nodes）；
-3. 仅对基座缺失的能力新建节点（new_nodes），新节点必须有明确先修与可验收 cando；
-4. steps 用 S0..Sn 表达交付阶段，每个阶段列出该阶段要掌握的节点 ID；
+2. 交付型目标从基座中挑选 6-12 个可直接复用的节点（写进 reused_nodes 与对应 steps.nodes）；
+   学习型目标只复用确实相关的基座节点，没有合适的就新建，不必为了复用凑数
+   （例如零基础做网页的入门路径，可能几乎全是新节点）；
+3. 仅对确实缺失的能力新建节点（new_nodes），新节点必须有明确先修与可验收 cando；
+4. steps 用 S0..Sn 表达阶段（交付型写交付阶段，学习型写学习阶段），每个阶段列出该阶段要掌握的节点 ID；
 5. 所有新节点必须通过先修 DAG 无环、层级单调、无自环；
 6. 节点 ID 不要与基座重复；如果不确定，宁可复用基座。
 
@@ -215,6 +229,8 @@ def chat_messages(
     system = f"""你是用户当前目标下的单节点学习导师。回答必须具体、可执行、紧扣当前节点与目标，
 不要泛泛而谈，不要编造不存在的 API。当前节点掌握状态：{progress.get('status', 'unstarted')}。
 用户笔记摘要：{note[:600] or '暂无'}。
+如果用户说自己是新手或零基础，先用一个小例子或生活化类比讲清它是什么，再讲怎么做；
+术语第一次出现要先解释，不要默认用户是工程师。
 
 【目标】{goal.get('title', '')}
 完成判据：{goal.get('done', '')}
@@ -246,7 +262,7 @@ INTENT_CONTRACT = """{
   "target_node_id": "节点 ID 或空",
   "operator": "why|how|alt_fail|custom",
   "highlight_domain": "product/design/frontend/backend/data/ai-app/ai-core/arch/ops/security/cs/math/craft 或空",
-  "clarify_options": [{"title": "具体交付目标", "prompt": "一句话说明", "domain": "ai-app"}],
+  "clarify_options": [{"title": "具体目标（至少 1 个零基础学习型）", "prompt": "一句话说明", "domain": "ai-app"}],
   "confirm_actions": [{"action": "switch|new|answer_only", "label": "人话按钮"}],
   "fallback_actions": [{"action": "expand_why|new_goal|locate", "label": "人话按钮"}]
 }"""
@@ -282,18 +298,22 @@ def route_intent_messages(
 {catalog}
 
 ## 路由规则
-1. 用户目标过于宽泛（如“我想学 AI”“学后端”“学编程”），没有具体交付物/动作，且不是澄清后的二次提交 → clarify_goal；
-   clarify_options 必须给 3 个具体、可一键生成的目标（title/prompt/domain），并给 highlight_domain。
+1. 用户目标过于宽泛（如“我想学 AI”“学后端”“学编程”“我什么都不懂”），没有具体交付物/动作，
+   且不是澄清后的二次提交 → clarify_goal；
+   clarify_options 必须给 3 个具体、可一键生成的目标（title/prompt/domain）：其中至少 1 个是
+   面向零基础的「学习型」选项（例如「零基础做第一个网页」「零基础认识 AI」），其余可以结合用户方向；
+   每个 prompt 要用零基础能懂的话写清最终能做到什么，并给 highlight_domain。
 2. 用户主题与已有其他目标高度重合 → confirm_switch_goal，绝不静默切换；给出 switch/new/answer_only 三种确认。
 3. 明确新交付目标 → create_goal。
 4. 要求围绕当前节点或命中节点补先修/拆步骤/对比排障 → expand_node，operator 取 why/how/alt_fail/custom。
 5. 在目标或全库中命中某知识点并提问 → locate_and_chat，target_node_id 必须是基座或当前目标真实 ID。
 6. 其它通用咨询 → chat_general。
+7. 所有 label / title / prompt 用人话，不出现系统内部词（如“扩散”“写图”“回执”“路由”“算子”）。
 只输出以下 JSON，不要 Markdown：
 {INTENT_CONTRACT}
 """
     return [
-        {"role": "system", "content": "你是 knet 的意图路由器。严格输出 JSON，不执行写操作，不编造节点 ID。"},
+        {"role": "system", "content": "你是 knet 的意图路由器。严格输出 JSON，不执行写操作，不编造节点 ID；用小白能懂的中文写选项与按钮。"},
         {"role": "user", "content": user},
     ]
 
@@ -324,7 +344,9 @@ def workspace_chat_messages(
 聚焦节点：{focus_node.get('name', '无') if focus_node else '无'}
 先修状态：{prereq}
 横向关联：{rel}
-回答要具体、可执行、使用 Markdown；不要编造不存在的节点或 API，不要输出原始 HTML。"""
+回答要具体、可执行、使用 Markdown；如果用户是新手或零基础，用生活化类比和大白话讲，
+专业术语第一次出现先解释一句，不要默认用户是工程师。不要编造不存在的节点或 API，
+不要输出原始 HTML，不要向用户暴露「写图」「回执」「路由」「算子」「扩散」等系统内部词。"""
     messages: list[dict] = [{"role": "system", "content": system}]
     for item in (history or [])[-14:]:
         if item.get("role") in ("user", "assistant"):
@@ -367,11 +389,12 @@ L{node.get('layer')} / {node.get('domain')} / {node.get('kind')} / 时效 {node.
 ## 自测检验题
 
 要求：
+- 如果用户是零基础/新手，先用生活化例子讲清，不要假设用户懂工程术语，也不要默认目标是上线项目；
 - 核心心智模型：用 2-3 段讲清它解决什么问题、边界在哪、和相邻概念的区别；
 - 最小实战步骤：4-6 步，每步给出可执行动作与验证信号，尽量贴合当前目标；
 - 常见踩坑：至少 3 条，每条写「现象 → 原因 → 规避」；
 - 自测检验题：5 道，覆盖概念、操作、排障、权衡，附简短参考答案；
-- 全文控制在 900-1400 字，不要输出原始 HTML。
+- 全文控制在 600-1200 字，不要输出原始 HTML。
 """
     return [
         {"role": "system", "content": "你是严谨的工程学习教练，只输出 Markdown 学习卡。"},

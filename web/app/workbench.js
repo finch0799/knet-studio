@@ -1,7 +1,7 @@
 /**
  * workbench.js —— 右侧 440px 单节点 4-Tab 工作台。
  *
- * Tab 1 概览与扩散 / Tab 2 提问 / Tab 3 学习 / Tab 4 记录。
+ * Tab 1 概览与补充 / Tab 2 提问 / Tab 3 学习 / Tab 4 记录。
  * 所有用户内容与 Agent 输出都先 HTML 转义，再套用受限 Markdown 渲染，严格防 XSS。
  */
 
@@ -14,13 +14,13 @@ const STATUS_META = {
   skipped: { label: "已跳过", short: "跳过", color: "#94a3b8", icon: "—" },
 };
 const VOL_LABEL = { stable: "稳定 5y+", slow: "较慢 2–5y", fast: "快变 <2y" };
-const LAYER_NAME = { 0: "交付锚点", 1: "场景闭环", 2: "功能/操作", 3: "机制/原理", 4: "理论/基石" };
+const LAYER_NAME = { 0: "目标起点", 1: "做什么", 2: "具体做法", 3: "为什么", 4: "基础原理" };
 const REL_ZH = {
   implements: "实现", alternative: "替代", "part-of": "属于", uses: "使用",
   contrast: "对比", diagnoses: "诊断", evolves: "演进", bridges: "桥接",
 };
 const TAB_DEFS = [
-  { id: "overview", label: "概览&扩散", icon: "✦" },
+  { id: "overview", label: "概览&补充", icon: "✦" },
   { id: "chat", label: "提问", icon: "💬" },
   { id: "study", label: "学习", icon: "◎" },
   { id: "note", label: "记录", icon: "📝" },
@@ -32,6 +32,30 @@ const QUICK_PROMPTS = {
   landing: (name) => `结合当前目标，我该怎么把「${name}」落地？请给出最小可执行路径和验收方式。`,
   exercise: (name) => `请围绕「${name}」出一道 30 分钟内可完成的实操题，并给出验收标准。`,
 };
+
+const WELCOME_EXAMPLES = [
+  {
+    key: "web",
+    title: "零基础做第一个网页",
+    prompt: "从完全零基础开始，学会做一个能展示自我介绍的小网页，并发布到网上。",
+    domain: "frontend",
+    badge: "适合完全零基础",
+  },
+  {
+    key: "rag",
+    title: "RAG 客服助手",
+    prompt: "用公司文档和 FAQ 做知识库，回答必须引用来源，2 周内上线，日活 500 以内。",
+    domain: "ai-app",
+    badge: "技术项目",
+  },
+  {
+    key: "split",
+    title: "订单服务拆分",
+    prompt: "把单体订单服务拆成可灰度发布的微服务，要求双写迁移、可回滚、P95 不退化。",
+    domain: "backend",
+    badge: "技术项目",
+  },
+];
 
 function inlineMarkdown(escaped) {
   let text = escaped;
@@ -181,6 +205,7 @@ export class Workbench {
     this.liveHint = "";
     this.liveBatch = null;
     this.thinkingMode = "auto";
+    this.demoMode = false;
     this.chatAbort = null;
     this._chatAutoScroll = true;
     this.collapsed = false;
@@ -256,8 +281,7 @@ export class Workbench {
     this.messages = [];
     this.progress = { status: "unstarted", cando_checked: [], custom_cando: [], study_guide_md: "" };
     this.note = { content_md: "", tags: [] };
-    this.activeTab = options.tab || (this.goalMessages.length > 0 ? (this.activeTab || "chat") : "study");
-    if (this.activeTab === "overview") this.activeTab = "chat";
+    this.activeTab = options.tab || "study";
     this._renderShell();
     const token = ++this.loadToken;
     try {
@@ -321,6 +345,13 @@ export class Workbench {
     if (select && select.value !== this.thinkingMode) select.value = this.thinkingMode;
   }
 
+  setDemoMode(value) {
+    const next = !!value;
+    if (this.demoMode === next) return;
+    this.demoMode = next;
+    if (this.goal && !this.loading) this._renderChatSurface();
+  }
+
   // ======================================================================
   // P0 landing + persistent chat
   // ======================================================================
@@ -344,18 +375,18 @@ export class Workbench {
     const pct = Math.round(stats.progress_pct || 0);
     return `
       <div class="mission-card">
-        <div class="mission-kicker">当前任务</div>
+        <div class="mission-kicker">当前目标</div>
         <h3>${escapeHtml(this.goal.title || "未命名目标")}</h3>
         <div class="mission-progress"><i style="width:${pct}%"></i></div>
         <div class="mission-meta">
           <span>${stats.mastered_count || 0}/${stats.node_count || 0} 已掌握 · ${pct}%</span>
           ${stats.skipped_count ? `<span>已跳过 ${stats.skipped_count}</span>` : ""}
         </div>
-        <p class="mission-done">完成判据：${escapeHtml(this.goal.done || "尚未填写，可在更多菜单补全")}</p>
+        <p class="mission-done">学完你能做到：${escapeHtml(this.goal.done || "尚未填写，可在「更多 → 编辑当前目标信息」补全")}</p>
         <details>
-          <summary>查看交付故事 / 明确不做项 / 阶段进度</summary>
+          <summary>查看目标说明 / 暂时不做 / 阶段进度</summary>
           ${this.goal.story ? `<p class="mission-done">${escapeHtml(this.goal.story)}</p>` : ""}
-          ${(this.goal.non_goals || []).length ? `<p class="mission-done">不做：${escapeHtml(this.goal.non_goals.join("；"))}</p>` : ""}
+          ${(this.goal.non_goals || []).length ? `<p class="mission-done">暂时不做：${escapeHtml(this.goal.non_goals.join("；"))}</p>` : ""}
           <div class="mission-steps">
             ${steps.map(step => `
               <div class="mission-step">
@@ -366,29 +397,34 @@ export class Workbench {
               </div>`).join("")}
           </div>
         </details>
-        ${nextId ? `<button class="mission-next" data-next="${escapeHtml(nextId)}">🎯 推荐下一站：${escapeHtml(nextNode ? nextNode.name : nextId)} → 开始学习</button>` : ""}
+        ${nextId ? `<button class="mission-next" data-next="${escapeHtml(nextId)}">🎯 推荐下一步：${escapeHtml(nextNode ? nextNode.name : nextId)} → 开始学习</button>` : ""}
       </div>`;
   }
 
+  _demoNoticeHtml() {
+    return this.demoMode ? `
+      <div class="demo-notice">
+        <span>🧪 当前是<strong>示例模式</strong>：内容由本地模板生成，<b>不是真 AI 回答</b>。</span>
+        <button type="button" data-open-settings>接入真实 AI →</button>
+      </div>` : "";
+  }
+
   _welcomeHtml() {
-    const examples = [
-      { title: "RAG 客服助手", prompt: "用公司文档和 FAQ 做知识库，回答必须引用来源，2 周内上线，日活 500 以内。", domain: "ai-app" },
-      { title: "AI 拍照识菜小程序", prompt: "拍照识别菜品并给出热量与做法，先支持 50 道菜，完成登录、上传、结果页与审核。", domain: "ai-app" },
-      { title: "订单服务拆分", prompt: "把单体订单服务拆成可灰度发布的微服务，要求双写迁移、可回滚、P95 不退化。", domain: "backend" },
-    ];
     return `
       <div class="welcome-card">
-        <h2>你想交付什么？直接说人话。</h2>
-        <p>点左侧任意知识点探索，或在这里告诉 AI 你的目标。方向太模糊时，我会先给你 3 个具体交付选项，而不是追问不停。</p>
+        <h2>你想学什么，或者想做成什么？</h2>
+        <p>用大白话直接说。完全不知道从哪开始，就先点一个示例；不确定方向时，我会先给你几个具体选项。</p>
         <div class="welcome-examples">
-          ${examples.map((item, index) => `
+          ${WELCOME_EXAMPLES.map((item, index) => `
             <button class="welcome-example" data-example-index="${index}">
-              ${escapeHtml(item.title)} <small style="color:var(--muted)">— ${escapeHtml(item.prompt.slice(0, 32))}…</small>
+              <span class="welcome-example-title">${escapeHtml(item.title)}</span>
+              <em>${escapeHtml(item.badge)}</em>
+              <small>${escapeHtml(item.prompt.slice(0, 36))}…</small>
             </button>`).join("")}
         </div>
         <div class="welcome-chips">
-          <button class="chip" data-welcome-q="什么是幂等设计？">什么是幂等设计？</button>
-          <button class="chip" data-welcome-q="我想学 AI，帮我定个实战方向">我想学 AI，帮我定个实战方向</button>
+          <button class="chip" data-welcome-q="网页是怎么显示出来的？">网页是怎么显示出来的？</button>
+          <button class="chip" data-welcome-q="我想学编程，但是什么都不懂">我想学编程，但是什么都不懂</button>
         </div>
       </div>`;
   }
@@ -409,13 +445,14 @@ export class Workbench {
       <div class="wb-shell">
         <div class="wb-topline">
           <div class="grow">
-            <h2>${realGoal ? "目标任务卡" : "Agent 学习助手"}</h2>
-            <div class="sub">${realGoal ? "连续主会话 · 点节点深入，不丢上下文" : "全库 280 知识点 · 直接描述目标即可开始"}</div>
+            <h2>${realGoal ? "当前学习目标" : "学习助手"}</h2>
+            <div class="sub">${realGoal ? "可以随时接着问，不会丢上下文" : "公共知识库 · 直接说你想学什么即可"}</div>
           </div>
           ${hasMessages ? `<button type="button" class="btn sm ghost" id="wb-clear-chat" title="清空当前对话记录"${this.chatStreaming ? " disabled" : ""}>清空对话</button>` : ""}
         </div>
         ${realGoal ? `<div class="wb-mission-wrap">${this._missionHtml()}</div>` : ""}
         <div class="wb-scroll chat-scroll" id="wb-goal-chat">
+          ${this._demoNoticeHtml()}
           ${welcomeBlock}
           <div id="wb-live-route"></div>
           <div id="wb-goal-msgs">${this._goalMessagesHtml()}</div>
@@ -428,21 +465,11 @@ export class Workbench {
   }
 
   _composeHtml(withFocus = true) {
-    const modes = [
-      ["off", "思考：关"],
-      ["auto", "思考：自动"],
-      ["low", "思考：轻度"],
-      ["medium", "思考：标准"],
-      ["high", "思考：深度"],
-    ];
     return `
       <div class="wb-compose">
-        ${withFocus && this.node ? `<div class="focus-pill">🎯 正在问：${escapeHtml(this.node.name)} <button data-focus-clear title="切回目标全局">×</button></div>` : ""}
-        <textarea id="wb-goal-input" rows="2" placeholder="${withFocus && this.node ? "针对当前节点提问，或直接说下一步想做什么…" : "直接说你想做什么目标，或问一个学习问题…"}"></textarea>
+        ${withFocus && this.node ? `<div class="focus-pill">🎯 正在问：${escapeHtml(this.node.name)} <button data-focus-clear title="切回目标任务">×</button></div>` : ""}
+        <textarea id="wb-goal-input" rows="2" placeholder="${withFocus && this.node ? "针对这个知识点提问，或直接说下一步想做什么…" : "直接说你想学什么，或者问一个学习问题…"}"></textarea>
         <div class="wb-compose-row">
-          <select id="wb-think-select" class="think-select" title="快捷切换深度思考强度" aria-label="思考模式">
-            ${modes.map(([val, label]) => `<option value="${val}"${this.thinkingMode === val ? " selected" : ""}>💭 ${label}</option>`).join("")}
-          </select>
           <span class="hint" id="wb-goal-hint">${this.liveHint || "Enter 发送 · Shift+Enter 换行"}</span>
           ${this.chatStreaming
             ? `<button type="button" class="btn danger sm" id="wb-goal-stop" title="停止生成">■ 停止</button>`
@@ -457,16 +484,16 @@ export class Workbench {
       button.addEventListener("click", () => this._navigate(button.dataset.next));
     });
     panel.querySelectorAll("[data-example-index]").forEach(button => {
-      const examples = [
-        { title: "RAG 客服助手", prompt: "用公司文档和 FAQ 做知识库，回答必须引用来源，2 周内上线，日活 500 以内。", domain: "ai-app" },
-        { title: "AI 拍照识菜小程序", prompt: "拍照识别菜品并给出热量与做法，先支持 50 道菜，完成登录、上传、结果页与审核。", domain: "ai-app" },
-        { title: "订单服务拆分", prompt: "把单体订单服务拆成可灰度发布的微服务，要求双写迁移、可回滚、P95 不退化。", domain: "backend" },
-      ];
       button.addEventListener("click", () => {
-        const item = examples[Number(button.dataset.exampleIndex)];
+        const item = WELCOME_EXAMPLES[Number(button.dataset.exampleIndex)];
         this._sendWorkspace(`就按「${item.title}」生成学习路径`, {
           type: "create_goal", title: item.title, prompt: item.prompt, domain: item.domain,
         });
+      });
+    });
+    panel.querySelectorAll("[data-open-settings]").forEach(button => {
+      button.addEventListener("click", () => {
+        if (typeof this.opts.onOpenSettings === "function") this.opts.onOpenSettings();
       });
     });
     panel.querySelectorAll("[data-welcome-q]").forEach(button => {
@@ -564,7 +591,7 @@ export class Workbench {
     if (this.liveUser) live.push(this.liveUser);
     if (this.liveAssistant) live.push(this.liveAssistant);
     if (!messages.length && !live.length) {
-      return `<div class="empty" style="padding:10px 2px">还没有对话。直接说目标，或点上面的示例开始。</div>`;
+      return `<div class="empty" style="padding:10px 2px">还没有对话。直接说你想学什么，或点上面的示例开始。</div>`;
     }
     return messages.map(item => this._goalMessageHtml(item)).join("")
       + live.map(item => this._goalMessageHtml(item)).join("");
@@ -573,12 +600,12 @@ export class Workbench {
   _goalMessageHtml(message) {
     const meta = message.meta || {};
     const isUser = message.role === "user";
-    const route = meta.intent || meta.route_label
-      ? `<div class="route-banner"><b>${escapeHtml(meta.route_label || meta.intent)}</b>${meta.target_node_id ? `<span>· ${escapeHtml(meta.target_node_id)}</span>` : ""}</div>`
+    const route = ["clarify_goal", "confirm_switch_goal"].includes(meta.intent)
+      ? `<div class="route-banner"><b>${escapeHtml(meta.route_label || meta.intent)}</b></div>`
       : "";
     const clarify = (meta.clarify_options || []).length ? `
       <div class="card-box">
-        <div class="title">选一个具体交付目标</div>
+        <div class="title">选一个具体的学习目标</div>
         ${meta.clarify_options.map((item, index) => `
           <button class="option-card" data-clarify="${index}" data-clarify-title="${escapeHtml(item.title)}" data-clarify-prompt="${escapeHtml(item.prompt || "")}" data-clarify-domain="${escapeHtml(item.domain || "")}">
             ${escapeHtml(item.title)}<small>${escapeHtml(item.prompt || "")}</small>
@@ -586,20 +613,19 @@ export class Workbench {
       </div>` : "";
     const confirm = (meta.confirm_actions || []).length ? `
       <div class="card-box">
-        <div class="title">先确认，不静默切换</div>
+        <div class="title">你想怎么做？</div>
         ${meta.confirm_actions.map((item, index) => `
           <button class="option-card" data-confirm="${index}" data-confirm-action="${escapeHtml(item.action || "")}" data-confirm-target="${escapeHtml(item.target_goal_id || meta.target_goal_id || "")}">
             ${escapeHtml(item.label || item.action)}
           </button>`).join("")}
       </div>` : "";
-    const batch = meta.batch_id ? `
+    const batch = (meta.batch_id && meta.intent !== "create_goal") ? `
       <div class="card-box">
-        <div class="title">写图回执 · ${meta.undone ? "已撤销" : "已生效"}</div>
-        <div style="font-size:10.5px;color:var(--muted)">${escapeHtml(meta.route_label || "本批次已写入目标")}</div>
+        <div class="title">${meta.undone ? "已撤销" : `本次新增 ${(meta.added_nodes || []).length} 个知识点`}</div>
         <div class="receipt-row">
           ${(meta.added_nodes || []).slice(0, 8).map(node => `<button class="chip" data-go="${escapeHtml(node.id)}">${escapeHtml(node.name || node.id)}</button>`).join("")}
         </div>
-        ${meta.undone || !meta.undoable ? "" : `<div class="receipt-row"><button class="btn sm" data-undo-batch="${escapeHtml(meta.batch_id)}">↩ 撤销本次扩散</button><button class="btn sm" data-new-from-batch>🔀 改为新建独立目标</button></div>`}
+        ${meta.undone || !meta.undoable ? "" : `<div class="receipt-row"><button class="btn sm" data-undo-batch="${escapeHtml(meta.batch_id)}">↩ 撤销这次补充</button><button class="btn sm" data-new-from-batch>🔀 单独建为一个新目标</button></div>`}
       </div>` : "";
     const fallbackActions = (meta.fallback_actions || []).filter(item =>
       !(meta.batch_id && item.action === "undo_batch"));
@@ -611,11 +637,13 @@ export class Workbench {
     const isLive = message.id === "live-assistant";
     const thinking = String(meta.thinking || (isLive ? this.liveThinking : "") || "").trim();
     const thinkingBusy = isLive && !String(message.content || "").trim();
-    const thinkingBox = !isUser && thinking ? `
+    const thinkingBox = !isUser && !this.demoMode && thinking ? `
       <details class="thinking-box" ${thinkingBusy ? "open" : ""}>
         <summary>${thinkingBusy ? '<span class="thinking-pulse"></span>💭 正在深度思考…' : "💭 已完成思考（点击查看思路）"}</summary>
         <div class="thinking-text">${escapeHtml(thinking)}</div>
       </details>` : "";
+    const demoBadge = !isUser && (meta.demo || (isLive && this.demoMode))
+      ? '<span class="demo-badge">示例生成</span>' : "";
     const msgActions = !isUser && !isLive && String(message.content || "").trim() ? `
       <div class="msg-actions">
         <button type="button" class="msg-act" data-copy-msg>📋 复制</button>
@@ -624,7 +652,7 @@ export class Workbench {
       </div>` : "";
     return `
       <div class="wb-msg ${isUser ? "user" : "assistant"}" data-msg-id="${escapeHtml(message.id || "")}" data-focus-id="${escapeHtml(message.focus_node_id || "")}">
-        ${isUser ? "" : '<div class="role">Agent</div>'}
+        ${isUser ? "" : `<div class="role">学习助手${demoBadge}</div>`}
         ${thinkingBox}
         ${isUser ? `<div class="bubble">${escapeHtml(message.content || "")}</div>` : `<div class="bubble markdown ${liveClass}">${renderMarkdown(message.content || "")}</div>`}
         ${msgActions}
@@ -701,17 +729,18 @@ export class Workbench {
       button.addEventListener("click", () => this._undoBatch(button.dataset.undoBatch));
     });
     root.querySelectorAll("[data-new-from-batch]").forEach(button => {
-      button.addEventListener("click", () => this.composeGoal("", "把刚才扩散出来的内容单独建为一个新目标。"));
+      button.addEventListener("click", () => this.composeGoal("", "把刚才补充出来的内容单独建为一个新目标。"));
     });
     root.querySelectorAll("[data-fallback]").forEach(button => {
       button.addEventListener("click", () => {
         const action = button.dataset.fallback;
         if (action === "undo_batch") this._undoBatch(button.dataset.fallbackBatch);
         else if (action === "skip_clarify") this._sendWorkspace("先按通用入门直接生成", {
-          type: "create_goal", title: "AI 应用入门实战", prompt: "从零建立 AI 应用开发的通用入门路径，包含一个可验收的小项目。",
+          type: "create_goal", title: "零基础做第一个网页",
+          prompt: "从完全零基础开始，学会做一个能展示自我介绍的小网页，并发布到网上。",
         });
         else if (action === "new_goal") this.composeGoal("", "把刚才的内容单独建为一个新目标。");
-        else if (action === "expand_why") this._sendWorkspace("围绕它拆解子步骤", { type: "expand_node", operator: "how", target_node_id: this.nodeId || "" });
+        else if (action === "expand_why") this._sendWorkspace("围绕它拆成具体步骤", { type: "expand_node", operator: "how", target_node_id: this.nodeId || "" });
         else if (action === "locate") this._navigate(button.dataset.targetNode || "");
       });
     });
@@ -724,7 +753,7 @@ export class Workbench {
       if (typeof this.opts.onWorkspaceGraph === "function") this.opts.onWorkspaceGraph(this.goal.id, result.graph, {});
       this.graph = result.graph;
       await this._loadGoalMessages();
-      if (typeof this.opts.notify === "function") this.opts.notify("已撤销本次扩散", "success");
+      if (typeof this.opts.notify === "function") this.opts.notify("已撤销这次补充", "success");
     } catch (error) {
       if (typeof this.opts.notify === "function") this.opts.notify(error.message, "error");
     }
@@ -836,6 +865,7 @@ export class Workbench {
           if (hint) hint.textContent = this.liveHint;
         },
         onThinking: text => {
+          if (this.demoMode) return;
           this.liveThinking += text;
           this.liveAssistant.meta = { ...(this.liveAssistant.meta || {}), thinking: this.liveThinking };
           let box = this.container.querySelector(".thinking-box");
@@ -872,7 +902,10 @@ export class Workbench {
             }
             this.liveAssistant.meta = { ...(this.liveAssistant.meta || {}), ...data };
             const target = this.container.querySelector("#wb-live-route");
-            if (target) target.innerHTML = `<div class="route-banner"><b>${escapeHtml(data.label || data.intent || "路由")}</b>${data.target_node_id ? `<span>· ${escapeHtml(data.target_node_id)}</span>` : ""}</div>`;
+            const routeText = data.intent === "create_goal" ? "正在生成学习路径…"
+              : data.intent === "expand_node" ? "正在补充知识点…"
+                : (data.label || "正在处理…");
+            if (target) target.innerHTML = `<div class="route-banner"><b>${escapeHtml(routeText)}</b>${data.target_node_id && data.intent === "locate_and_chat" ? `<span>· ${escapeHtml(data.target_node_id)}</span>` : ""}</div>`;
           } else if (event === "graph_patch") {
             this.liveBatch = data;
             if (typeof this.opts.onWorkspaceGraph === "function") {
@@ -958,7 +991,7 @@ export class Workbench {
 
   expandNode(operator = "why") {
     if (!this.nodeId) return;
-    this._sendWorkspace(`围绕当前节点${operator === "why" ? "补前置基础" : operator === "how" ? "拆实操步骤" : "做方案对比与排障"}`, {
+    this._sendWorkspace(`围绕当前知识点${operator === "why" ? "补充要先学的内容" : operator === "how" ? "拆成具体步骤" : "对比相近方案和排查问题"}`, {
       type: "expand_node", target_node_id: this.nodeId, operator,
     });
   }
@@ -1000,8 +1033,9 @@ export class Workbench {
     const node = this.node;
     const status = (this.progress && this.progress.status) || "unstarted";
     const external = !node._in_goal && !this._isGlobal();
-    const humanLayer = Number(node.layer) >= 3 ? "核心原理" : "实战能力";
-    const subline = `${escapeHtml(node.domain_name || node.domain)} · ${humanLayer}${node._origin === "agent" ? " · ✨ AI 补充" : ""}${external ? " · 来自公共知识库" : ""}`;
+    const humanLayer = Number(node.layer) >= 3 ? "原理知识" : "动手能力";
+    const originNote = node._origin === "agent" ? (this.demoMode ? " · ✨ 示例补充" : " · ✨ AI 补充") : "";
+    const subline = `${escapeHtml(node.domain_name || node.domain)} · ${humanLayer}${originNote}${external ? " · 来自公共知识库" : ""}`;
     this.container.innerHTML = `
       <div class="wb-shell">
         <div class="node-head">
@@ -1013,10 +1047,10 @@ export class Workbench {
             <div class="menu-wrap node-tools">
               <button class="node-icon-btn" data-node-more title="更多操作">⋯</button>
               <div class="popover node-more-menu" id="node-more-menu">
-                <button class="pop-item" data-focus-root>以此节点为独立树根查看</button>
-                ${external && !this._isGlobal() ? `<button class="pop-item" data-attach>＋ 加入当前学习计划</button>` : ""}
-                ${!this._isGlobal() && node._in_goal ? `<button class="pop-item" data-edit-node>编辑节点信息</button><button class="pop-item danger" data-remove-node>从当前目标移出</button>` : ""}
-                ${this._isGlobal() ? `<button class="pop-item" data-new-goal>＋ 以此节点新建目标</button>` : ""}
+                <button class="pop-item" data-focus-root>只看这个知识点的学习树</button>
+                ${external && !this._isGlobal() ? `<button class="pop-item" data-attach>＋ 加入当前学习目标</button>` : ""}
+                ${!this._isGlobal() && node._in_goal ? `<button class="pop-item" data-edit-node>编辑知识点信息</button><button class="pop-item danger" data-remove-node>从当前目标移出</button>` : ""}
+                ${this._isGlobal() ? `<button class="pop-item" data-new-goal>＋ 以此知识点新建目标</button>` : ""}
               </div>
             </div>
             <button class="node-icon-btn" data-back-global title="返回目标全局">✕</button>
@@ -1027,7 +1061,7 @@ export class Workbench {
         </div>
         <div class="wb-tabs3" id="wb-tabs">
           <button data-tab="study" class="${this.activeTab === "study" ? "active" : ""}">📖 学懂它</button>
-          <button data-tab="chat" class="${this.activeTab === "chat" ? "active" : ""}">💬 问 AI</button>
+          <button data-tab="chat" class="${this.activeTab === "chat" ? "active" : ""}">💬 提问</button>
           <button data-tab="note" class="${this.activeTab === "note" ? "active" : ""}">📝 记笔记</button>
         </div>
         <section class="wb-panel" data-panel="study" id="wb-study"></section>
@@ -1256,7 +1290,7 @@ export class Workbench {
     }).join("");
     const prereqChips = prereq.map(item => `
       <button class="chip" data-go="${escapeHtml(item.node.id)}">
-        <span class="tag ${item.strength}">${item.strength === "hard" ? "硬" : "软"}</span>${escapeHtml(item.node.name)}
+        <span class="tag ${item.strength}">${item.strength === "hard" ? "必须先学" : "建议先学"}</span>${escapeHtml(item.node.name)}
       </button>`).join("");
     const dependentChips = dependents.slice(0, 14).map(item => `
       <button class="chip" data-go="${escapeHtml(item.node.id)}">${escapeHtml(item.node.name)}</button>`).join("");
@@ -1278,30 +1312,30 @@ export class Workbench {
     const isGlobal = !!(this.goal && this.goal.isGlobal);
     const expandBar = isGlobal ? `
       <div class="expand-bar global-card">
-        <span class="expand-bar-label">✦ 全库</span>
-        <span class="global-note" style="margin:0;flex:1">扩散会写入具体目标，请先创建或选择目标。</span>
-        <button class="btn primary sm" id="wb-create-goal">＋ 以此节点新建目标</button>
+        <span class="expand-bar-label">✦ 公共知识库</span>
+        <span class="global-note" style="margin:0;flex:1">补充知识点需要先新建或选择一个学习目标。</span>
+        <button class="btn primary sm" id="wb-create-goal">＋ 以此新建学习目标</button>
       </div>` : `
       <div class="expand-bar">
-        <span class="expand-bar-label">✨ 扩散</span>
-        <button class="btn" data-op="why" title="往前追问先修：学会它之前必须先掌握什么">往前补先修</button>
-        <button class="btn" data-op="how" title="拆解落地步骤：具体要拆成哪些可执行子能力">拆落地步骤</button>
+        <span class="expand-bar-label">✨ 补充知识点</span>
+        <button class="btn" data-op="why" title="补充学它之前要先掌握的内容">还要先学什么</button>
+        <button class="btn" data-op="how" title="把它拆成更具体的动手步骤">拆成具体步骤</button>
         <button class="btn" id="wb-expand-more">更多 ▾</button>
         <div class="expand-more ${this.expandMoreOpen ? "open" : ""}">
           <div class="expand-ops" style="grid-template-columns:1fr">
-            <button class="btn expand-btn" data-op="alt_fail" title="横向成网：替代方案 / 易混对照 / 故障诊断">
-              <b>ALT/FAIL</b><span>横向对比与排障</span>
+            <button class="btn expand-btn" data-op="alt_fail" title="看看相近方案、容易混的概念和常见问题">
+              <b>对比</b><span>对比相近方案 / 排查问题</span>
             </button>
           </div>
           <div class="expand-custom">
-            <input id="wb-custom-input" placeholder="自定义扩散指令，例如：结合 2 周上线约束继续拆…" autocomplete="off">
+            <input id="wb-custom-input" placeholder="还想补充什么？例如：结合我的 2 周时间安排" autocomplete="off">
             <select id="wb-count" title="期望新增节点数">
               <option value="2">2</option>
               <option value="3" selected>3</option>
               <option value="4">4</option>
               <option value="5">5</option>
             </select>
-            <button class="btn primary sm" id="wb-custom-go">扩散</button>
+            <button class="btn primary sm" id="wb-custom-go">补充</button>
           </div>
         </div>
       </div>`;
@@ -1317,7 +1351,7 @@ export class Workbench {
       node.domain_name || node.domain,
       node.kind === "foundation" ? "基础原理" : "工程能力",
       VOL_LABEL[node.vol] || node.vol || "—",
-      node._origin === "agent" ? "Agent 新节点" : "基座复用",
+      node._origin === "agent" ? (this.demoMode ? "示例补充" : "AI 补充") : "来自公共知识库",
     ];
 
     panel.innerHTML = `
@@ -1334,30 +1368,30 @@ export class Workbench {
       </div>
 
       <details class="wb-details">
-        <summary>关联路径（先修 ${prereq.length} · 解锁 ${dependents.length} · 关联 ${rels.length}）</summary>
+        <summary>相关知识点（先学 ${prereq.length} · 学完能学 ${dependents.length} · 相关 ${rels.length}）</summary>
         <div class="wb-details-body">
           <div class="sec">
-            <h3>直接先修</h3>
-            ${prereqChips ? `<div class="chip-list">${prereqChips}</div>` : '<div class="empty">无先修（最底层根节点）</div>'}
+            <h3>必须先学</h3>
+            ${prereqChips ? `<div class="chip-list">${prereqChips}</div>` : '<div class="empty">没有前置，可以直接开始</div>'}
           </div>
           ${chain.length > 1 ? `
           <div class="sec">
-            <h3>最深学习链（${chain.length} 步）</h3>
+            <h3>最长的前置链（${chain.length} 步）</h3>
             <div class="mini-chain">${pathChips}</div>
           </div>` : ""}
           <div class="sec">
-            <h3>学会它可解锁（${dependents.length}）</h3>
+            <h3>学完可以接着学（${dependents.length}）</h3>
             ${dependentChips ? `<div class="chip-list">${dependentChips}</div>` : '<div class="empty">暂无直接后继</div>'}
           </div>
           <div class="sec">
-            <h3>横向关联（${rels.length}）</h3>
-            ${relChips ? `<div class="chip-list">${relChips}</div>` : '<div class="empty">暂无横向关联</div>'}
+            <h3>相关知识点（${rels.length}）</h3>
+            ${relChips ? `<div class="chip-list">${relChips}</div>` : '<div class="empty">暂无相关知识点</div>'}
           </div>
         </div>
       </details>
 
       <details class="wb-details">
-        <summary>更多信息（技术栈 / 锚点 / 来源 / ID）</summary>
+        <summary>更多信息（技术栈 / 来源 / 编号）</summary>
         <div class="wb-details-body">
           <div class="sec">
             <h3>语义 ID</h3>
@@ -1367,7 +1401,7 @@ export class Workbench {
             </div>
           </div>
           ${stack ? `<div class="sec"><h3>技术栈落点</h3><div class="kv">${stack}</div></div>` : ""}
-          ${anchors ? `<div class="sec"><h3>服务交付锚点</h3><div class="chip-list">${anchors}</div></div>` : ""}
+          ${anchors ? `<div class="sec"><h3>用在哪里</h3><div class="chip-list">${anchors}</div></div>` : ""}
           ${sources ? `<div class="sec"><h3>权威来源</h3><ul class="src-list">${sources}</ul></div>` : ""}
         </div>
       </details>
@@ -1391,7 +1425,7 @@ export class Workbench {
       const input = panel.querySelector("#wb-custom-input");
       const instruction = input ? input.value.trim() : "";
       if (!instruction) {
-        if (typeof this.opts.notify === "function") this.opts.notify("请先填写自定义扩散指令", "warn");
+        if (typeof this.opts.notify === "function") this.opts.notify("请先写你想补充什么", "warn");
         return;
       }
       this._startExpand("custom", instruction);
@@ -1407,7 +1441,7 @@ export class Workbench {
 
   _expandStageHtml() {
     if (!this.expandStages.length) {
-      return '<div class="expand-placeholder">选择上方算子，Agent 会以 SSE 流式返回扩散阶段与结果。</div>';
+      return '<div class="expand-placeholder">点上面的按钮，助手会补充相关知识点；这里会显示进度。</div>';
     }
     return this.expandStages.map((stage, index) => {
       const isLast = index === this.expandStages.length - 1;
@@ -1429,7 +1463,7 @@ export class Workbench {
     if (!this.goal || !this.nodeId || this.expandStreaming) return;
     if (this.goal.isGlobal) {
       if (typeof this.opts.notify === "function") {
-        this.opts.notify("全库模式不直接扩散，请先创建或选择目标", "warn");
+        this.opts.notify("请先新建或选择一个学习目标，再补充知识点", "warn");
       }
       return;
     }
@@ -1440,8 +1474,8 @@ export class Workbench {
     this.expandResult = "";
     this._renderOverview();
     this._setExpandButtonsDisabled(true);
-    const label = { why: "往前追问先修", how: "拆解落地步骤", alt_fail: "横向对比与排障", custom: "自定义扩散" }[operator] || operator;
-    this._pushExpandStage(`启动「${label}」算子…`);
+    const label = { why: "补充先学内容", how: "拆成具体步骤", alt_fail: "对比与排障", custom: "按你的要求补充" }[operator] || operator;
+    this._pushExpandStage(`正在${label}…`);
     try {
       const done = await api.streamExpand(this.goal.id, {
         node_id: this.nodeId,
@@ -1460,21 +1494,21 @@ export class Workbench {
           const added = (data.added_nodes || []).length;
           const reused = (data.reused_ids || []).length;
           const warnings = (data.validation_warnings || []).length;
-          this.expandResult = `✨ 新增 ${added} 个节点 · 复用 ${reused} 个基座节点 · ${(data.added_edges || []).length} 条关系${warnings ? ` · ${warnings} 条校验自动修复` : " · 校验通过"}`;
+          this.expandResult = `✨ 新增 ${added} 个知识点 · ${reused} 个来自公共知识库 · ${(data.added_edges || []).length} 条关系${warnings ? ` · ${warnings} 处自动调整` : ""}`;
           if (typeof this.opts.onGraphRefresh === "function") this.opts.onGraphRefresh(data.graph, data);
-          if (typeof this.opts.notify === "function") this.opts.notify(`扩散完成：新增 ${added} 个节点`, "success");
+          if (typeof this.opts.notify === "function") this.opts.notify(`补充完成：新增 ${added} 个知识点`, "success");
         },
         onError: error => {
-          this.expandResult = `扩散失败：${error.message}`;
+          this.expandResult = `补充失败：${error.message}`;
         },
       });
       if (!this.expandStages.length || this.expandStages[this.expandStages.length - 1].message !== "完成") {
-        this._pushExpandStage("完成：已合并进目标树网。");
+        this._pushExpandStage("完成：已加入你的学习路径。");
       }
       if (done && done.graph) this.graph = done.graph;
     } catch (error) {
       if (error.name === "AbortError") return;
-      this.expandResult = `扩散失败：${error.message}`;
+      this.expandResult = `补充失败：${error.message}`;
       if (typeof this.opts.notify === "function") this.opts.notify(error.message, "error");
     } finally {
       this.expandStreaming = false;
@@ -1525,6 +1559,7 @@ export class Workbench {
     const hasMessages = this.goalMessages.length > 0;
     const hasVisible = this._filteredGoalMessages().length > 0;
     panel.innerHTML = `
+      ${this._demoNoticeHtml()}
       ${hasMessages ? `<div class="chat-toolbar">
         <div class="chat-filter">
           <button data-chat-filter="all" class="${this.focusFilter === "all" ? "active" : ""}">全部</button>
@@ -1534,7 +1569,7 @@ export class Workbench {
       </div>` : ""}
       ${hasMessages ? `<button class="node-chat-bridge" data-chat-to-study>📖 查看「${escapeHtml(this.node.name)}」讲解 →</button>` : ""}
       <div class="wb-scroll chat-scroll" id="wb-chat-list" style="height:100%">
-        <div id="wb-live-route">${this.liveRoute ? `<div class="route-banner"><b>${escapeHtml(this.liveRoute.label || this.liveRoute.intent || "")}</b></div>` : ""}</div>
+        <div id="wb-live-route">${this.liveRoute ? `<div class="route-banner"><b>${escapeHtml(this.liveRoute.intent === "create_goal" ? "正在生成学习路径…" : this.liveRoute.intent === "expand_node" ? "正在补充知识点…" : (this.liveRoute.label || "正在处理…"))}</b></div>` : ""}</div>
         <div id="wb-goal-msgs">${hasVisible || this.liveUser || this.liveAssistant ? this._goalMessagesHtml() : this._nodeChatEmptyHtml()}</div>
       </div>
       <button type="button" class="scroll-bottom-btn" id="wb-scroll-bottom">↓ 回到最新</button>
@@ -1542,6 +1577,11 @@ export class Workbench {
     `;
     this._bindGoalMessageActions(panel);
     this._bindNodeChatCompose();
+    panel.querySelectorAll("[data-open-settings]").forEach(button => {
+      button.addEventListener("click", () => {
+        if (typeof this.opts.onOpenSettings === "function") this.opts.onOpenSettings();
+      });
+    });
     this._scrollGoalChat(true);
     return;
     /* legacy node chat renderer below is intentionally retired */
@@ -1559,7 +1599,7 @@ export class Workbench {
         ${hasHistory ? this.messages.map(message => this._messageHtml(message)).join("") : `
           <div class="chat-empty">
             <div class="chat-empty-icon">💬</div>
-            <p>针对「${escapeHtml(this.node.name)}」向 Agent 导师提问。上下文会自动注入当前目标、节点定义、直接先修、笔记与掌握状态。</p>
+            <p>针对「${escapeHtml(this.node.name)}」向学习助手提问。上下文会自动带入当前目标、知识点说明、要先学的内容、笔记与掌握状态。</p>
             <div class="chat-quick" id="wb-chat-quick">${quickButtons}</div>
           </div>`}
       </div>
@@ -1629,7 +1669,7 @@ export class Workbench {
         ${isUser ? "" : `
           <div class="chat-msg-actions">
             <button class="btn sm" data-msg-action="note" data-msg-id="${message.id}">📌 存入笔记</button>
-            <button class="btn sm" data-msg-action="expand" data-msg-id="${message.id}">🌿 以此继续扩散</button>
+            <button class="btn sm" data-msg-action="expand" data-msg-id="${message.id}">🌿 以此继续补充</button>
           </div>`}
       </div>`;
   }
@@ -1780,7 +1820,7 @@ export class Workbench {
     this.setTab("overview");
     const input = this.container.querySelector("#wb-custom-input");
     if (input) {
-      input.value = `基于这段回答继续扩散：${message.content.replace(/[#*`>]/g, "").slice(0, 90)}`;
+      input.value = `根据这段回答继续补充：${message.content.replace(/[#*`>]/g, "").slice(0, 90)}`;
       input.focus();
       input.scrollIntoView({ behavior: "smooth", block: "center" });
     }
@@ -1824,12 +1864,12 @@ export class Workbench {
             </div>` : `<div class="ready-badge">✓ 可以直接开始学</div>`}
           <div class="card-actions">
             <button class="btn sm ${guide || this.guideStreaming ? "" : "primary"}" id="wb-guide-btn" ${this.guideStreaming ? "disabled" : ""}>
-              ${this.guideStreaming ? "AI 正在讲解…" : (guide ? "重新生成讲解" : "✨ 让 AI 讲透并出题")}
+              ${this.guideStreaming ? "正在生成讲解…" : (guide ? "重新生成讲解" : "✨ 让助手讲透并出题")}
             </button>
-            <button class="btn sm" id="wb-ask-ai">💬 没看懂？直接问 AI</button>
+            <button class="btn sm" id="wb-ask-ai">💬 没看懂？直接问助手</button>
           </div>
           ${guideBody ? `<div class="guide markdown" id="wb-guide">${renderMarkdown(guideBody)}</div>` : ""}
-          ${guideBody ? `<div class="study-actions"><button class="btn sm" id="wb-quiz-me">💬 让 AI 考考我</button></div>` : ""}
+          ${guideBody ? `<div class="study-actions"><button class="btn sm" id="wb-quiz-me">💬 让助手考考我</button></div>` : ""}
         </div>
 
         <div class="apple-card study-card">
@@ -1849,13 +1889,13 @@ export class Workbench {
                 <input type="checkbox" data-cando="${escapeHtml(item)}" ${checked.has(item) ? "checked" : ""}>
                 <span>${escapeHtml(item)} <em>自定义</em></span>
               </label>`).join("")}
-            ${!total ? '<div class="empty">还没有验收标准，点「+ 加一条」写一个你能做到的动作。</div>' : ""}
+            ${!total ? '<div class="empty">还没有学会的标准，点「+ 加一条」写一个你能做到的动作。</div>' : ""}
           </div>
           <div class="cando-add ${this.candoAddOpen ? "" : "hidden"}" id="wb-cando-add-row">
             <input id="wb-cando-input" placeholder="写一个你能做到的小动作…" autocomplete="off">
             <button class="btn sm" id="wb-cando-add">保存</button>
           </div>
-          ${allDone && status !== "mastered" ? `<div class="study-cando-done">🎉 验收全通过！<button class="btn sm" id="wb-mark-mastered" style="margin-left:6px">标为「已会」并继续 →</button></div>` : ""}
+          ${allDone && status !== "mastered" ? `<div class="study-cando-done">🎉 这些标准都做到了！<button class="btn sm" id="wb-mark-mastered" style="margin-left:6px">标为「已会」并继续 →</button></div>` : ""}
         </div>
 
         <div class="apple-card study-card">
@@ -1863,8 +1903,8 @@ export class Workbench {
           ${isGlobal ? `
             <div class="explore-plan">
               <h3>想围绕「${escapeHtml(node.name)}」系统学一遍？</h3>
-              <p>让 AI 把这个知识点变成一条有先后顺序、能验收的学习路线。</p>
-              <button class="btn" id="wb-plan-route">🎯 让 AI 为我规划学习路线</button>
+              <p>让助手把这个知识点变成一条有先后顺序、能检查效果的学习路径。</p>
+              <button class="btn" id="wb-plan-route">🎯 让助手为我生成学习路径</button>
             </div>` : `
             <h3>接下来想怎么深入？</h3>
             <div class="study-actions vertical-actions">
@@ -1873,20 +1913,20 @@ export class Workbench {
               <button class="btn" data-p0-expand="alt_fail">⇄ 有哪些坑和替代方案？</button>
             </div>
             <details class="quiet-details">
-              <summary>用自己的话补充拆解需求</summary>
+              <summary>用自己的话补充要求</summary>
               <div class="quiet-details-body">
-                <input id="wb-p0-custom" placeholder="例如：结合我 2 周上线的约束，继续拆细一点…" autocomplete="off">
-                <button class="btn sm" id="wb-p0-custom-go">开始拆解</button>
+                <input id="wb-p0-custom" placeholder="例如：我每天只有 1 小时，帮我拆细一点…" autocomplete="off">
+                <button class="btn sm" id="wb-p0-custom-go">开始补充</button>
               </div>
             </details>`}
         </div>
 
         <div class="apple-card study-card quiet-card">
           <details class="quiet-details">
-            <summary>前后关联知识点（前置 ${prereq.length} · 后续 ${dependents.length} · 相关 ${rels.length}）</summary>
+            <summary>相关知识点（先学 ${prereq.length} · 学完能学 ${dependents.length} · 相关 ${rels.length}）</summary>
             <div class="quiet-details-body">
-              <div class="relation-block"><b>前置</b>${prereq.length ? `<div class="chip-list">${prereq.map(item => `<button class="chip" data-go="${escapeHtml(item.node.id)}">${escapeHtml(item.node.name)}</button>`).join("")}</div>` : '<span class="muted-text">无</span>'}</div>
-              <div class="relation-block"><b>后续</b>${dependents.length ? `<div class="chip-list">${dependents.map(item => `<button class="chip" data-go="${escapeHtml(item.node.id)}">${escapeHtml(item.node.name)}</button>`).join("")}</div>` : '<span class="muted-text">暂无</span>'}</div>
+              <div class="relation-block"><b>先学</b>${prereq.length ? `<div class="chip-list">${prereq.map(item => `<button class="chip" data-go="${escapeHtml(item.node.id)}">${escapeHtml(item.node.name)}</button>`).join("")}</div>` : '<span class="muted-text">无</span>'}</div>
+              <div class="relation-block"><b>学完能学</b>${dependents.length ? `<div class="chip-list">${dependents.map(item => `<button class="chip" data-go="${escapeHtml(item.node.id)}">${escapeHtml(item.node.name)}</button>`).join("")}</div>` : '<span class="muted-text">暂无</span>'}</div>
               <div class="relation-block"><b>相关</b>${rels.length ? `<div class="chip-list">${rels.map(item => `<button class="chip" data-go="${escapeHtml(item.other.id)}">${escapeHtml(item.other.name)}</button>`).join("")}</div>` : '<span class="muted-text">暂无</span>'}</div>
             </div>
           </details>
@@ -1931,7 +1971,7 @@ export class Workbench {
       if (next && next !== this.nodeId) this._navigate(next);
     });
     panel.querySelectorAll("[data-p0-expand]").forEach(button => button.addEventListener("click", () => {
-      this._sendWorkspace(`围绕当前节点${button.dataset.p0Expand === "why" ? "补前置基础" : button.dataset.p0Expand === "how" ? "拆实操步骤" : "做方案对比与排障"}`, {
+      this._sendWorkspace(`围绕当前知识点${button.dataset.p0Expand === "why" ? "补充要先学的内容" : button.dataset.p0Expand === "how" ? "拆成具体步骤" : "对比相近方案和排查问题"}`, {
         type: "expand_node", target_node_id: this.nodeId, operator: button.dataset.p0Expand,
       });
     }));
@@ -2002,11 +2042,11 @@ export class Workbench {
           <div class="next-list">
             ${nextSteps.map(item => `
               <button class="next-item" data-go="${escapeHtml(item.node.id)}">
-                <span class="tag ${item.strength}">${item.strength === "hard" ? "硬先修" : "软先修"}</span>
+                <span class="tag ${item.strength}">${item.strength === "hard" ? "必须先学" : "建议先学"}</span>
                 <span class="next-name">${escapeHtml(item.node.name)}</span>
                 <span class="next-status">${STATUS_META[(item.node._progress && item.node._progress.status) || "unstarted"].label}</span>
               </button>`).join("")}
-          </div>` : `<div class="empty">${prereq.length ? "直接先修已全部掌握，可以挑战后续节点。" : "该节点没有直接先修，可以开始建立验收基线。"}</div>`}
+          </div>` : `<div class="empty">${prereq.length ? "要先学的内容都掌握了，可以继续往后学。" : "这个知识点没有前置，可以直接开始练习。"}</div>`}
       </div>
     `;
     panel.querySelectorAll("[data-go]").forEach(button => {

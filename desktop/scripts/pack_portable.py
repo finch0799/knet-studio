@@ -5,6 +5,8 @@
 产出目录：
     desktop/dist/knet-Studio-win-x64/
     ├── knet-studio.exe          # Rust + Tauri v2 原生桌面程序（无黑框、原生 WebView2）
+    ├── 使用说明.txt             # 给普通用户的快速上手说明
+    ├── 详细使用说明.md          # 带截图的使用说明
     ├── portable.flag            # 绿色便携标志：数据与 WebView 缓存全部存同级 data/
     ├── data/                    # knet_agent.db、config.json、logs/engine.log、webview/
     └── runtime/
@@ -168,6 +170,12 @@ def main() -> int:
 
     shutil.copy2(built_exe, out_dir / exe_name)
     (out_dir / "portable.flag").write_text("portable=1\n", encoding="utf-8")
+    guide_txt = DESKTOP / "使用说明.txt"
+    if guide_txt.exists():
+        shutil.copy2(guide_txt, out_dir / "使用说明.txt")
+    guide_md = ROOT / "docs" / "08-小白使用说明.md"
+    if guide_md.exists():
+        shutil.copy2(guide_md, out_dir / "详细使用说明.md")
 
     if runtime_dir.exists():
         shutil.rmtree(runtime_dir)

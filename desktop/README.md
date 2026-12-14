@@ -1,10 +1,15 @@
 # knet Studio Desktop（Windows 绿色免安装便携版）
 
+> 给普通用户的操作步骤（解压、双击、SmartScreen、备份、数据位置）见 [docs/08-小白使用说明.md](../docs/08-小白使用说明.md)。
+> 便携包内同时附带 `使用说明.txt` 与 `详细使用说明.md`。
+
 参考 `dsh-superagent/desktop` 的 **Rust + Tauri v2** 架构，并针对纯标准库 Python 后端做了精简优化：
 
 ```text
 desktop/dist/knet-Studio-win-x64/
 ├── knet-studio.exe          # 双击直接运行（原生 WebView2、无黑框、单实例防多开）
+├── 使用说明.txt             # 快速上手说明（打包时自动带入）
+├── 详细使用说明.md          # 带截图的使用说明（打包时自动带入）
 ├── portable.flag            # 绿色便携标志：数据与 WebView 缓存全留在同级 data/
 ├── data/                    # knet_agent.db、config.json、logs/engine.log、webview/
 └── runtime/

@@ -16,7 +16,9 @@ import json
 import mimetypes
 import os
 import re
+import sqlite3
 import sys
+import time
 import traceback
 import uuid
 from datetime import datetime
@@ -89,6 +91,43 @@ class KnetHTTPServer(ThreadingHTTPServer):
         self.config_store = config_store
         self.engine = engine
         self.web_dir = web_dir.resolve()
+
+
+def auto_backup_database(db: Database, *, force: bool = False, keep: int = 7,
+                         min_interval_seconds: float = 6 * 3600) -> Path | None:
+    """把当前 SQLite 数据备份到同目录 backups/，默认 6 小时最多一次、保留最近 7 份。"""
+    try:
+        if not any(db.counts().values()):
+            return None
+        backup_dir = db.path.parent / "backups"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        existing = sorted(backup_dir.glob("knet_agent-*.db"), key=lambda item: item.stat().st_mtime)
+        if existing and not force:
+            newest = existing[-1]
+            if time.time() - newest.stat().st_mtime < min_interval_seconds:
+                return newest
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        target = backup_dir / f"knet_agent-{stamp}.db"
+        counter = 1
+        while target.exists():
+            target = backup_dir / f"knet_agent-{stamp}-{counter}.db"
+            counter += 1
+        source_conn = sqlite3.connect(str(db.path), timeout=15.0)
+        target_conn = sqlite3.connect(str(target))
+        try:
+            source_conn.backup(target_conn)
+        finally:
+            target_conn.close()
+            source_conn.close()
+        for stale in sorted(backup_dir.glob("knet_agent-*.db"), key=lambda item: item.stat().st_mtime)[:-keep]:
+            try:
+                stale.unlink()
+            except OSError:
+                pass
+        return target
+    except Exception:  # noqa: BLE001 - 备份失败不能影响主流程
+        traceback.print_exc()
+        return None
 
 
 class KnetHandler(BaseHTTPRequestHandler):
@@ -329,6 +368,8 @@ class KnetHandler(BaseHTTPRequestHandler):
         body = self.read_json()
         mode = clean_str(body.get("mode"), "merge")
         snapshot = body.get("backup") if isinstance(body.get("backup"), dict) else body
+        if mode == "replace":
+            auto_backup_database(self.server.db, force=True)
         imported = self.server.db.import_backup(snapshot, mode=mode)
         self.send_json({
             "ok": True,
@@ -380,13 +421,16 @@ class KnetHandler(BaseHTTPRequestHandler):
 
     def _get_config(self) -> None:
         catalog = self.server.engine.catalog()
-        self.send_json(self.server.config_store.public(len(catalog), self.server.db.counts()))
+        public = self.server.config_store.public(len(catalog), self.server.db.counts())
+        public["data_dir"] = str(self.server.db.path.parent)
+        self.send_json(public)
 
     def _put_config(self) -> None:
         body = self.read_json()
         saved = self.server.config_store.update(body)
         catalog = self.server.engine.catalog()
         public = self.server.config_store.public(len(catalog), self.server.db.counts())
+        public["data_dir"] = str(self.server.db.path.parent)
         public["ok"] = True
         public["saved_provider"] = saved.get("provider")
         self.send_json(public)
@@ -432,13 +476,13 @@ class KnetHandler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------- workspace
     ROUTE_LABELS = {
-        "clarify_goal": "目标有点宽泛，先选一个具体交付",
-        "confirm_switch_goal": "发现相似目标，先确认再切换",
+        "clarify_goal": "先选一个具体的学习目标",
+        "confirm_switch_goal": "发现相似目标，先确认",
         "create_goal": "新建学习目标",
-        "expand_node": "围绕节点继续拆解",
-        "locate_and_chat": "定位知识点并讲解",
-        "chat_focused": "围绕当前节点对话",
-        "chat_general": "学习咨询",
+        "expand_node": "补充相关知识点",
+        "locate_and_chat": "找到相关知识点",
+        "chat_focused": "针对这个知识点回答",
+        "chat_general": "回答",
         "switch_goal": "切换目标",
     }
 
@@ -560,6 +604,7 @@ class KnetHandler(BaseHTTPRequestHandler):
         focus_node = by_id.get(focus_id) if focus_id else None
 
         _config, catalog, provider = self._provider_bundle()
+        is_demo = provider_name(provider) == "demo"
         if explicit:
             route = self._explicit_intent(explicit)
         else:
@@ -587,8 +632,8 @@ class KnetHandler(BaseHTTPRequestHandler):
                 intent = "create_goal"
                 explicit = explicit or {
                     "type": "create_goal",
-                    "title": "AI 应用入门实战",
-                    "prompt": f"围绕「{message}」给出一条通用入门学习路径，并包含一个 2 周可验收的小项目。",
+                    "title": "零基础做第一个网页",
+                    "prompt": "从完全零基础开始，学会做一个能展示自我介绍的小网页，并发布到网上。",
                 }
         target_goal_id = clean_str(route.get("target_goal_id"))
         target_node_id = clean_str(route.get("target_node_id")) or focus_id
@@ -610,6 +655,7 @@ class KnetHandler(BaseHTTPRequestHandler):
             highlight_domain=highlight_domain, clarify_options=clarify_options,
             confirm_actions=confirm_actions, fallback_actions=fallback_actions,
         )
+        route_payload["demo"] = is_demo
         self.sse_send("route", route_payload)
 
         # 显式切换目标：不静默，直接告诉前端切换结果
@@ -645,7 +691,7 @@ class KnetHandler(BaseHTTPRequestHandler):
                 active_id, "assistant", answer, focus_id,
                 {"intent": intent, "route_label": route_payload["label"],
                  "clarify_options": clarify_options, "highlight_domain": highlight_domain,
-                 "fallback_actions": fallback_actions},
+                 "fallback_actions": fallback_actions, "demo": is_demo},
             )
             for line in answer.splitlines(True):
                 self.sse_send("delta", {"text": line})
@@ -672,7 +718,8 @@ class KnetHandler(BaseHTTPRequestHandler):
             assistant = self.server.db.add_goal_message(
                 active_id, "assistant", answer, focus_id,
                 {"intent": intent, "route_label": route_payload["label"],
-                 "target_goal_id": target_goal_id, "confirm_actions": confirm_actions},
+                 "target_goal_id": target_goal_id, "confirm_actions": confirm_actions,
+                 "demo": is_demo},
             )
             for line in answer.splitlines(True):
                 self.sse_send("delta", {"text": line})
@@ -691,7 +738,7 @@ class KnetHandler(BaseHTTPRequestHandler):
             domain = clean_str((explicit or {}).get("domain")) or highlight_domain
             if domain:
                 prompt = f"{prompt}（重点领域：{DOMAINS.get(domain, domain)}）"
-            self.sse_stage("parse", "解析目标边界、交付物与验收判据…")
+            self.sse_stage("parse", "正在理解你的目标与当前基础…")
             thinking_chunks: list[str] = []
             try:
                 payload = provider.generate_goal(
@@ -701,7 +748,7 @@ class KnetHandler(BaseHTTPRequestHandler):
                     on_stage=lambda step, msg: sse_stage_or_abort(self, step, msg),
                     on_thinking=lambda text: (thinking_chunks.append(text), sse_emit(self, "thinking", {"text": text})),
                 )
-                sse_stage_or_abort(self, "validate", "执行 knet 无环校验、基座去重与层级单调性检查…")
+                sse_stage_or_abort(self, "validate", "正在检查学习顺序是否连贯…")
                 result = self.server.engine.create_goal_from_payload(title, prompt, background, depth_pref, payload)
                 new_goal_id = result["goal_id"]
                 new_goal = self.server.db.get_goal(new_goal_id)
@@ -710,31 +757,30 @@ class KnetHandler(BaseHTTPRequestHandler):
                 batch_id = result.get("batch_id", "")
                 meta_route = {
                     "intent": intent, "route_label": route_payload["label"],
-                    "target_goal_id": new_goal_id, "batch_id": batch_id,
+                    "target_goal_id": new_goal_id, "demo": is_demo,
                 }
+                meta_new = {**meta_route, "batch_id": batch_id}
                 original_user = self.server.db.add_goal_message(active_id, "user", message, focus_id, meta_route)
                 summary_text = (
-                    f"已创建新目标 **{new_goal_id} · {title}**（{stats.get('node_count', 0)} 个节点）。"
-                    f"已自动切换过去，右侧对话会从新目标继续。"
+                    f"学习目标「{title}」已经建好，共 {stats.get('node_count', 0)} 个知识点。"
                 )
                 self.server.db.add_goal_message(
                     active_id, "assistant", summary_text, focus_id,
-                    {**meta_route, "route_label": "已创建目标并前往", "confirm_actions": [
-                        {"action": "open_goal", "label": f"前往目标 {new_goal_id}", "target_goal_id": new_goal_id}
-                    ]},
+                    {**meta_route, "route_label": "已创建并切换"},
                 )
-                new_user = self.server.db.add_goal_message(new_goal_id, "user", message, "", meta_route)
+                new_user = self.server.db.add_goal_message(new_goal_id, "user", message, "", meta_new)
                 receipt = (
-                    f"## 目标已生成 · {new_goal_id}\n\n"
+                    f"## 学习路径已生成\n\n"
                     f"**{title}**\n\n"
-                    f"- 节点：{stats.get('node_count', 0)} 个（复用基座 {stats.get('reused_base_count', 0)} / AI 补充 {stats.get('agent_node_count', 0)}）\n"
-                    f"- 阶段：{len(new_goal.get('steps') or [])} 个\n"
-                    f"- 完成判据：{new_goal.get('done', '')}\n"
-                    + (f"- 新增节点：{'、'.join(n.get('name', n['id']) for n in report.get('added_nodes', [])[:8])}\n" if report.get("added_nodes") else "")
+                    f"- 共 {stats.get('node_count', 0)} 个知识点（{stats.get('reused_base_count', 0)} 个来自公共知识库，{stats.get('agent_node_count', 0)} 个为新增）\n"
+                    f"- 分为 {len(new_goal.get('steps') or [])} 个学习阶段\n"
+                    f"- 学完后你能做到：{new_goal.get('done', '')}\n"
+                    + (f"- 本次新增：{'、'.join(n.get('name', n['id']) for n in report.get('added_nodes', [])[:8])}\n" if report.get("added_nodes") else "")
+                    + "\n从「学习路径」里的第一个阶段开始就行。"
                 )
                 new_assistant = self.server.db.add_goal_message(
                     new_goal_id, "assistant", receipt, "",
-                    {**meta_route, "route_label": "目标已生成",
+                    {**meta_new, "route_label": "学习路径已生成",
                      "added_nodes": report.get("added_nodes", []),
                      "reused_ids": report.get("reused_ids", []),
                      "undoable": False,
@@ -764,11 +810,11 @@ class KnetHandler(BaseHTTPRequestHandler):
         # 扩散：围绕节点写图并返回回执
         if intent == "expand_node":
             if active_id == GLOBAL_SCOPE:
-                self.sse_send("error", {"message": "全库模式不能直接扩散；请先创建或选择目标"})
+                self.sse_send("error", {"message": "请先新建或选择一个学习目标，再补充知识点"})
                 return
             node_id = target_node_id or focus_id
             if not node_id or node_id not in by_id:
-                self.sse_send("error", {"message": "没有可扩散的聚焦节点"})
+                self.sse_send("error", {"message": "没有选中要补充的知识点"})
                 return
             node = by_id[node_id]
             if not node.get("_in_goal"):
@@ -778,7 +824,7 @@ class KnetHandler(BaseHTTPRequestHandler):
                 node = by_id.get(node_id, node)
             context = self.server.engine.node_context(active_id, node_id)
             if not context:
-                self.sse_send("error", {"message": "节点上下文不存在"})
+                self.sse_send("error", {"message": "无法读取这个知识点的内容"})
                 return
             operator = clean_str((explicit or {}).get("operator") or route.get("operator")) or "why"
             if operator not in ("why", "how", "alt_fail", "custom"):
@@ -789,7 +835,7 @@ class KnetHandler(BaseHTTPRequestHandler):
                 active_id, "user", message, node_id,
                 {"intent": intent, "route_label": route_payload["label"], "operator": operator},
             )
-            self.sse_stage("parse", f"读取节点「{node.get('name')}」的上下文与先修关系…")
+            self.sse_stage("parse", f"正在查看「{node.get('name')}」的相关内容…")
             thinking_chunks: list[str] = []
             try:
                 payload = provider.expand_node(
@@ -803,28 +849,28 @@ class KnetHandler(BaseHTTPRequestHandler):
                     on_stage=lambda step, msg: sse_stage_or_abort(self, step, msg),
                     on_thinking=lambda text: (thinking_chunks.append(text), sse_emit(self, "thinking", {"text": text})),
                 )
-                sse_stage_or_abort(self, "validate", "执行自环拦截、先修 DAG 无环校验与字段补全…")
+                sse_stage_or_abort(self, "validate", "正在检查补充内容与学习顺序…")
                 report = self.server.engine.apply_expansion(active_id, node_id, payload, operator)
                 graph = self.server.engine.goal_graph(active_id)
                 stats = self.server.engine.goal_stats(self.server.db.get_goal(active_id))
                 batch_id = report.get("batch_id", "")
                 added = report.get("added_nodes", [])
                 answer = (
-                    f"## 已围绕「{node.get('name')}」继续拆解\n\n"
-                    f"- 新增 {len(added)} 个节点，复用 {len(report.get('reused_ids', []))} 个基座节点\n"
+                    f"## 已围绕「{node.get('name')}」补充相关知识点\n\n"
+                    f"- 新增 {len(added)} 个知识点，{len(report.get('reused_ids', []))} 个来自公共知识库\n"
                     + (f"- 新增：{'、'.join(n.get('name', n['id']) for n in added[:8])}\n" if added else "")
-                    + "\n如果这不是你想要的方向，可以一键撤销本次扩散。"
+                    + "\n如果这不是你想要的方向，可以撤销这次补充。"
                 )
                 assistant = self.server.db.add_goal_message(
                     active_id, "assistant", answer, node_id,
                     {"intent": intent, "route_label": route_payload["label"],
                      "batch_id": batch_id, "added_nodes": added,
-                     "reused_ids": report.get("reused_ids", []),
+                     "reused_ids": report.get("reused_ids", []), "demo": is_demo,
                      "undoable": True,
                      **({"thinking": "".join(thinking_chunks).strip()} if "".join(thinking_chunks).strip() else {}),
                      "fallback_actions": [
-                         {"action": "undo_batch", "label": "↩ 撤销本次扩散", "batch_id": batch_id},
-                         {"action": "new_goal", "label": "🔀 改为新建独立目标"},
+                         {"action": "undo_batch", "label": "↩ 撤销这次补充", "batch_id": batch_id},
+                         {"action": "new_goal", "label": "🔀 单独建为一个新目标"},
                      ]},
                 )
                 self.sse_send("graph_patch", {
@@ -835,7 +881,7 @@ class KnetHandler(BaseHTTPRequestHandler):
                 self.sse_send("done", {
                     "goal_id": active_id, "focus_node_id": node_id,
                     "user_message": user_msg, "assistant_message": assistant,
-                    "fallback_actions": [{"action": "undo_batch", "label": "↩ 撤销本次扩散", "batch_id": batch_id}],
+                    "fallback_actions": [{"action": "undo_batch", "label": "↩ 撤销这次补充", "batch_id": batch_id}],
                 })
             except ClientDisconnectedError:
                 return
@@ -870,7 +916,7 @@ class KnetHandler(BaseHTTPRequestHandler):
         )
         thinking_chunks: list[str] = []
         try:
-            sse_stage_or_abort(self, "context", "注入目标、阶段进度、聚焦节点、先修状态与历史对话…")
+            sse_stage_or_abort(self, "context", "正在整理相关背景…")
             chunks: list[str] = []
             for text in provider.workspace_chat(
                 messages, goal=goal, focus_node=node, context=context,
@@ -886,6 +932,7 @@ class KnetHandler(BaseHTTPRequestHandler):
                 active_id, "assistant", answer, node_id or "",
                 {"intent": intent, "route_label": route_payload["label"],
                  "target_node_id": node_id or "", "highlight_domain": highlight_domain,
+                 "demo": is_demo,
                  **({"thinking": "".join(thinking_chunks).strip()} if "".join(thinking_chunks).strip() else {}),
                  "fallback_actions": fallback_actions},
             )
@@ -974,9 +1021,10 @@ class KnetHandler(BaseHTTPRequestHandler):
         reuse_base = bool(body.get("reuse_base", True))
 
         config, catalog, provider = self._provider_bundle()
+        is_demo = provider_name(provider) == "demo"
         self.sse_start()
         try:
-            sse_stage_or_abort(self, "parse", "解析目标边界、交付物与验收判据…")
+            sse_stage_or_abort(self, "parse", "正在理解你的目标与当前基础…")
             sse_emit(self, "meta", {
                 "title": title,
                 "depth": depth,
@@ -992,7 +1040,7 @@ class KnetHandler(BaseHTTPRequestHandler):
                 on_delta=lambda text: sse_emit(self, "delta", {"text": text}),
                 on_stage=lambda step, message: sse_stage_or_abort(self, step, message),
             )
-            self.sse_stage("validate", "执行 knet 无环校验、基座去重与层级单调性检查…")
+            self.sse_stage("validate", "正在检查学习顺序是否连贯…")
             result = self.server.engine.create_goal_from_payload(
                 title, prompt, background, depth, payload
             )
@@ -1000,6 +1048,27 @@ class KnetHandler(BaseHTTPRequestHandler):
             report = result["report"]
             goal = self.server.db.get_goal(result["goal_id"])
             stats = self.server.engine.goal_stats(goal)
+            self.server.db.add_goal_message(
+                result["goal_id"], "user", prompt or title, "",
+                {"intent": "create_goal", "route_label": "新建学习目标", "demo": is_demo},
+            )
+            self.server.db.add_goal_message(
+                result["goal_id"], "assistant",
+                (
+                    f"## 学习路径已生成\n\n**{title}**\n\n"
+                    f"- 共 {stats['node_count']} 个知识点（{stats.get('reused_base_count', 0)} 个来自公共知识库，"
+                    f"{stats.get('agent_node_count', 0)} 个为新增）\n"
+                    f"- 分为 {len(goal.get('steps') or [])} 个学习阶段\n"
+                    f"- 学完后你能做到：{goal.get('done', '')}\n\n"
+                    "从「学习路径」里的第一个阶段开始就行；点开任意知识点可以看讲解、提问或记笔记。"
+                ),
+                "",
+                {
+                    "intent": "create_goal", "route_label": "学习路径已生成",
+                    "added_nodes": report["added_nodes"], "demo": is_demo,
+                    "undoable": False, "batch_id": result.get("batch_id", ""),
+                },
+            )
             summary = {
                 "goal_id": result["goal_id"],
                 "title": title,
@@ -1040,11 +1109,11 @@ class KnetHandler(BaseHTTPRequestHandler):
         except (TypeError, ValueError):
             count = 3
         if operator not in ("why", "how", "alt_fail", "custom"):
-            raise ValueError(f"未知扩散算子：{operator}")
+            raise ValueError(f"未知操作：{operator}")
         if not node_id:
             raise ValueError("node_id 不能为空")
         if goal_id == GLOBAL_SCOPE:
-            raise ValueError("全库模式用于浏览与单节点学习；请先创建或选择一个目标后再扩散")
+            raise ValueError("公共知识库用于浏览与单节点学习；请先新建或选择一个学习目标后再补充知识点")
         goal = self.server.db.get_goal(goal_id)
         if not goal:
             raise KeyError(f"目标不存在：{goal_id}")
@@ -1055,7 +1124,7 @@ class KnetHandler(BaseHTTPRequestHandler):
         _config, catalog, provider = self._provider_bundle()
         self.sse_start()
         try:
-            sse_stage_or_abort(self, "parse", f"读取节点「{context['node'].get('name')}」的上下文与先修关系…")
+            sse_stage_or_abort(self, "parse", f"正在查看「{context['node'].get('name')}」的相关内容…")
             sse_emit(self, "meta", {"goal_id": goal_id, "node_id": node_id, "operator": operator, "count": count})
             payload = provider.expand_node(
                 node=context["node"],
@@ -1071,7 +1140,7 @@ class KnetHandler(BaseHTTPRequestHandler):
                 on_delta=lambda text: sse_emit(self, "delta", {"text": text}),
                 on_stage=lambda step, message: sse_stage_or_abort(self, step, message),
             )
-            self.sse_stage("validate", "执行自环拦截、先修 DAG 无环校验与字段补全…")
+            self.sse_stage("validate", "正在检查补充内容与学习顺序…")
             report = self.server.engine.apply_expansion(goal_id, node_id, payload, operator)
             graph = self.server.engine.goal_graph(goal_id)
             goal = self.server.db.get_goal(goal_id)
@@ -1145,7 +1214,7 @@ class KnetHandler(BaseHTTPRequestHandler):
         self.sse_start()
         thinking_chunks: list[str] = []
         try:
-            sse_stage_or_abort(self, "context", "注入目标、节点定义、先修/关联、笔记与掌握状态…")
+            sse_stage_or_abort(self, "context", "正在整理相关背景…")
             chunks: list[str] = []
             for text in provider.chat(
                 messages,
@@ -1235,7 +1304,7 @@ class KnetHandler(BaseHTTPRequestHandler):
 
         self.sse_start()
         try:
-            sse_stage_or_abort(self, "context", "读取节点 cando、掌握状态与目标验收判据…")
+            sse_stage_or_abort(self, "context", "正在准备讲解内容…")
             cached = progress.get("study_guide_md", "")
             if cached and not regenerate:
                 self.sse_send("cached", {"cached": True})
@@ -1390,6 +1459,7 @@ def create_server(
     config_file = Path(config_path) if config_path else Path(os.environ.get("KNET_CONFIG_PATH") or DEFAULT_CONFIG_PATH)
     web_path = Path(web_dir).resolve() if web_dir else (root_path / "web" / "app").resolve()
     db = Database(db_file)
+    auto_backup_database(db)
     store = ConfigStore(config_file)
     engine = GraphEngine(root_path, db)
     return KnetHTTPServer((host, int(port)), KnetHandler, db=db, config_store=store, engine=engine, web_dir=web_path)

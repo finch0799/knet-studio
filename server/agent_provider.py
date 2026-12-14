@@ -120,6 +120,8 @@ class ConfigStore:
             key = str(payload.get("api_key") or "").strip()
             if key and "****" not in key and key != "__KEEP__":
                 current["api_key"] = key
+        if payload.get("clear_api_key"):
+            current["api_key"] = ""
         if "thinking_mode" in payload:
             mode = str(payload.get("thinking_mode") or "auto").lower()
             if mode not in THINKING_MODES:
@@ -770,12 +772,12 @@ class DemoProvider:
         if not self._thinking_enabled(subject):
             return []
         lines = [
-            f"先看清「{subject}」真正要交付什么，避免把学习方向当成目标。",
-            "再扫描基座 280 个知识点，优先找可以直接复用的既有能力，而不是重复造点。",
-            "最后按先修关系排序：先补会卡住当前动作的前置，再拆可验收的实操步骤。",
+            f"先判断「{subject}」是想学会一个东西，还是想做出一个东西，避免把两者混在一起。",
+            "再看用户当前基础，挑最必要的内容，先保证能动手做出一个小结果。",
+            "最后按学习顺序排列：先学不会就卡住的内容，再安排练习和小作品。",
         ]
         if goal:
-            lines.insert(1, "同时检查已有目标，避免和用户已经建过的路线重复。")
+            lines.insert(1, "同时检查是否已有相近目标，避免重复建一条一样的路线。")
         return lines
 
     # --------------------------------------------------------------- matching
@@ -882,7 +884,12 @@ class DemoProvider:
         )
         if broad and re.search(r"(学|了解|入门|研究|ai|人工智能|后端|前端|编程|数据分析|产品|设计)", lower):
             domain = self._guess_domain(text)
-            options = {
+            beginner_option = {
+                "title": "零基础做第一个网页",
+                "prompt": "从完全零基础开始，学会做一个能展示自我介绍的小网页，并发布到网上。",
+                "domain": "frontend",
+            }
+            domain_options = {
                 "ai-app": [
                     {"title": "做一个 RAG 客服助手", "prompt": "用产品文档和 FAQ 做知识库，回答引用来源，2 周内上线", "domain": "ai-app"},
                     {"title": "AI 拍照识菜小程序", "prompt": "拍照识别菜品并给出热量与做法，先支持 50 道菜", "domain": "ai-app"},
@@ -903,6 +910,7 @@ class DemoProvider:
                 {"title": "补齐目标岗位的核心能力", "prompt": f"围绕「{text}」拆出能力清单与验收项目", "domain": domain},
                 {"title": "完成一次端到端交付", "prompt": f"围绕「{text}」从需求到上线完整走一遍", "domain": domain},
             ]
+            options = [beginner_option] + list(domain_options)[:2]
             return {
                 "intent": "clarify_goal", "confidence": 0.92,
                 "reason": "目标只有学习方向，没有具体交付物",
@@ -962,7 +970,7 @@ class DemoProvider:
                 ],
             }
 
-        if re.search(r"(做一个|做个|搭建|上线|实现|开发|落地|完成|建一个|帮我做|设计一个|写一个)", text):
+        if re.search(r"(做一个|做个|搭建|上线|实现|开发|落地|完成|建一个|帮我做|设计一个|写一个|零基础|第一个网页)", text):
             return {
                 "intent": "create_goal", "confidence": 0.86,
                 "reason": "用户描述了明确的新交付目标",
@@ -978,6 +986,186 @@ class DemoProvider:
             "operator": "", "highlight_domain": "", "clarify_options": [],
             "confirm_actions": [],
             "fallback_actions": [{"action": "new_goal", "label": "把这个问题变成学习目标"}],
+        }
+
+    # ------------------------------------------------------------ beginner
+    @staticmethod
+    def _is_beginner_goal(text: str) -> bool:
+        text = text or ""
+        has_hint = re.search(
+            r"(零基础|完全不懂|什么都不懂|没写过?代码|不会写代码|编程入门|学编程|第一个网页|网页入门|第一次学|新手入门)",
+            text,
+        )
+        if not has_hint:
+            return False
+        has_delivery = re.search(
+            r"(上线|交付|拆分|微服务|高并发|系统设计|生产环境|监控告警|回滚|RAG|客服助手|小程序|数据看板|架构)",
+            text,
+        )
+        return not has_delivery
+
+    def _beginner_goal_payload(
+        self,
+        *,
+        title: str,
+        prompt: str,
+        background: str,
+        depth: str,
+        on_stage: Callable[[str, str], None] | None = None,
+        on_delta: Callable[[str], None] | None = None,
+    ) -> dict:
+        """零基础学习型目标的固定示例内容（示例模式，不调用大模型）。"""
+        core = (title or "零基础做第一个网页").strip()
+        self._stage(on_stage, "parse", "正在理解你的目标与当前基础…")
+        self._delta(on_delta, "目标类型：学习型（从零开始，做一个小作品）\n")
+        time.sleep(self.chunk_delay * 3)
+        self._stage(on_stage, "match", "正在整理最基础的入门内容…")
+        self._delta(on_delta, "准备内容：认识文件 → HTML → CSS → JavaScript → 小作品 → 发布\n")
+        time.sleep(self.chunk_delay * 3)
+        self._stage(on_stage, "generate", "正在生成学习阶段与练习…")
+
+        slug = hashlib.sha1(f"{title}|{prompt}|{background}".encode("utf-8")).hexdigest()[:6]
+        def nid(tag: str) -> str:
+            return f"fe.goal-{slug}-{tag}"
+
+        rows = [
+            {
+                "tag": "files", "name": "认识文件、文件夹和路径",
+                "summary": "网页就是一个文件。先学会在电脑上找到它、新建它，并用浏览器打开它。",
+                "why": "找不到文件、改错文件是新手最常见的卡点，先认识文件，后面写网页才不容易迷路。",
+                "cando": ["在你的电脑上新建一个文件夹，并在里面放一个文本文件", "用自己的话说出文件、文件夹和路径分别是什么"],
+                "prereq": [], "kind": "capability",
+            },
+            {
+                "tag": "html", "name": "HTML：网页的骨架",
+                "summary": "HTML 用标签告诉浏览器：哪里是标题，哪里是段落，哪里是图片。",
+                "why": "所有网页都从 HTML 开始；有了骨架，才能往上面加颜色和交互。",
+                "cando": ["新建 index.html，写出一段带标题和段落文字的网页", "用浏览器打开它，能看到你写的文字"],
+                "prereq": [("files", "hard", "先能新建和打开一个文件")], "kind": "capability",
+            },
+            {
+                "tag": "css", "name": "CSS：把网页变好看",
+                "summary": "CSS 负责颜色、大小和排版。HTML 管「有什么」，CSS 管「长什么样」。",
+                "why": "同样的文字，加上样式才像一个真正的网页，也更容易阅读。",
+                "cando": ["给页面加上一种背景色，并调整文字大小", "说出 HTML 和 CSS 各自负责什么"],
+                "prereq": [("html", "hard", "先有一个能打开的网页")], "kind": "capability",
+            },
+            {
+                "tag": "responsive", "name": "让网页在手机上也好看",
+                "summary": "同一份网页在电脑和手机上屏幕大小不同，需要用简单的布局规则让它自动适应。",
+                "why": "别人多半会用手机打开你的网页，不看手机就会变成一行行挤在一起的字。",
+                "cando": ["把浏览器窗口缩窄，检查文字是否还能看清", "用一条 CSS 规则让两栏内容在手机上变成一栏"],
+                "prereq": [("css", "hard", "先掌握了基本的样式")], "kind": "capability",
+            },
+            {
+                "tag": "js", "name": "JavaScript：让网页会动",
+                "summary": "JavaScript 让网页能响应你的操作，比如点按钮后出现一句新文字。",
+                "why": "网页不只是用来看的；加一点交互，你的第一个作品会更有成就感。",
+                "cando": ["做一个按钮，点击后在页面上显示一句新文字", "说出 JavaScript 让网页发生了什么变化"],
+                "prereq": [("html", "hard", "先有网页骨架才能操作页面内容")], "kind": "capability",
+            },
+            {
+                "tag": "help", "name": "卡住时怎么查错和求助",
+                "summary": "遇到报错很正常。先看清错误信息，再把它连同你试过的步骤一起说给别人听。",
+                "why": "会不会求助，决定了你遇到问题要卡十分钟还是一下午。",
+                "cando": ["遇到报错时，先抄下错误信息并搜索", "把卡住的步骤和截图发给别人，并说明你已经试过什么"],
+                "prereq": [("js", "soft", "做过一点交互之后更容易遇到真实问题")], "kind": "capability",
+            },
+            {
+                "tag": "project", "name": "做出你的第一个个人介绍页",
+                "summary": "把学到的 HTML、CSS 和 JavaScript 合起来，做一个只属于你的小网页。",
+                "why": "学完就忘是因为没有作品；做出一个能给别人看的东西，知识才真正属于你。",
+                "cando": ["完成一个包含标题、自我介绍和一张图的个人网页", "在手机上打开并确认排版不乱"],
+                "prereq": [("css", "hard", "需要基本的样式能力"), ("js", "hard", "需要能加一点交互"), ("responsive", "soft", "让手机上也好看")],
+                "kind": "capability",
+            },
+            {
+                "tag": "iterate", "name": "再迭代一次：加一个作品展示区",
+                "summary": "在第一版的基础上继续修改，看看「改一点、再看一次」是怎样让作品变好的。",
+                "why": "真正的学习发生在第一次做完之后：能改、敢改，才算学会。",
+                "cando": ["给个人网页加一个「我的作品」区块", "修改后刷新页面确认变化"],
+                "prereq": [("project", "hard", "先有第一版作品")], "kind": "capability",
+            },
+            {
+                "tag": "publish", "name": "把网页发布到网上",
+                "summary": "把本地文件变成别人点开链接就能看到的网页，你的作品就真的上线了。",
+                "why": "发布是把练习变成作品的最后一步，也能让你第一次体会到「做完一件事」的感觉。",
+                "cando": ["把网页发布到一个能分享的网址", "把链接发给朋友，确认对方能打开"],
+                "prereq": [("project", "hard", "先有一个完整的本地网页")], "kind": "capability",
+            },
+        ]
+        if depth == "quick":
+            selected = {"files", "html", "css", "project", "publish"}
+        elif depth == "deep":
+            selected = {row["tag"] for row in rows}
+        else:
+            selected = {row["tag"] for row in rows if row["tag"] != "iterate"}
+
+        new_nodes: list[dict] = []
+        for row in rows:
+            if row["tag"] not in selected:
+                continue
+            prereq = [
+                {"id": nid(parent), "strength": strength, "reason": reason}
+                for parent, strength, reason in row["prereq"]
+                if parent in selected
+            ]
+            new_nodes.append({
+                "id": nid(row["tag"]),
+                "name": row["name"],
+                "kind": row["kind"],
+                "layer": 2,
+                "domain": "frontend",
+                "depth": 3,
+                "level": 2,
+                "vol": "stable",
+                "summary": row["summary"],
+                "why": row["why"],
+                "cando": row["cando"],
+                "prereq": prereq,
+                "rel": [],
+            })
+
+        if depth == "quick":
+            stage_plan = [
+                ("S0", "认识网页", "先能打开一个自己写的网页", ["files", "html"]),
+                ("S1", "让网页好看", "给网页加上颜色和排版", ["css"]),
+                ("S2", "做出小作品", "把内容合起来做成一个个人页", ["project"]),
+                ("S3", "发布到网上", "得到一个能分享的网址", ["publish"]),
+            ]
+        else:
+            stage_plan = [
+                ("S0", "认识网页", "先能打开一个自己写的网页", ["files", "html"]),
+                ("S1", "让页面好看", "学会用 CSS 排版，并让手机上也能看", ["css", "responsive"]),
+                ("S2", "让页面会动", "加上一点 JavaScript，并知道卡住时怎么求助", ["js", "help"]),
+                ("S3", "做出小作品", "做出你的个人介绍页，并继续迭代一次", ["project", "iterate"]),
+                ("S4", "发布到网上", "得到一个能分享的网址", ["publish"]),
+            ]
+        steps = [
+            {
+                "code": code, "label": label, "goal": goal,
+                "nodes": [nid(tag) for tag in tags if tag in selected],
+            }
+            for code, label, goal, tags in stage_plan
+            if any(tag in selected for tag in tags)
+        ]
+
+        self._stage(on_stage, "validate", "正在检查学习顺序是否连贯…")
+        self._delta(on_delta, f"生成 {len(new_nodes)} 个知识点、{len(steps)} 个学习阶段，准备写入学习路径。\n")
+        time.sleep(self.chunk_delay * 3)
+        return {
+            "story": "从零开始，先认识网页，再用 HTML、CSS 和 JavaScript 做一个小作品，最后发布到网上。",
+            "done": "你能独立做出一个在电脑和手机上都能正常打开的个人介绍网页，并有一个可以分享的网址；"
+                    "能说出 HTML、CSS、JavaScript 各自负责什么。",
+            "non_goals": [
+                "不要求学完所有前端知识，先把第一个小作品做完",
+                "不引入框架和复杂工具，避免一开始就被环境问题卡住",
+                "不追求一次就完美，先做出来再慢慢改",
+            ],
+            "steps": steps,
+            "reused_nodes": [],
+            "new_nodes": new_nodes,
+            "new_edges": [],
         }
 
     # ------------------------------------------------------------ goal
@@ -997,6 +1185,11 @@ class DemoProvider:
         if on_thinking:
             for line in self._thinking_lines(title or prompt, goal=True):
                 on_thinking(line + "\n")
+        if self._is_beginner_goal(text):
+            return self._beginner_goal_payload(
+                title=title, prompt=prompt, background=user_background, depth=depth,
+                on_stage=on_stage, on_delta=on_delta,
+            )
         domain = self._guess_domain(text)
         depth_config = {
             "quick": (3, 6),
@@ -1469,9 +1662,8 @@ class DemoProvider:
             "",
             "### 一句话结论",
             "",
-            f"{node.get('summary') or name} 在目标「{goal_title}」中承担的是"
-            f"{'底层机制支撑' if int(node.get('layer', 2)) >= 3 else '可执行能力环节'}。"
-            f"掌握标准不是「看过」，而是能完成可验收动作。",
+            f"{str(node.get('summary') or name).rstrip('。.!！')}。在目标「{goal_title}」里，它是你需要掌握的一步。"
+            f"学懂的标准不是「看过」，而是能独立做完下面的小练习。",
             "",
             "### 为什么它在这里",
             "",
@@ -1480,13 +1672,14 @@ class DemoProvider:
         ]
         if prereq:
             lines += [
-                "### 先修检查",
+                "### 学之前先确认",
                 "",
                 "在继续之前，确认你已经能：",
                 "",
             ]
             for item in prereq[:4]:
-                lines.append(f"- `{item.get('id')}` {item.get('name', '')}（{item.get('strength', 'hard')}先修）")
+                strength = "必须先会" if item.get("strength", "hard") == "hard" else "会一点更好"
+                lines.append(f"- {item.get('name', '')}（{strength}）")
             lines.append("")
         if quick == "pitfall":
             lines += [
@@ -1516,25 +1709,25 @@ class DemoProvider:
             ]
         else:
             lines += [
-                "### 最小落地路径",
+                "### 可以这样开始",
                 "",
-                f"1. 用一句话写清「{name}」在「{goal_title}」中的输入、输出与失败信号；",
-                f"2. 找到它依赖的先修（{'、'.join(p.get('id', '') for p in prereq[:3]) or '当前无硬先修'}），先补最短缺口；",
-                "3. 做一个最小闭环，只保留必要步骤，记录真实日志；",
-                "4. 用下面的验收动作自测，未通过就回到第 2 步；",
-                "5. 把结论写回笔记，并标注仍不确定的边界。",
+                f"1. 用一句话写下「{name}」在你的目标里解决什么问题；",
+                f"2. 先看它需要哪些前置（{'、'.join(p.get('name', '') for p in prereq[:3]) or '不需要前置，可以直接开始'}），把缺的先补上；",
+                "3. 做一个小练习，只做最必要的一步，先让它跑起来；",
+                "4. 对照下面的「学会的标准」检查，没通过就回到第 2 步；",
+                "5. 把结论写进笔记，下次遇到可以直接翻。",
                 "",
             ]
         if cando:
-            lines += ["### 验收动作", ""]
+            lines += ["### 学会的标准（照着做）", ""]
             for item in cando[:5]:
                 lines.append(f"- [ ] {item}")
             lines.append("")
         if dependents:
             lines += [
-                "### 学会后会解锁",
+                "### 学会后可以接着学",
                 "",
-                "、".join(f"`{d.get('id')}` {d.get('name', '')}" for d in dependents[:5]),
+                "、".join(f"{d.get('name', '')}" for d in dependents[:5]),
                 "",
             ]
         if question:
@@ -1543,15 +1736,14 @@ class DemoProvider:
                 "",
                 f"你问：“{question}”。",
                 "",
-                f"直接回答：先把「{name}」当成一个**有边界的工具**，"
-                "明确它在什么输入下可靠、什么情况下必须降级；然后用一个真实样例验证，"
-                "不要用玩具数据得出「已经掌握」的结论。",
+                f"先用一句话回答：先弄清「{name}」在解决什么问题、什么时候用、什么时候不用；"
+                "再拿一个小例子试一试，能复述并做对，才算真的学会。",
                 "",
             ]
         lines += [
             "---",
             "",
-            f"下一步：在「学习」Tab 勾选你能做到的验收项；做不到的，点「以此为起点继续扩散」补先修。",
+            "下一步：在「学懂它」里勾选你能做到的标准；做不到的，点「还要先学什么？」补充先学内容。",
         ]
         yield from self._stream_markdown("\n".join(lines), on_delta)
 
@@ -1589,17 +1781,17 @@ class DemoProvider:
             "",
             "### 先给结论",
             "",
-            "你不需要先「学完所有基础」再开始。更有效的做法是把目标压成一个 2 周内可验收的最小闭环，"
-            "只补会阻塞这个闭环的先修。",
+            "不用先把所有基础学完再开始。选一个你真正想做成的小东西，边做边补最必要的基础，"
+            "学得更快，也更不容易放弃。",
             "",
             "### 建议的下一步",
             "",
-            "1. **写清交付物**：一句话说明最终给谁用、解决什么问题、如何判断成功；",
-            "2. **选一个最小场景**：只覆盖主链路，暂时不做边缘功能；",
-            "3. **建立验收基线**：准备 3 条真实输入和 1 条异常输入；",
-            "4. **让系统推荐下一站**：从当前目标最早未完成阶段里，先做硬先修已就绪的节点。",
+            "1. **说清你想做成什么**：一句话说明做给谁、用来做什么；",
+            "2. **先做最小版本**：只保留一两个最必要的功能，先让它跑起来；",
+            "3. **每学一点就检查一次**：写一句「我做到了什么」，比看完多少教程更可靠；",
+            "4. **需要帮助时直接问**：把你卡住的步骤和看到的报错贴给我。",
             "",
-            "如果你愿意，我可以直接把这个方向拆成一个可执行目标树。",
+            "如果你愿意，我可以直接把这个方向拆成一条可照着学的路径。",
         ]
         yield from self._stream_markdown("\n".join(lines), on_delta)
 
@@ -1617,6 +1809,46 @@ class DemoProvider:
         goal_title = goal.get("title", "")
         cando = node.get("cando") or []
         custom = (progress or {}).get("custom_cando") or []
+        goal_text = f"{goal_title} {goal.get('prompt', '')}"
+        if re.search(r"(零基础|学编程|什么都不懂|没写过?代码|第一个网页|新手入门)", goal_text):
+            lines = [
+                f"# {name} · 学习卡",
+                "",
+                f"> 目标：{goal_title}",
+                "",
+                "## 它是什么（用大白话说）",
+                "",
+                f"{node.get('summary') or name}",
+                "",
+                f"**为什么需要学它**：{node.get('why') or '它是继续往下学的基础。'}",
+                "",
+                "## 跟着做",
+                "",
+            ]
+            for index, item in enumerate(cando, 1):
+                lines.append(f"{index}. {item}")
+            lines += [
+                f"{len(cando) + 1}. 做完后，用自己的话把「{name}」讲给一个朋友听；讲不清的地方回到上面再看一遍。",
+                "",
+                "## 容易卡住的地方",
+                "",
+                "- **看着懂、动手就不会**：这很正常。把例子亲手敲一遍，哪怕照着抄，也比只看强。",
+                "- **报错了不知道怎么办**：先抄下完整的报错信息，再搜索；把报错和截图发出来求助会更快。",
+                "- **一次想学太多**：先只完成上面的一个练习，做完了再学下一步。",
+                "",
+                "## 自测",
+                "",
+                f"1. 用一句大白话说明「{name}」是什么、用来做什么。",
+                f"2. 不看答案，独立完成一次「{(cando[0] if cando else '动手试一试')}」。",
+                "3. 如果让你把这个知识点教给刚入门的朋友，你会怎么举例？",
+                "",
+                "> 示例模式的学习卡由本地模板生成，仅供体验；接入真实 AI 后会结合你的情况讲得更细。",
+                "",
+            ]
+            if custom:
+                lines += ["## 你补充的验收项", ""] + [f"- [ ] {item}" for item in custom] + [""]
+            yield from self._stream_markdown("\n".join(lines), on_delta)
+            return
         lines = [
             f"# {name} · 学习卡",
             "",
@@ -1635,7 +1867,7 @@ class DemoProvider:
             "## 最小实战步骤",
             "",
             f"1. **对齐目标**：写出「{name}」在当前目标中的输入、输出与失败信号。",
-            "2. **补最短先修**：只补阻塞当前动作的那一个先修，不要展开成无限学习。",
+            "2. **补最必要的基础**：只补会卡住当前这一步的内容，不要展开成无限学习。",
             "3. **跑最小闭环**：用 3 条真实样例跑通，保留日志与中间结果。",
             "4. **制造一次失败**：构造边界输入，观察系统如何失败，记录根因。",
             "5. **建立验收**：把下面的 cando 变成可重复执行的检查。",
@@ -1674,7 +1906,7 @@ class DemoProvider:
         return {
             "ok": True,
             "latency_ms": 1,
-            "message": "Demo 离线模式可用：基于基座 280 节点做关键词复用与启发式扩散，无需 API Key。",
+            "message": "示例模式可用：基于知识库做关键词匹配和模板生成，无需 API Key（不是真 AI 回答）。",
         }
 
 
@@ -1696,4 +1928,3 @@ def provider_model(provider, config: dict) -> str:
     if isinstance(provider, DemoProvider):
         return "demo-heuristic-v1"
     return str(getattr(provider, "model", "") or config.get("model") or "")
-

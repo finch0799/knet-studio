@@ -21,8 +21,12 @@ const state = {
   view: "tree",
   scope: "goal",
   treeDepthPref: 1,
+  treeView: ["list", "canvas"].includes(localStorage.getItem("knet.treeView"))
+    ? localStorage.getItem("knet.treeView") : "list",
   theme: localStorage.getItem("knet.theme") || "dark",
   newDepth: "standard",
+  settingsService: "deepseek",
+  demo: true,
   goalStreaming: false,
   goalRefreshTimer: null,
   searchResults: [],
@@ -33,6 +37,12 @@ let canvas = null;
 let workbench = null;
 
 const EXAMPLES = {
+  web: {
+    title: "零基础做第一个网页",
+    prompt: "从完全零基础开始，学会做一个能展示自我介绍的小网页，并发布到网上。",
+    background: "完全零基础，没写过代码。",
+    depth: "quick",
+  },
   rag: {
     title: "上线一个带 RAG 的客服助手",
     prompt: "用公司产品文档和 FAQ 做知识库，回答必须引用来源，不能编造；先支持网页端，2 周内上线，日活 500 以内。",
@@ -53,6 +63,181 @@ const EXAMPLES = {
   },
 };
 
+const BEGINNER_EXAMPLE = {
+  title: "零基础做第一个网页",
+  prompt: "从完全零基础开始，学会做一个能展示自我介绍的小网页，并发布到网上。",
+  background: "完全零基础，没写过代码。",
+  depth: "quick",
+  steps: [
+    {
+      code: "S0", label: "认识网页", goal: "先能打开一个自己写的网页",
+      items: [
+        { name: "认识文件、文件夹和路径", summary: "网页就是一个文件。先学会在电脑上找到它、新建它，并用浏览器打开它。" },
+        { name: "HTML：网页的骨架", summary: "HTML 用标签告诉浏览器：哪里是标题，哪里是段落，哪里是图片。" },
+      ],
+    },
+    {
+      code: "S1", label: "让网页好看", goal: "给网页加上颜色和排版",
+      items: [
+        { name: "CSS：把网页变好看", summary: "CSS 负责颜色、大小和排版。HTML 管「有什么」，CSS 管「长什么样」。" },
+      ],
+    },
+    {
+      code: "S2", label: "做出小作品", goal: "把内容合起来做成一个个人页",
+      items: [
+        { name: "做出你的第一个个人介绍页", summary: "把学到的 HTML、CSS 和 JavaScript 合起来，做一个只属于你的小网页。" },
+      ],
+    },
+    {
+      code: "S3", label: "发布到网上", goal: "得到一个能分享的网址",
+      items: [
+        { name: "把网页发布到网上", summary: "把本地文件变成别人点开链接就能看到的网页，你的作品就真的上线了。" },
+      ],
+    },
+  ],
+};
+
+const AI_SERVICES = {
+  deepseek: {
+    label: "DeepSeek",
+    provider: "openai",
+    base_url: "https://api.deepseek.com/v1",
+    model: "deepseek-chat",
+    link: "https://platform.deepseek.com/api_keys",
+    linkLabel: "打开 DeepSeek 控制台（创建 API Key）",
+    title: "3 步接入 DeepSeek（新手推荐）",
+    steps: [
+      "先打开 <a href=\"https://platform.deepseek.com/api_keys\" target=\"_blank\" rel=\"noopener\">platform.deepseek.com</a>，注册并登录（可用手机号注册）。",
+      "在左侧找到「API Keys」→「创建 API Key」，复制那串以 <code>sk-</code> 开头的字符。",
+      "回到这里，把 Key 粘贴到下面，然后点「测试并保存」。",
+    ],
+    cost: "按使用量付费，学习用途一次通常只要几分钱；具体价格以官网为准。",
+    needsKey: true,
+  },
+  openai: {
+    label: "OpenAI",
+    provider: "openai",
+    base_url: "https://api.openai.com/v1",
+    model: "gpt-4o-mini",
+    link: "https://platform.openai.com/api-keys",
+    linkLabel: "打开 OpenAI 控制台（创建 API Key）",
+    title: "接入 OpenAI",
+    steps: [
+      "打开 <a href=\"https://platform.openai.com/api-keys\" target=\"_blank\" rel=\"noopener\">platform.openai.com</a> 并登录。",
+      "点「Create new secret key」，复制生成的 Key。",
+      "把 Key 粘贴到下面，点「测试并保存」。",
+    ],
+    cost: "按使用量付费；需要海外网络与支付方式。",
+    needsKey: true,
+  },
+  anthropic: {
+    label: "Claude",
+    provider: "anthropic",
+    base_url: "https://api.anthropic.com",
+    model: "claude-3-5-sonnet-latest",
+    link: "https://console.anthropic.com/settings/keys",
+    linkLabel: "打开 Anthropic 控制台（创建 API Key）",
+    title: "接入 Claude（Anthropic）",
+    steps: [
+      "打开 <a href=\"https://console.anthropic.com/settings/keys\" target=\"_blank\" rel=\"noopener\">console.anthropic.com</a> 并登录。",
+      "点「Create Key」，复制生成的 Key。",
+      "把 Key 粘贴到下面，点「测试并保存」。",
+    ],
+    cost: "按使用量付费；需要海外网络与支付方式。",
+    needsKey: true,
+  },
+  ollama: {
+    label: "本地 Ollama",
+    provider: "openai",
+    base_url: "http://localhost:11434/v1",
+    model: "qwen2.5:7b",
+    link: "https://ollama.com/download",
+    linkLabel: "打开 Ollama 下载页",
+    title: "在电脑上运行本地模型",
+    steps: [
+      "先安装 Ollama（<a href=\"https://ollama.com/download\" target=\"_blank\" rel=\"noopener\">ollama.com/download</a>）。",
+      "安装后打开命令行，运行 <code>ollama pull qwen2.5:7b</code> 下载模型。",
+      "回到这里点「测试并保存」；如果连不上，说明 Ollama 还没启动。",
+    ],
+    cost: "本地运行不收费，但会占用电脑内存和磁盘，首次下载需要一些时间。",
+    needsKey: false,
+  },
+  custom: {
+    label: "其他兼容服务",
+    provider: "openai",
+    base_url: "",
+    model: "",
+    link: "",
+    linkLabel: "",
+    title: "使用你自己的接口",
+    steps: [
+      "展开下面的「高级设置」，填入接口地址和模型名称。",
+      "如果服务商给了 Key，把 Key 粘贴到下面。",
+      "点「测试并保存」。",
+    ],
+    cost: "请确认接口地址可访问、Key 有效；不熟悉的参数保持默认即可。",
+    needsKey: true,
+  },
+  demo: {
+    label: "示例模式",
+    provider: "demo",
+    base_url: "",
+    model: "",
+    link: "",
+    linkLabel: "",
+    title: "先用示例模式体验",
+    steps: [
+      "不用配置任何东西，点下面「测试并保存」即可。",
+      "示例模式的内容由本地模板生成，<b>不是真 AI 回答</b>；适合先熟悉界面。",
+      "想让它真正按你的情况生成学习路径时，再回来选一个 AI 服务。",
+    ],
+    cost: "",
+    needsKey: false,
+  },
+};
+
+const ONBOARDING_SLIDES = [
+  {
+    title: "这是一张「从目标出发」的学习地图",
+    sub: "不用先学完所有基础，只要说清你想学什么或想做成什么。",
+    html: `
+      <div class="ob-visual">
+        <div class="ob-chip">🎯 说一个目标</div><span class="ob-arrow">→</span>
+        <div class="ob-chip">🧭 得到学习路径</div><span class="ob-arrow">→</span>
+        <div class="ob-chip accent">📖 点开第一个知识点</div>
+      </div>
+      <p>knet 会把一个大目标拆成<strong>按顺序学的小知识点</strong>，每个知识点都告诉你：是什么、为什么重要、学会的标准是什么。</p>
+      <p>你可以只看自己的学习路径，也可以随时点「知识地图」浏览全部内容。</p>`,
+  },
+  {
+    title: "怎么用：三步就够",
+    sub: "所有复杂设置都可以先不管。",
+    html: `
+      <ol class="ob-list">
+        <li><b>点「＋ 新建目标」</b>，用大白话写下你想学什么、想做成什么。<span>不知道写什么？点示例也行。</span></li>
+        <li><b>看「学习路径」</b>，按阶段从上到下学；旁边「清单 / 图解」可以切换看法。<span>推荐新手用清单。</span></li>
+        <li><b>点开一个知识点</b>，在右侧看「学懂它」；不懂就切到「提问」，学会就标「已会」。</li>
+      </ol>
+      <p class="ob-note">右下角的「示例模式」表示现在没有接入真 AI，内容由本地模板生成；想接入真 AI 时点右上角的模型按钮。</p>`,
+  },
+  {
+    title: "选一个开始方式",
+    sub: "之后随时可以从右上角「更多 → 新手引导」再看一遍。",
+    html: `
+      <div class="ob-start-grid">
+        <button type="button" class="ob-start-card" data-ob-action="example-web">
+          <b>我是零基础，先看示例</b>
+          <small>「零基础做第一个网页」：认识 HTML、CSS，做出并发布一个小网页。</small>
+        </button>
+        <button type="button" class="ob-start-card" data-ob-action="new">
+          <b>我有自己的目标</b>
+          <small>用一句话写下你想学什么或想做成什么，我来拆成学习路径。</small>
+        </button>
+      </div>
+      <button type="button" class="ob-browse" data-ob-action="browse">先自己逛逛学习地图 →</button>`,
+  },
+];
+
 // ===========================================================================
 // Boot
 // ===========================================================================
@@ -68,7 +253,11 @@ async function boot() {
   bindSearch();
   bindTreebar();
   bindSettingsModal();
+  bindGoalModal();
   bindEditModals();
+  bindOnboarding();
+  bindMobileNotice();
+  bindRouteList();
   applyTheme(state.theme);
   window.addEventListener("resize", () => canvas.resize());
 
@@ -83,7 +272,7 @@ async function boot() {
     state.config = configResult.value;
     workbench.setThinkingMode(state.config.thinking_mode || "auto");
   }
-  else notify("读取 Agent 配置失败：" + configResult.reason.message, "error");
+  else notify("读取 AI 配置失败：" + configResult.reason.message, "error");
   if (goalsResult.status === "fulfilled") state.goals = goalsResult.value.goals || [];
   else notify("读取目标列表失败：" + goalsResult.reason.message, "error");
   if (graphResult.status === "fulfilled") state.baseGraph = graphResult.value;
@@ -102,6 +291,9 @@ async function boot() {
   } else {
     await loadBaseGraph();
   }
+  applyTreeViewMode();
+  maybeShowOnboarding();
+  maybeShowMobileNotice();
 }
 
 function initCanvas() {
@@ -163,9 +355,9 @@ function refreshNodeDock(id = canvas?.state?.sel) {
   const actions = graphMode
     ? `<button data-dock-action="tree">🌳 展开学习树</button>
        ${state.goal && !state.goal.isGlobal
-         ? '<button data-dock-action="why">✨ 补前置</button>'
-         : '<button data-dock-action="plan">🎯 规划路线</button>'}`
-    : `${atRoot ? "" : '<button data-dock-action="tree">🔍 只看此节点树</button>'}
+         ? '<button data-dock-action="why">✨ 补充先学内容</button>'
+         : '<button data-dock-action="plan">🎯 以此新建目标</button>'}`
+    : `${atRoot ? "" : '<button data-dock-action="tree">🔍 只看这个知识点</button>'}
        ${treeItem && treeItem.hasChildren ? `<button data-dock-action="branch">${treeItem.collapsed ? "📂 展开" : "📂 收起"}分支</button>` : ""}`;
   dock.innerHTML = `<span class="dock-name" title="${escapeHtml(node.name)}">${escapeHtml(node.name)}</span>
     ${actions}
@@ -216,6 +408,7 @@ async function quickSetStatus(nodeId, status) {
       updateTopStats();
       updateFromCanvas(canvas.getViewState());
       renderGoalSelect();
+      renderRouteList();
     }
     notify(`已标记为「${STATUS_TEXT[status] || status}」`, "success");
   } catch (error) {
@@ -248,19 +441,19 @@ function openContextMenu(event, target) {
     const status = (node._progress && node._progress.status) || "unstarted";
     const inTarget = state.goal && !state.goal.isGlobal;
     const external = inTarget && node._in_goal === false;
-    html += contextHeader(node.name, `${domain}${node.layer != null ? ` · L${node.layer}` : ""}`);
+    html += contextHeader(node.name, `${domain}`);
     html += contextButton("study", "📖 学懂它", `data-node-id="${escapeHtml(node.id)}"`);
-    html += contextButton("ask", "💬 问 AI：用大白话讲懂", `data-node-id="${escapeHtml(node.id)}"`);
+    html += contextButton("ask", "💬 让助手用大白话讲讲", `data-node-id="${escapeHtml(node.id)}"`);
     html += contextButton("note", "📝 记笔记", `data-node-id="${escapeHtml(node.id)}"`);
     html += '<div class="ctx-sep"></div>';
     html += contextButton("tree", "🌳 以它为起点展开学习树", `data-node-id="${escapeHtml(node.id)}"`);
     if (inTarget) {
-      html += contextButton("why", "⬅ 补前置基础", `data-node-id="${escapeHtml(node.id)}"`);
-      html += contextButton("how", "➡ 拆实操步骤", `data-node-id="${escapeHtml(node.id)}"`);
+      html += contextButton("why", "⬅ 补充要先学的", `data-node-id="${escapeHtml(node.id)}"`);
+      html += contextButton("how", "➡ 拆成具体步骤", `data-node-id="${escapeHtml(node.id)}"`);
     } else {
-      html += contextButton("plan", "🎯 以它规划学习路线", `data-node-id="${escapeHtml(node.id)}"`);
+      html += contextButton("plan", "🎯 以此新建学习目标", `data-node-id="${escapeHtml(node.id)}"`);
     }
-    if (isGraph) html += contextButton("path", "📍 两点寻路（选终点看路径）", `data-node-id="${escapeHtml(node.id)}"`);
+    if (isGraph) html += contextButton("path", "📍 找两个知识点的连接", `data-node-id="${escapeHtml(node.id)}"`);
     if (external) html += contextButton("attach", "＋ 加入当前目标", `data-node-id="${escapeHtml(node.id)}"`);
     html += '<div class="ctx-sep"></div><div class="ctx-tags">';
     html += Object.entries(STATUS_TEXT).map(([key, label]) =>
@@ -275,21 +468,21 @@ function openContextMenu(event, target) {
     const item = target.item;
     html += contextHeader(item.label || "学习阶段", "学习阶段");
     html += contextButton("stage-toggle", "📂 展开 / 收起此阶段", `data-stage-key="${escapeHtml(item.key)}"`);
-    html += contextButton("stage-focus", "🎯 聚焦本阶段第一个未学节点", `data-stage-key="${escapeHtml(item.key)}"`);
-    html += contextButton("stage-ask", "💬 问 AI：这一阶段怎么学最省力？", `data-stage-key="${escapeHtml(item.key)}"`);
+    html += contextButton("stage-focus", "🎯 学这个阶段的第一个未学知识点", `data-stage-key="${escapeHtml(item.key)}"`);
+    html += contextButton("stage-ask", "💬 问问这一阶段怎么学最省力", `data-stage-key="${escapeHtml(item.key)}"`);
   } else {
-    html += contextHeader(isGraph ? "知识全景" : "学习路线", "画布操作");
+    html += contextHeader(isGraph ? "知识地图" : "学习路径", "画布操作");
     html += contextButton("center", "⌖ 居中适配视图");
     if (isGraph) {
-      html += contextButton("switch-tree", "🕸 切换为学习路线");
+      html += contextButton("switch-tree", "🕸 切换为学习路径");
       html += contextButton("toggle-rel", "✨ 显示/隐藏横向关联线");
       if (canvas.hasPinned()) html += contextButton("unpin", "↺ 恢复自动排布");
     } else {
-      html += contextButton("depth-1", "📁 仅看阶段");
-      html += contextButton("depth-2", "📂 展开节点");
+      html += contextButton("depth-1", "📁 只看阶段");
+      html += contextButton("depth-2", "📂 展开知识点");
       html += contextButton("depth-99", "🌳 全部展开");
       if (state.goal && !state.goal.isGlobal && !canvas.isTreeRoot("ANCHOR:" + state.goal.id)) {
-        html += contextButton("home", "🏠 回到目标主树");
+        html += contextButton("home", "🏠 回到目标主路径");
       }
     }
     html += '<div class="ctx-sep"></div>';
@@ -328,7 +521,7 @@ async function handleContextAction(action, button) {
     await focusWorkbench(nodeId, "chat");
     workbench.expandNode("how");
   } else if (action === "plan" && node) {
-    workbench.createGoal(`学习并落地「${node.name}」`, `围绕「${node.name}」建立一条可验收的学习路线。`);
+    workbench.createGoal(`学会「${node.name}」`, `围绕「${node.name}」生成一条从零开始的学习路径。`);
   } else if (action === "path") {
     canvas.selectNode(nodeId, { center: false });
     canvas.startPathFrom(nodeId);
@@ -362,6 +555,7 @@ async function handleContextAction(action, button) {
       || (state.goal && state.goal.id) || "A1";
     canvas.openTree("ANCHOR:" + anchorId, { smartInitial: true });
     updateViewButtons();
+    applyTreeViewMode();
     scheduleCanvasResize(true);
   } else if (action === "toggle-rel") canvas.toggleEdge("rel");
   else if (action === "unpin") canvas.unpinAll();
@@ -370,6 +564,7 @@ async function handleContextAction(action, button) {
     state.view = "tree";
     canvas.openTree("ANCHOR:" + state.goal.id, { smartInitial: true });
     updateViewButtons();
+    applyTreeViewMode();
     scheduleCanvasResize(true);
   } else if (action === "theme") applyTheme(document.body.classList.contains("light") ? "dark" : "light");
 }
@@ -393,7 +588,7 @@ function bindCanvasInteractions() {
       }
     } else if (action === "plan") {
       const node = nodeFor(id);
-      if (node) workbench.createGoal(`学习并落地「${node.name}」`, `围绕「${node.name}」建立一条可验收的学习路线。`);
+      if (node) workbench.createGoal(`学会「${node.name}」`, `围绕「${node.name}」生成一条从零开始的学习路径。`);
     }
   });
   cv?.addEventListener("contextmenu", event => {
@@ -450,6 +645,7 @@ function initWorkbench() {
         renderGoalSelect();
         workbench.updateGraph(state.graph);
         scheduleGoalRefresh();
+        renderRouteList();
       }
     },
     onGraphRefresh: (graph, meta) => handleGraphRefresh(graph, meta),
@@ -482,8 +678,8 @@ function initWorkbench() {
     onCreateGoalFromNode: (node) => {
       if (!node) return;
       workbench.createGoal(
-        `学习并落地「${node.name}」`,
-        `从${node._origin === "agent" ? "当前目标节点" : "全库节点"} ${node.id}（${node.name}）出发，补全它在真实项目中的先修、落地步骤与验收标准。`,
+        `学会「${node.name}」`,
+        `围绕知识点「${node.name}」生成一条从零开始的学习路径，包含先学什么和动手练习。`,
       );
     },
     onFlags: (nodeId, flags) => {
@@ -499,6 +695,7 @@ function initWorkbench() {
       if (config) state.config = config;
       renderAgentStatus();
     },
+    onOpenSettings: () => openSettings(),
     notify: (message, kind) => notify(message, kind),
   });
   bindWorkbenchResizer();
@@ -571,6 +768,8 @@ async function loadGoal(goalId) {
   updateScopeButtons();
   scheduleCanvasResize(true);
   updateFromCanvas(canvas.getViewState());
+  applyTreeViewMode();
+  renderRouteList();
 }
 
 function globalGoal(graph = null) {
@@ -581,9 +780,9 @@ function globalGoal(graph = null) {
     isGlobal: true,
     prompt: "浏览并学习共享基座中的 280 个知识节点",
     story: "以全库 280 节点作为共享知识基座，先建立全局认知，再把单个节点挂到自己的目标树上。",
-    done: "能解释所选节点的核心机制、先修与可验收动作，并决定是否把它纳入一个具体目标。",
+    done: "能用自己的话说清所选知识点是什么、为什么重要、要先学什么，以及接下来怎么练。",
     non_goals: [
-      "全库模式不直接扩散新节点，扩散请先创建或选择一个目标",
+      "公共知识库不直接补充新知识点，需要先新建或选择一个学习目标",
       "不把全库浏览记录冒充成某个目标的完成进度",
     ],
     steps: [],
@@ -616,6 +815,7 @@ async function loadBaseGraph() {
   updateViewButtons();
   updateScopeButtons();
   scheduleCanvasResize(true);
+  applyTreeViewMode();
 }
 
 async function handleGraphRefresh(graph, meta) {
@@ -639,6 +839,7 @@ async function handleGraphRefresh(graph, meta) {
     canvas.fitCurrent(true);
   }
   scheduleGoalRefresh();
+  renderRouteList();
 }
 
 function applyWorkspaceGraph(goalId, graph, meta = {}) {
@@ -663,6 +864,7 @@ function applyWorkspaceGraph(goalId, graph, meta = {}) {
     else canvas.fitCurrent(true);
   }
   scheduleGoalRefresh();
+  renderRouteList();
 }
 
 function scheduleGoalRefresh() {
@@ -689,6 +891,8 @@ function bindTopbar() {
       canvas.openTree("ANCHOR:" + state.goal.id, { smartInitial: true });
       workbench.setNode(null, state.graph);
       updateViewButtons();
+      applyTreeViewMode();
+      renderRouteList();
       scheduleCanvasResize(true);
     } else {
       state.view = "graph";
@@ -696,6 +900,7 @@ function bindTopbar() {
       canvas.fit();
       workbench.setNode(null, state.graph);
       updateViewButtons();
+      applyTreeViewMode();
       scheduleCanvasResize(true);
     }
   });
@@ -710,6 +915,8 @@ function bindTopbar() {
     }
     workbench.setNode(null, state.graph);
     updateViewButtons();
+    applyTreeViewMode();
+    renderRouteList();
     scheduleCanvasResize(true);
   });
   $("#btn-view-graph")?.addEventListener("click", () => {
@@ -718,7 +925,20 @@ function bindTopbar() {
     canvas.fit();
     workbench.setNode(null, state.graph);
     updateViewButtons();
+    applyTreeViewMode();
     scheduleCanvasResize(true);
+  });
+  $("#btn-new-goal")?.addEventListener("click", () => {
+    closeAllPopovers();
+    openGoalModal();
+  });
+  $("#btn-onboarding")?.addEventListener("click", () => {
+    closeAllPopovers();
+    openOnboarding();
+  });
+  $("#btn-data-location")?.addEventListener("click", () => {
+    closeAllPopovers();
+    showDataLocation();
   });
   $("#workspace-btn")?.addEventListener("click", event => {
     event.stopPropagation();
@@ -877,7 +1097,7 @@ function updatePanelButton() {
   const handle = $("#wb-handle");
   if (handle) {
     handle.textContent = workbench && workbench.collapsed ? "‹" : "›";
-    handle.title = workbench && workbench.collapsed ? "展开右侧 Agent 对话" : "收起右侧 Agent 对话";
+    handle.title = workbench && workbench.collapsed ? "展开右侧学习助手" : "收起右侧学习助手";
   }
   $("#work")?.classList.toggle("wb-collapsed", !!workbench?.collapsed);
 }
@@ -901,7 +1121,7 @@ function updateTopStats() {
     element.textContent = `${stats.node_count || 0} 节点 · 已掌握 ${stats.mastered_count || 0}/${stats.node_count || 0} (${Math.round(stats.progress_pct || 0)}%)`;
   } else if (state.graph) {
     const stats = state.graph.stats || {};
-    element.textContent = `${stats.nodes || state.graph.nodes.length} 节点 · ${stats.prereq_edges || 0} 先修 · ${stats.rel_edges || 0} 关联`;
+    element.textContent = `${stats.nodes || state.graph.nodes.length} 个知识点 · ${stats.prereq_edges || 0} 条先学关系 · ${stats.rel_edges || 0} 条相关关系`;
   }
 }
 
@@ -915,8 +1135,8 @@ function renderGoalSelect() {
   let shortTitle = current ? String(current.title || "当前目标") : "";
   if (shortTitle.length > 18) shortTitle = shortTitle.slice(0, 17) + "…";
   const pct = current ? Math.round((current.stats || {}).progress_pct || 0) : 0;
-  label.textContent = current ? `🎯 ${shortTitle} · ${pct}%` : "🗺 探索知识库";
-  button.title = current ? `当前学习计划：${current.title} · ${pct}%` : "浏览公共知识库，或切换学习计划";
+  label.textContent = current ? `🎯 ${shortTitle} · ${pct}%` : "📚 选择学习目标";
+  button.title = current ? `当前学习目标：${current.title} · ${pct}%` : "切换学习目标，或浏览公共知识库";
   const wasOpen = menu.classList.contains("open");
   const goalRows = state.goals.map(goal => {
     const stats = goal.stats || {};
@@ -929,14 +1149,27 @@ function renderGoalSelect() {
       </button>`;
   }).join("");
   menu.innerHTML = `
-    <div class="workspace-section-title">我的学习计划</div>
-    ${goalRows || '<div class="workspace-empty">还没有学习计划——在右侧直接告诉 AI 你想做什么，就会自动出现在这里。</div>'}
+    <div class="workspace-section-title">我的学习目标</div>
+    ${goalRows || '<div class="workspace-empty">还没有学习目标。点上面的「＋ 新建目标」，或在右侧直接说你想学什么。</div>'}
     <div class="pop-sep"></div>
     <div class="workspace-section-title">公共知识库</div>
     <button class="workspace-item ${currentId ? "" : "active"}" data-workspace-id="">
       <span class="ws-icon">✨</span>
       <span class="ws-copy"><b>全部 ${state.baseGraph ? state.baseGraph.nodes.length : 280} 个基础知识</b><small>可自由浏览、搜索与提问</small></span>
       ${currentId ? "" : '<span class="ws-check">✓</span>'}
+    </button>
+    <div class="pop-sep"></div>
+    <button class="workspace-item" data-workspace-action="new-goal">
+      <span class="ws-icon">＋</span>
+      <span class="ws-copy"><b>新建学习目标</b><small>用大白话说你想学什么</small></span>
+    </button>
+    <button class="workspace-item" data-workspace-action="backup">
+      <span class="ws-icon">💾</span>
+      <span class="ws-copy"><b>备份学习数据</b><small>导出全部目标、笔记与进度</small></span>
+    </button>
+    <button class="workspace-item" data-workspace-action="restore">
+      <span class="ws-icon">📥</span>
+      <span class="ws-copy"><b>恢复备份</b><small>从之前导出的文件恢复</small></span>
     </button>`;
   menu.classList.toggle("open", wasOpen);
   menu.querySelectorAll("[data-workspace-id]").forEach(item => {
@@ -949,6 +1182,19 @@ function renderGoalSelect() {
         else if (id !== state.activeGoalId) await loadGoal(id);
       } catch (error) {
         notify(error.message, "error");
+      }
+    });
+  });
+  menu.querySelectorAll("[data-workspace-action]").forEach(item => {
+    item.addEventListener("click", () => {
+      const action = item.dataset.workspaceAction;
+      menu.classList.remove("open");
+      button.setAttribute("aria-expanded", "false");
+      if (action === "new-goal") openGoalModal();
+      else if (action === "backup") exportBackup();
+      else if (action === "restore") {
+        const input = $("#backup-file-input");
+        if (input) { input.value = ""; input.click(); }
       }
     });
   });
@@ -968,18 +1214,27 @@ function renderAgentStatus() {
   const model = (state.config && state.config.model) || (state.health && state.health.model) || "";
   if (label) {
     label.textContent = effective === "demo"
-      ? "演示模式 · 接入大模型"
-      : `${model || effective} 已连接`;
+      ? "示例模式 · 接入真 AI"
+      : `${model || effective} 已接入`;
   }
   const button = $("#model-pill");
+  state.demo = effective === "demo";
+  document.body.classList.toggle("demo-mode", state.demo);
   if (button) {
     const thinking = (state.config && state.config.thinking_mode)
       || (state.health && state.health.thinking_mode) || "auto";
     const thinkingLabel = { off: "关闭", auto: "自动", low: "轻度", medium: "标准", high: "深度" }[thinking] || thinking;
     const base = effective === "demo"
-      ? "当前为 Demo 离线模式，点击配置真实模型"
-      : `已连接 ${effective}${model ? " · " + model : ""}，点击修改配置`;
+      ? "当前是示例模式：内容由本地模板生成，不是真 AI 回答。点这里接入真实 AI"
+      : `已接入真实 AI：${effective}${model ? " · " + model : ""}，点击修改`;
     button.title = `${base} · 思考模式：${thinkingLabel}`;
+  }
+  if (workbench && typeof workbench.setDemoMode === "function") workbench.setDemoMode(state.demo);
+  const goalNote = $("#goal-mode-note");
+  if (goalNote) {
+    goalNote.textContent = state.demo
+      ? "示例模式不接 AI，内容由本地模板生成，适合先熟悉界面；接入真实 AI 后会结合你的描述生成。"
+      : "已接入真实 AI，会根据你的描述生成学习路径。";
   }
 }
 
@@ -1012,31 +1267,34 @@ function updateFromCanvas(viewState) {
   const treebar = $("#treebar");
   treebar.classList.toggle("show", viewState.mode === "tree");
   if (viewState.mode === "tree") {
-    let rootLabel = viewState.treeRoot || "";
-    let rootMeta = `${viewState.treeUnique} 点 · ${viewState.treeDepth} 层`;
-    if (rootLabel.startsWith("ANCHOR:")) {
-      const anchorId = rootLabel.slice(7);
-      const anchor = (state.graph && state.graph.anchors || []).find(item => item.id === anchorId);
-      const goal = state.goal && !state.goal.isGlobal && state.goal.id === anchorId ? state.goal : null;
-      if (goal) {
-        const stats = goal.stats || {};
-        const skipped = stats.skipped_count ? ` · 跳过 ${stats.skipped_count}` : "";
-        rootLabel = goal.title || "当前目标";
-        rootMeta = `已掌握 ${stats.mastered_count || 0}/${stats.node_count || 0} (${Math.round(stats.progress_pct || 0)}%)${skipped}`;
+    if (!(state.treeView === "list" && state.view === "tree")) {
+      let rootLabel = viewState.treeRoot || "";
+      let rootMeta = `${viewState.treeUnique} 个知识点 · ${viewState.treeDepth} 层`;
+      if (rootLabel.startsWith("ANCHOR:")) {
+        const anchorId = rootLabel.slice(7);
+        const anchor = (state.graph && state.graph.anchors || []).find(item => item.id === anchorId);
+        const goal = state.goal && !state.goal.isGlobal && state.goal.id === anchorId ? state.goal : null;
+        if (goal) {
+          const stats = goal.stats || {};
+          const skipped = stats.skipped_count ? ` · 跳过 ${stats.skipped_count}` : "";
+          rootLabel = goal.title || "当前目标";
+          rootMeta = `已掌握 ${stats.mastered_count || 0}/${stats.node_count || 0} (${Math.round(stats.progress_pct || 0)}%)${skipped}`;
+        } else {
+          rootLabel = anchor ? `${anchor.id} · ${String(anchor.name).split("（")[0]}` : anchorId;
+          if (state.goal && state.goal.isGlobal) rootLabel = "示例路线 · " + rootLabel;
+        }
+        const realGoal = !!(state.goal && !state.goal.isGlobal);
+        const atGoalRoot = realGoal && anchorId === state.goal.id;
+        $("#tb-home").style.display = realGoal && !atGoalRoot ? "inline-flex" : "none";
       } else {
-        rootLabel = anchor ? `${anchor.id} · ${String(anchor.name).split("（")[0]}` : anchorId;
+        const node = state.graph && state.graph.nodes.find(item => item.id === rootLabel);
+        if (node) rootLabel = node.name;
+        $("#tb-home").style.display = state.goal && !state.goal.isGlobal ? "inline-flex" : "none";
       }
-      const realGoal = !!(state.goal && !state.goal.isGlobal);
-      const atGoalRoot = realGoal && anchorId === state.goal.id;
-      $("#tb-home").style.display = realGoal && !atGoalRoot ? "inline-flex" : "none";
-    } else {
-      const node = state.graph && state.graph.nodes.find(item => item.id === rootLabel);
-      if (node) rootLabel = node.name;
-      $("#tb-home").style.display = state.goal && !state.goal.isGlobal ? "inline-flex" : "none";
+      $("#tb-root-title").textContent = rootLabel;
+      $("#tb-root-meta").textContent = rootMeta;
+      $("#tb-back").style.display = viewState.treeHistory.length ? "inline-flex" : "none";
     }
-    $("#tb-root-title").textContent = rootLabel;
-    $("#tb-root-meta").textContent = rootMeta;
-    $("#tb-back").style.display = viewState.treeHistory.length ? "inline-flex" : "none";
     $("#tb-dir-back").classList.toggle("active", viewState.treeDir === "back");
     $("#tb-dir-fwd").classList.toggle("active", viewState.treeDir === "fwd");
     $("#tb-style-tree").classList.toggle("active", viewState.treeStyle === "tree");
@@ -1046,14 +1304,14 @@ function updateFromCanvas(viewState) {
       button.classList.toggle("active", Number(button.dataset.depth) === (state.treeDepthPref || 1));
     });
     $("#tb-hard").classList.toggle("active", viewState.hardOnly);
-    $("#tb-hard").textContent = viewState.hardOnly ? "☑ 只看必学前置" : "☐ 只看必学前置";
+    $("#tb-hard").textContent = viewState.hardOnly ? "☑ 只看必须先学" : "☐ 只看必须先学";
   }
   const guide = $("#canvas-guide");
   const showGuide = !viewState.sel && (viewState.mode === "tree" || !state.goal || state.goal.isGlobal);
   if (guide) {
     guide.textContent = viewState.mode === "tree"
-      ? "单击知识点查看 · 双击展开分支 · 右键更多操作"
-      : "单击知识点查看 · 双击展开学习树 · 右键更多操作";
+      ? "点一下知识点看讲解 · 双击展开它需要先学什么"
+      : "点一下知识点看讲解 · 右侧可以直接提问";
     guide.classList.toggle("hide", !showGuide);
   }
   if (previousMode !== viewState.mode) scheduleCanvasResize(true);
@@ -1088,7 +1346,9 @@ function bindStage() {
   });
   window.addEventListener("keydown", event => {
     if (event.key === "Escape") {
-      if ($("#goal-edit-modal")?.classList.contains("open")) closeGoalEdit();
+      if ($("#onboarding-modal")?.classList.contains("open")) closeOnboarding();
+      else if ($("#goal-modal")?.classList.contains("open")) closeGoalModal();
+      else if ($("#goal-edit-modal")?.classList.contains("open")) closeGoalEdit();
       else if ($("#node-edit-modal")?.classList.contains("open")) closeNodeEdit();
       else if ($("#settings-modal")?.classList.contains("open")) closeSettings();
       else if ($(".popover.open") || $("#legend")?.classList.contains("open")) closeAllPopovers();
@@ -1099,12 +1359,21 @@ function bindStage() {
 }
 
 function bindTreebar() {
+  $$("#tree-view-seg [data-tree-view]").forEach(button => {
+    button.addEventListener("click", () => {
+      state.treeView = button.dataset.treeView === "canvas" ? "canvas" : "list";
+      localStorage.setItem("knet.treeView", state.treeView);
+      applyTreeViewMode();
+      if (state.treeView === "canvas") scheduleCanvasResize(true);
+    });
+  });
   $("#tb-back")?.addEventListener("click", () => canvas.treeBack());
   $("#tb-home")?.addEventListener("click", () => {
     if (!state.goal || state.goal.isGlobal) return;
     state.view = "tree";
     canvas.openTree("ANCHOR:" + state.goal.id, { smartInitial: true });
     updateViewButtons();
+    applyTreeViewMode();
     scheduleCanvasResize(true);
   });
   $("#tb-dir-back")?.addEventListener("click", () => { canvas.setTreeDir("back"); closeAllPopovers(); });
@@ -1137,6 +1406,152 @@ function bindTreebar() {
 }
 
 // ===========================================================================
+// 学习路径清单视图（小白默认视图）
+// ===========================================================================
+function applyTreeViewMode() {
+  const listMode = state.treeView === "list" && state.view === "tree";
+  const stage = $("#stage");
+  const list = $("#route-list");
+  if (stage) stage.classList.toggle("list-mode", listMode);
+  if (list) list.hidden = !listMode;
+  const treebar = $("#treebar");
+  if (treebar) treebar.classList.toggle("list-mode", listMode);
+  $$("#tree-view-seg [data-tree-view]").forEach(button => {
+    button.classList.toggle("active", button.dataset.treeView === state.treeView);
+  });
+  if (listMode) renderRouteList();
+  else if (canvas) updateFromCanvas(canvas.getViewState());
+  if (canvas) canvas.resize();
+}
+
+function routeStatusText(status) {
+  return { mastered: "已会", learning: "在学", skipped: "跳过" }[status] || "未学";
+}
+
+function renderRouteList() {
+  const host = $("#route-list");
+  if (!host || !state.graph || !state.goal) return;
+  if (!(state.treeView === "list" && state.view === "tree")) return;
+  const nodesById = new Map((state.graph.nodes || []).map(node => [node.id, node]));
+  const isGlobal = !!state.goal.isGlobal;
+  let steps = [];
+  let title = state.goal.title || "学习路径";
+  let subtitle = "";
+  let note = "";
+  let exampleSteps = null;
+  if (isGlobal) {
+    title = `示例路线 · ${BEGINNER_EXAMPLE.title}`;
+    subtitle = "你还没有自己的学习目标。下面是一条给完全零基础的人准备的示例路线，可以先看看 knet 会怎样带你学。";
+    exampleSteps = BEGINNER_EXAMPLE.steps;
+    state.routeExample = {
+      title: BEGINNER_EXAMPLE.title,
+      prompt: BEGINNER_EXAMPLE.prompt,
+      background: BEGINNER_EXAMPLE.background,
+      depth: BEGINNER_EXAMPLE.depth,
+    };
+    note = `<div class="route-list-actions">
+      <button class="btn primary sm" data-route-action="use-example">用这个示例开始</button>
+      <button class="btn sm" data-route-action="new-goal">＋ 新建我自己的目标</button>
+    </div>`;
+  } else {
+    steps = state.goal.steps || [];
+    const stats = state.goal.stats || {};
+    subtitle = `已掌握 ${stats.mastered_count || 0}/${stats.node_count || 0} · 共 ${steps.length} 个学习阶段`;
+    state.routeExample = null;
+    if (state.goal.done) {
+      note = `<div class="route-goal-done"><b>学完你能做到：</b>${escapeHtml(state.goal.done)}</div>`;
+    }
+  }
+  const stepList = exampleSteps ? [] : steps.map((step, index) => ({
+    code: step.code || `第${index + 1}步`,
+    label: step.label || `阶段 ${index + 1}`,
+    goal: step.goal || "",
+    nodes: (step.nodes || []).filter(id => nodesById.has(id)),
+  })).filter(step => step.nodes.length);
+  let html = `<div class="route-list-inner">
+    <header class="route-list-head">
+      <h2>${escapeHtml(title)}</h2>
+      <p>${escapeHtml(subtitle)}</p>
+    </header>
+    ${note}`;
+  if (exampleSteps) {
+    exampleSteps.forEach(step => {
+      html += `<section class="route-step">
+        <div class="route-step-head">
+          <span class="route-step-no">${escapeHtml(step.code)}</span>
+          <div><h3>${escapeHtml(step.label)}</h3>${step.goal ? `<p>${escapeHtml(step.goal)}</p>` : ""}</div>
+        </div>
+        <div class="route-step-nodes">`;
+      step.items.forEach(item => {
+        html += `<div class="route-node-card example">
+          <span class="route-node-dot"></span>
+          <span class="route-node-main">
+            <b>${escapeHtml(item.name)}</b>
+            <small>${escapeHtml(item.summary)}</small>
+          </span>
+        </div>`;
+      });
+      html += `</div></section>`;
+    });
+    html += `</div>`;
+  } else if (!stepList.length) {
+    html += `<div class="route-list-empty"><b>还没有可以显示的知识点</b><p>点「＋ 新建目标」生成一条学习路径。</p></div></div>`;
+  } else {
+    stepList.forEach(step => {
+      html += `<section class="route-step">
+        <div class="route-step-head">
+          <span class="route-step-no">${escapeHtml(step.code)}</span>
+          <div><h3>${escapeHtml(step.label)}</h3>${step.goal ? `<p>${escapeHtml(step.goal)}</p>` : ""}</div>
+        </div>
+        <div class="route-step-nodes">`;
+      step.nodes.forEach(id => {
+        const node = nodesById.get(id);
+        if (!node) return;
+        const status = (node._progress && node._progress.status) || "unstarted";
+        html += `<button type="button" class="route-node-card status-${status}" data-route-node="${escapeHtml(id)}">
+          <span class="route-node-dot"></span>
+          <span class="route-node-main">
+            <b>${escapeHtml(node.name || id)}</b>
+            <small>${escapeHtml(node.summary || "点开查看讲解")}</small>
+          </span>
+          <span class="route-node-state">${routeStatusText(status)}</span>
+        </button>`;
+      });
+      html += `</div></section>`;
+    });
+    html += `</div>`;
+  }
+  host.innerHTML = html;
+  const tbTitle = $("#tb-root-title");
+  const tbMeta = $("#tb-root-meta");
+  if (tbTitle) tbTitle.textContent = title;
+  const stats = state.goal.stats || {};
+  if (tbMeta) {
+    tbMeta.textContent = isGlobal
+      ? "示例路线"
+      : `已掌握 ${stats.mastered_count || 0}/${stats.node_count || 0} · ${Math.round(stats.progress_pct || 0)}%`;
+  }
+  const tbBack = $("#tb-back"); if (tbBack) tbBack.style.display = "none";
+  const tbHome = $("#tb-home"); if (tbHome) tbHome.style.display = "none";
+}
+
+function bindRouteList() {
+  const host = $("#route-list");
+  host?.addEventListener("click", event => {
+    const nodeButton = event.target.closest("[data-route-node]");
+    if (nodeButton) {
+      navigateToNode(nodeButton.dataset.routeNode);
+      return;
+    }
+    const actionButton = event.target.closest("[data-route-action]");
+    if (!actionButton) return;
+    const action = actionButton.dataset.routeAction;
+    if (action === "new-goal") openGoalModal();
+    if (action === "use-example" && state.routeExample) openGoalModal(state.routeExample);
+  });
+}
+
+// ===========================================================================
 // Graph context bar / filters
 // ===========================================================================
 const DOMAIN_COLOR = {
@@ -1162,10 +1577,10 @@ function renderGraphBar() {
   const activeDomains = canvas.state.domains;
   const domains = Object.keys(counts).sort();
   const edgePills = [
-    { id: "hard", label: "硬先修", color: "var(--hard)", on: canvas.state.showHard },
-    { id: "soft", label: "软先修", color: "var(--soft)", on: canvas.state.showSoft },
-    { id: "rel", label: "横向关联", color: "var(--rel)", on: canvas.state.showRel },
-    { id: "anchor", label: "锚点", color: "var(--gold)", on: canvas.state.showAnchors },
+    { id: "hard", label: "必须先学", color: "var(--hard)", on: canvas.state.showHard },
+    { id: "soft", label: "建议先学", color: "var(--soft)", on: canvas.state.showSoft },
+    { id: "rel", label: "相关知识点", color: "var(--rel)", on: canvas.state.showRel },
+    { id: "anchor", label: "目标起点", color: "var(--gold)", on: canvas.state.showAnchors },
   ];
   let customCount = edgePills.filter(pill => {
     const defaults = { hard: true, soft: true, rel: false, anchor: true };
@@ -1177,16 +1592,16 @@ function renderGraphBar() {
     badge.classList.toggle("show", customCount > 0);
   }
   pop.innerHTML = `
-    <div class="filter-section-title">边类型</div>
+    <div class="filter-section-title">连线类型</div>
     <div class="filter-grid">
       ${edgePills.map(pill => `
         <span class="l-pill ${pill.on ? "on" : "off"}" data-edge="${pill.id}" style="color:${pill.color}">
           <span class="dot" style="background:${pill.color}"></span>${pill.label}
         </span>`).join("")}
     </div>
-    <div class="filter-section-title">知识域（Shift+单击 只看该域）</div>
+    <div class="filter-section-title">知识分类（Shift+单击 只看这一类）</div>
     <div class="filter-grid">
-      <span class="l-pill" data-domain-all style="color:var(--accent)">全部域</span>
+      <span class="l-pill" data-domain-all style="color:var(--accent)">全部分类</span>
       ${domains.map(domain => `
         <span class="l-pill ${activeDomains.has(domain) ? "on" : "off"}" data-domain="${domain}" style="color:${DOMAIN_COLOR[domain] || "#94a3b8"}">
           <span class="dot" style="background:${DOMAIN_COLOR[domain] || "#94a3b8"}"></span>
@@ -1276,7 +1691,7 @@ function renderSearch(query) {
         <span class="s-dot" style="background:${DOMAIN_COLOR[node.domain] || "#60a5fa"}"></span>
         <div class="s-main">
           <div class="s-name">${escapeHtml(node.name)}</div>
-          <div class="s-meta">${escapeHtml(node.id)} · L${node.layer} · ${escapeHtml(node.domain_name || node.domain)}</div>
+          <div class="s-meta">${escapeHtml(node.domain_name || node.domain)} · 点开查看</div>
         </div>
       </div>`).join("");
     drop.querySelectorAll("[data-id]").forEach(element => {
@@ -1359,7 +1774,7 @@ function openGoalModal(prefill = null) {
   if (genDetails) genDetails.open = false;
   $("#goal-error").textContent = "";
   $("#goal-submit").disabled = false;
-  $("#goal-submit").textContent = "✨ 开始扩散";
+  $("#goal-submit").textContent = "✨ 生成学习路径";
   $("#goal-modal").classList.add("open");
   setTimeout(() => $("#goal-title")?.focus(), 60);
 }
@@ -1401,13 +1816,13 @@ async function submitGoal() {
   state.goalStreaming = true;
   $("#goal-error").textContent = "";
   $("#goal-submit").disabled = true;
-  $("#goal-submit").textContent = "扩散中…";
+  $("#goal-submit").textContent = "正在生成…";
   $("#goal-progress-panel").classList.add("show");
   $("#goal-stage-list").innerHTML = "";
   $("#goal-delta-preview").textContent = "";
   $("#goal-progress-bar").style.width = "8%";
-  $("#goal-progress-title").textContent = "正在解析目标…";
-  goalStage("提交目标边界与扩散深度…");
+  $("#goal-progress-title").textContent = "正在理解你的目标…";
+  goalStage("正在理解你的目标…");
   try {
     const done = await api.streamGenerateGoal({
       title,
@@ -1417,11 +1832,13 @@ async function submitGoal() {
       reuse_base: true,
     }, {
       onMeta: meta => {
-        $("#goal-progress-title").textContent = `使用 ${meta.provider} 扩散 · ${meta.depth}`;
+        $("#goal-progress-title").textContent = meta.provider === "demo"
+          ? "示例模式正在生成（模板内容）…"
+          : `正在使用 AI 生成 · ${meta.depth || ""}`;
       },
       onStage: data => {
         if (data && data.message) goalStage(data.message);
-        $("#goal-progress-title").textContent = (data && data.message) || "扩散中…";
+        $("#goal-progress-title").textContent = (data && data.message) || "正在生成…";
       },
       onDelta: text => {
         const delta = $("#goal-delta-preview");
@@ -1432,28 +1849,28 @@ async function submitGoal() {
         $("#goal-error").textContent = error.message;
       },
     });
-    if (!done) throw new Error("扩散未返回完成事件");
+    if (!done) throw new Error("生成没有正常结束，请重试一次");
     $$("#goal-stage-list .stage-item.pending").forEach(item => {
       item.classList.remove("pending");
       item.classList.add("done");
       const dot = item.querySelector(".stage-dot");
       if (dot) dot.textContent = "✓";
     });
-    goalStage("完成：目标树网已入库并渲染。");
+    goalStage("完成：学习路径已保存。");
     $("#goal-progress-bar").style.width = "100%";
     state.goalStreaming = false;
     $("#goal-modal").classList.remove("open");
     const summary = done.summary || {};
     await refreshGoals();
     await loadGoal(done.goal_id);
-    notify(`目标 ${done.goal_id} 已生成：${summary.node_count || 0} 节点（复用 ${summary.reused_count || 0} / 新增 ${summary.added_count || 0}）`, "success");
+    notify(`学习目标已生成：共 ${summary.node_count || 0} 个知识点（新增 ${summary.added_count || 0} 个）`, "success");
   } catch (error) {
     if (error.name === "AbortError") return;
     state.goalStreaming = false;
     $("#goal-error").textContent = error.message || String(error);
     $("#goal-submit").disabled = false;
-    $("#goal-submit").textContent = "✨ 重新扩散";
-    $("#goal-progress-title").textContent = "扩散失败，可修改后重试";
+    $("#goal-submit").textContent = "↻ 重新生成";
+    $("#goal-progress-title").textContent = "生成失败，可修改后重试";
     notify(error.message, "error");
   }
 }
@@ -1591,12 +2008,31 @@ async function attachNodeToGoal(node) {
 // ===========================================================================
 // Settings modal
 // ===========================================================================
-const PRESETS = {
-  deepseek: { provider: "openai", base_url: "https://api.deepseek.com/v1", model: "deepseek-chat" },
-  openai: { provider: "openai", base_url: "https://api.openai.com/v1", model: "gpt-4o-mini" },
-  ollama: { provider: "openai", base_url: "http://localhost:11434/v1", model: "qwen2.5:7b" },
-  anthropic: { provider: "anthropic", base_url: "https://api.anthropic.com", model: "claude-3-5-sonnet-latest" },
-};
+function detectService(config = {}) {
+  const provider = String(config.provider || "demo").toLowerCase();
+  const base = String(config.base_url || "").toLowerCase();
+  if (provider === "demo") return "demo";
+  if (provider === "anthropic") return "anthropic";
+  if (base.includes("deepseek")) return "deepseek";
+  if (base.includes("openai.com")) return "openai";
+  if (base.includes("localhost") || base.includes("127.0.0.1")) return "ollama";
+  if (provider === "openai") return base ? "custom" : "demo";
+  return "demo";
+}
+
+function friendlyConfigError(message) {
+  const text = String(message || "");
+  if (/api[_ ]?key|unauthorized|authentication|\b401\b|\b403\b/i.test(text)) {
+    return "API Key 没有填对，或者还没填。请回到上面重新复制一次，注意不要多复制空格。";
+  }
+  if (/timed? out|timeout|network|fetch|urlopen|getaddrinfo|name or service/i.test(text)) {
+    return "连不上这个服务。请检查网络，或者换一个服务再试。";
+  }
+  if (/404|model.*not|model_not_found/i.test(text)) {
+    return "接口地址或模型名不对。DeepSeek 默认用 deepseek-chat，可以展开「高级设置」检查。";
+  }
+  return text || "连接失败，请稍后重试。";
+}
 
 function bindSettingsModal() {
   $("#settings-close")?.addEventListener("click", closeSettings);
@@ -1604,16 +2040,8 @@ function bindSettingsModal() {
   $("#settings-modal")?.addEventListener("click", event => {
     if (event.target.id === "settings-modal") closeSettings();
   });
-  $$(".preset-row [data-preset]").forEach(button => {
-    button.addEventListener("click", () => {
-      const preset = PRESETS[button.dataset.preset];
-      if (!preset) return;
-      $("#cfg-provider").value = preset.provider;
-      $("#cfg-base-url").value = preset.base_url;
-      $("#cfg-model").value = preset.model;
-      $("#cfg-test-result").textContent = "";
-      $("#cfg-test-result").className = "test-result";
-    });
+  $$("#cfg-services [data-service]").forEach(button => {
+    button.addEventListener("click", () => selectSettingsService(button.dataset.service));
   });
   $("#cfg-temperature")?.addEventListener("input", event => {
     $("#cfg-temp-value").textContent = Number(event.target.value).toFixed(1);
@@ -1623,15 +2051,72 @@ function bindSettingsModal() {
       $$("#cfg-thinking [data-thinking]").forEach(item => item.classList.toggle("active", item === button));
     });
   });
-  $("#cfg-provider")?.addEventListener("change", () => {
-    const provider = $("#cfg-provider").value;
-    if (provider === "demo") {
-      $("#cfg-base-url").value = "";
-      $("#cfg-model").value = "";
-    }
-  });
   $("#cfg-test")?.addEventListener("click", testConnection);
-  $("#settings-save")?.addEventListener("click", saveSettings);
+  $("#settings-save")?.addEventListener("click", testAndSaveSettings);
+  $("#cfg-test-save")?.addEventListener("click", testAndSaveSettings);
+  $("#cfg-copy-link")?.addEventListener("click", copyServiceLink);
+  $("#cfg-clear-key")?.addEventListener("click", clearSavedKey);
+}
+
+function selectSettingsService(name, options = {}) {
+  const def = AI_SERVICES[name] || AI_SERVICES.demo;
+  state.settingsService = name;
+  if (options.fill !== false && name !== "demo" && name !== "custom") {
+    $("#cfg-provider").value = def.provider;
+    $("#cfg-base-url").value = def.base_url;
+    $("#cfg-model").value = def.model;
+  }
+  $("#cfg-test-result").textContent = "";
+  $("#cfg-test-result").className = "test-result";
+  $("#cfg-error").textContent = "";
+  renderSettingsService();
+}
+
+function renderSettingsService() {
+  const name = state.settingsService;
+  const def = AI_SERVICES[name] || AI_SERVICES.demo;
+  $$("#cfg-services [data-service]").forEach(button => {
+    button.classList.toggle("active", button.dataset.service === name);
+  });
+  const guide = $("#cfg-guide");
+  if (guide) {
+    guide.innerHTML = `<div class="cfg-guide-title">${escapeHtml(def.title)}</div>
+      <ol>${def.steps.map(step => `<li>${step}</li>`).join("")}</ol>
+      ${def.cost ? `<p class="cfg-cost">${def.cost}</p>` : ""}`;
+  }
+  const keyBlock = $("#cfg-key-block");
+  if (keyBlock) keyBlock.style.display = def.needsKey ? "" : "none";
+  const copyLink = $("#cfg-copy-link");
+  if (copyLink) copyLink.style.display = def.link ? "" : "none";
+  const dataNote = $("#cfg-data-note");
+  if (dataNote) {
+    const dir = state.config && state.config.data_dir;
+    dataNote.innerHTML = dir
+      ? `数据保存位置：<code>${escapeHtml(dir)}</code>。换电脑或重装前，记得在「更多 → 备份全部学习数据」备份。`
+      : "学习数据只保存在本机。建议定期在「更多 → 备份全部学习数据」备份。";
+  }
+}
+
+function refreshSettingsStatus() {
+  const cfg = state.config || {};
+  const status = $("#cfg-status");
+  if (status) {
+    const effective = cfg.effective_provider || (state.health && state.health.provider) || "demo";
+    status.innerHTML = effective === "demo"
+      ? '<span class="cfg-status-dot demo"></span>当前：<b>示例模式</b>（内容由模板生成，不是真 AI）'
+      : `<span class="cfg-status-dot live"></span>当前：<b>已接入真实 AI</b> · ${escapeHtml(cfg.model || effective)}`;
+  }
+  const keyHint = $("#cfg-key-hint");
+  if (keyHint) {
+    keyHint.textContent = cfg.has_api_key
+      ? `已保存 Key：${cfg.api_key || "已设置"}（留空表示不修改）`
+      : "还没有保存 Key。粘贴后点「测试并保存」。";
+  }
+  const clear = $("#cfg-clear-key");
+  if (clear) {
+    clear.disabled = !cfg.has_api_key;
+    clear.textContent = cfg.has_api_key ? "清除已保存的 Key" : "还没有保存 Key";
+  }
 }
 
 async function openSettings() {
@@ -1641,7 +2126,8 @@ async function openSettings() {
     notify(error.message, "error");
   }
   const config = state.config || {};
-  $("#cfg-provider").value = config.provider || "demo";
+  state.settingsService = detectService(config);
+  $("#cfg-provider").value = config.provider === "anthropic" ? "anthropic" : "openai";
   $("#cfg-base-url").value = config.base_url || "";
   $("#cfg-model").value = config.model || "";
   $("#cfg-temperature").value = config.temperature != null ? config.temperature : 0.4;
@@ -1652,15 +2138,15 @@ async function openSettings() {
   });
   $("#cfg-api-key").value = "";
   $("#cfg-api-key").placeholder = config.has_api_key
-    ? `已保存 ${config.api_key || "Key"}（留空不覆盖）`
-    : "sk-...（仅保存在本地）";
-  $("#cfg-key-hint").textContent = config.has_api_key
-    ? `当前 Key：${config.api_key} · 界面永远脱敏显示，留空不覆盖。`
-    : "Key 只保存在本地 workspace/config.json，界面永远脱敏显示。";
+    ? `已保存 ${config.api_key || "Key"}（留空不修改）`
+    : "把 API Key 粘贴到这里";
   $("#cfg-test-result").textContent = "";
   $("#cfg-test-result").className = "test-result";
   $("#cfg-error").textContent = "";
+  $("#cfg-advanced").open = false;
   $("#settings-modal").classList.add("open");
+  renderSettingsService();
+  refreshSettingsStatus();
 }
 
 function closeSettings() {
@@ -1669,7 +2155,7 @@ function closeSettings() {
 
 function settingsPayload() {
   return {
-    provider: $("#cfg-provider").value,
+    provider: state.settingsService === "demo" ? "demo" : $("#cfg-provider").value,
     base_url: $("#cfg-base-url").value.trim(),
     api_key: $("#cfg-api-key").value.trim(),
     model: $("#cfg-model").value.trim(),
@@ -1687,38 +2173,191 @@ async function testConnection() {
   try {
     const response = await api.testConfig(settingsPayload());
     result.className = "test-result " + (response.ok ? "ok" : "fail");
-    result.textContent = `${response.ok ? "✓" : "✕"} ${response.message}${response.latency_ms != null ? ` · ${response.latency_ms}ms` : ""} · ${response.provider || ""}`;
-    if (response.ok && response.provider && response.provider !== "demo") {
-      notify("连接成功，可保存设置", "success");
-    }
+    result.textContent = response.ok
+      ? `✓ ${response.message || "连接成功"}`
+      : `✕ ${friendlyConfigError(response.message)}`;
+    return response;
   } catch (error) {
     result.className = "test-result fail";
-    result.textContent = "✕ " + error.message;
+    result.textContent = "✕ " + friendlyConfigError(error.message);
+    return { ok: false, message: error.message };
   } finally {
     button.disabled = false;
   }
 }
 
-async function saveSettings() {
-  const button = $("#settings-save");
-  button.disabled = true;
+async function testAndSaveSettings() {
+  const footerButton = $("#settings-save");
+  const bodyButton = $("#cfg-test-save");
+  if ((footerButton && footerButton.disabled) || (bodyButton && bodyButton.disabled)) return;
+  if (footerButton) footerButton.disabled = true;
+  if (bodyButton) bodyButton.disabled = true;
+  const result = $("#cfg-test-result");
+  const errorEl = $("#cfg-error");
+  errorEl.textContent = "";
   try {
-    state.config = await api.saveConfig(settingsPayload());
-    workbench.setThinkingMode(state.config.thinking_mode || "auto");
+    const payload = settingsPayload();
+    if (state.settingsService !== "demo") {
+      result.className = "test-result";
+      result.textContent = "正在测试连接…";
+      const test = await api.testConfig(payload);
+      if (!test.ok) {
+        result.className = "test-result fail";
+        result.textContent = "✕ " + friendlyConfigError(test.message);
+        return;
+      }
+      result.className = "test-result ok";
+      result.textContent = `✓ 连接成功${test.latency_ms != null ? ` · ${test.latency_ms}ms` : ""}`;
+    }
+    state.config = await api.saveConfig(payload);
+    if (workbench && typeof workbench.setThinkingMode === "function") {
+      workbench.setThinkingMode(state.config.thinking_mode || "auto");
+    }
     renderAgentStatus();
+    renderSettingsService();
+    refreshSettingsStatus();
     closeSettings();
     notify(state.config.effective_provider === "demo"
-      ? "已保存。当前为 Demo 离线模式（无 Key 或 Provider=demo）"
-      : `已保存，Agent 使用 ${state.config.effective_provider} · ${state.config.model || ""}`, "success");
+      ? "已保存。当前仍是示例模式（不是真 AI 回答）"
+      : `已保存，已接入真实 AI：${state.config.model || state.config.effective_provider}`, "success");
     if (state.health) {
       api.getHealth().then(health => { state.health = health; renderAgentStatus(); }).catch(() => {});
     }
   } catch (error) {
-    $("#cfg-error").textContent = error.message;
-    notify(error.message, "error");
+    const message = friendlyConfigError(error.message);
+    errorEl.textContent = message;
+    notify(message, "error");
   } finally {
-    button.disabled = false;
+    if (footerButton) footerButton.disabled = false;
+    if (bodyButton) bodyButton.disabled = false;
   }
+}
+
+async function copyServiceLink() {
+  const def = AI_SERVICES[state.settingsService];
+  const link = def && def.link;
+  if (!link) return;
+  try {
+    await navigator.clipboard.writeText(link);
+    notify("已复制链接，粘到浏览器打开即可", "success");
+  } catch {
+    window.prompt("复制这个链接到浏览器打开：", link);
+  }
+}
+
+async function clearSavedKey() {
+  if (!state.config || !state.config.has_api_key) return;
+  if (!window.confirm("确定清除已保存的 API Key 吗？清除后会回到示例模式。")) return;
+  try {
+    state.config = await api.saveConfig({ clear_api_key: true });
+    renderAgentStatus();
+    refreshSettingsStatus();
+    notify("已清除保存的 API Key，当前回到示例模式", "success");
+  } catch (error) {
+    notify(error.message, "error");
+  }
+}
+
+// ===========================================================================
+// Onboarding / data location / narrow screen
+// ===========================================================================
+let onboardingIndex = 0;
+
+function maybeShowOnboarding(force = false) {
+  if (!force && window.innerWidth < 640) return;
+  if (localStorage.getItem("knet.onboarding.v1")) return;
+  if (state.goals && state.goals.length) return; // 已有目标的老用户不打断，可从「更多 → 新手引导」重看
+  openOnboarding();
+}
+
+function openOnboarding() {
+  onboardingIndex = 0;
+  localStorage.setItem("knet.onboarding.v1", "1");
+  renderOnboarding();
+  $("#onboarding-modal")?.classList.add("open");
+}
+
+function closeOnboarding() {
+  $("#onboarding-modal")?.classList.remove("open");
+}
+
+function renderOnboarding() {
+  const slide = ONBOARDING_SLIDES[onboardingIndex] || ONBOARDING_SLIDES[0];
+  const title = $("#ob-title");
+  const sub = $("#ob-sub");
+  const content = $("#ob-content");
+  const prev = $("#ob-prev");
+  const next = $("#ob-next");
+  const skip = $("#ob-skip");
+  const dots = $("#ob-dots");
+  if (title) title.textContent = slide.title;
+  if (sub) sub.textContent = slide.sub;
+  if (content) content.innerHTML = slide.html;
+  const last = onboardingIndex >= ONBOARDING_SLIDES.length - 1;
+  if (prev) prev.hidden = onboardingIndex === 0;
+  if (next) next.hidden = last;
+  if (skip) skip.hidden = last;
+  if (dots) dots.innerHTML = ONBOARDING_SLIDES.map((_, index) =>
+    `<span class="${index === onboardingIndex ? "active" : ""}"></span>`).join("");
+  content?.querySelectorAll("[data-ob-action]").forEach(button => {
+    button.addEventListener("click", () => {
+      const action = button.dataset.obAction;
+      closeOnboarding();
+      if (action === "example-web") openGoalModal(EXAMPLES.web);
+      else if (action === "new") openGoalModal();
+    });
+  });
+}
+
+function bindOnboarding() {
+  $("#ob-next")?.addEventListener("click", () => {
+    if (onboardingIndex < ONBOARDING_SLIDES.length - 1) {
+      onboardingIndex += 1;
+      renderOnboarding();
+    }
+  });
+  $("#ob-prev")?.addEventListener("click", () => {
+    if (onboardingIndex > 0) {
+      onboardingIndex -= 1;
+      renderOnboarding();
+    }
+  });
+  $("#ob-skip")?.addEventListener("click", closeOnboarding);
+  $("#ob-close")?.addEventListener("click", closeOnboarding);
+  $("#onboarding-modal")?.addEventListener("click", event => {
+    if (event.target.id === "onboarding-modal") closeOnboarding();
+  });
+}
+
+function maybeShowMobileNotice() {
+  if (window.innerWidth >= 640) return;
+  if (localStorage.getItem("knet.mobileContinue")) return;
+  $("#mobile-notice")?.classList.add("open");
+}
+
+function bindMobileNotice() {
+  $("#mobile-continue")?.addEventListener("click", () => {
+    localStorage.setItem("knet.mobileContinue", "1");
+    $("#mobile-notice")?.classList.remove("open");
+    maybeShowOnboarding(true);
+  });
+  window.addEventListener("resize", () => {
+    if (window.innerWidth >= 640) $("#mobile-notice")?.classList.remove("open");
+  });
+}
+
+async function showDataLocation() {
+  try {
+    state.config = await api.getConfig();
+  } catch {
+    // 使用已知信息
+  }
+  const dir = state.config && state.config.data_dir;
+  window.alert(
+    `你的学习数据保存在：\n${dir || "程序目录下的 data 或 workspace 文件夹"}\n\n` +
+    "目标和笔记都只在这台电脑上。换电脑、重装或删除这个文件夹前，" +
+    "请先在「更多 → 备份全部学习数据」里备份。"
+  );
 }
 
 // ===========================================================================

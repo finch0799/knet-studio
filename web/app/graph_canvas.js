@@ -13,7 +13,7 @@ const DOMAIN_COLOR = {
   data: "#14b8a6", "ai-app": "#a78bfa", "ai-core": "#818cf8", cs: "#60a5fa", math: "#e879f9",
 };
 const LAYER_COLOR = { 0: "#fbbf24", 1: "#f59e0b", 2: "#38bdf8", 3: "#a78bfa", 4: "#34d399" };
-const LAYER_NAME = { 0: "交付锚点", 1: "场景闭环", 2: "功能/操作", 3: "机制/原理", 4: "理论/基石" };
+const LAYER_NAME = { 0: "目标起点", 1: "做什么", 2: "具体做法", 3: "为什么", 4: "基础原理" };
 const REL_ZH = {
   implements: "实现", alternative: "替代", "part-of": "属于", uses: "使用",
   contrast: "对比", diagnoses: "诊断", evolves: "演进", bridges: "桥接",
@@ -225,7 +225,7 @@ export class GraphCanvas {
           source: this.gById[edge.prerequisiteId],
           target: this.gById[edge.topicId],
           kind: edge.strength === "soft" ? "soft" : "hard",
-          label: edge.strength === "soft" ? "软先修" : "硬先修",
+          label: edge.strength === "soft" ? "建议先学" : "必须先学",
           _agent: edge._origin === "agent",
         });
       }
@@ -768,7 +768,7 @@ export class GraphCanvas {
         });
       }
       return this.nodes.filter(n => n._in_goal).slice(0, 20).map(n => ({
-        id: n.id, label: n.name, sub: `L${n.layer} · ${this.domainNames[n.domain] || n.domain}`,
+        id: n.id, label: n.name, sub: `${this.domainNames[n.domain] || n.domain}`,
         domain: n.domain, layer: n.layer, strength: "hard",
       }));
     }
@@ -779,7 +779,7 @@ export class GraphCanvas {
           const node = this.byId[id];
           return {
             id, label: node.name,
-            sub: `L${node.layer} · ${this.domainNames[node.domain] || node.domain}`,
+            sub: `${this.domainNames[node.domain] || node.domain}`,
             domain: node.domain, layer: node.layer, strength: "hard",
           };
         });
@@ -803,7 +803,7 @@ export class GraphCanvas {
         const node = this.byId[childId];
         return {
           id: childId, label: node.name,
-          sub: `L${node.layer} · ${this.domainNames[node.domain] || node.domain}`,
+          sub: `${this.domainNames[node.domain] || node.domain}`,
           domain: node.domain, layer: node.layer, strength: edge.strength,
         };
       });
@@ -839,7 +839,7 @@ export class GraphCanvas {
       : {
           key: "R", id: rootNode.id, isAnchor: false,
           label: rootNode.name,
-          sub: `L${rootNode.layer} · ${this.domainNames[rootNode.domain] || rootNode.domain}`,
+          sub: `${this.domainNames[rootNode.domain] || rootNode.domain}`,
           domain: rootNode.domain, layer: rootNode.layer, depth: 0,
         };
     const claimed = new Set([rootItem.id]);
@@ -987,7 +987,7 @@ export class GraphCanvas {
         const node = this.byId[id];
         const item = {
           key: id, id, label: node.name,
-          sub: `L${node.layer} · ${this.domainNames[node.domain] || node.domain}`,
+          sub: `${this.domainNames[node.domain] || node.domain}`,
           domain: node.domain, layer: node.layer,
           x, y: -total / 2 + index * (CARD_H + ROW_GAP) + CARD_H / 2,
           w: CARD_W, h: CARD_H, depth, isRef: false,
@@ -1668,8 +1668,8 @@ export class GraphCanvas {
       this.ctx.fillStyle = depth === 0 ? palette.selRing : palette.sub;
       this.ctx.textAlign = "center";
       const label = depth === 0
-        ? (this.state.treeDir === "back" ? "目标节点（起点）" : "基础节点（起点）")
-        : (this.state.treeDir === "back" ? `往回第 ${depth} 层先修` : `往后第 ${depth} 层解锁`);
+        ? (this.state.treeDir === "back" ? "目标（起点）" : "最基础的起点")
+        : (this.state.treeDir === "back" ? `往前第 ${depth} 层：先学什么` : `往后第 ${depth} 层：学完能学什么`);
       this.ctx.fillText(label, x, 18);
       this.ctx.restore();
     }
@@ -1708,8 +1708,8 @@ export class GraphCanvas {
       }
       if (exact && boost > 0.2) {
         const midpoint = this.cubicPoint(x1, y1, x1 + dx, y1, x2 - dx, y2, x2, y2, 0.5);
-        const label = edge.strength === "anchor" ? "交付"
-          : (edge.strength === "hard" ? "硬先修" : "软先修");
+        const label = edge.strength === "anchor" ? "阶段"
+          : (edge.strength === "hard" ? "必须先学" : "建议先学");
         this.ctx.globalAlpha = Math.min(0.95, boost * 1.15);
         this.ctx.font = "600 12px -apple-system, 'PingFang SC', sans-serif";
         const width = this.ctx.measureText(label).width + 8;
@@ -2107,13 +2107,13 @@ export class GraphCanvas {
           this.setHoverState(gn.id, null);
           if (gn.isAnchor) {
             this.showTip(gn.id, `<div class="t-head">${esc(gn.anchor.id)} · ${esc(gn.anchor.name)}</div>
-              <div class="t-sum">${esc(gn.anchor.story || "")}<br><span style="color:var(--accent)">单击高亮 · 双击按阶段展开树</span></div>`, point.x, point.y);
+              <div class="t-sum">${esc(gn.anchor.story || "")}<br><span style="color:var(--accent)">点一下看说明 · 双击按阶段展开</span></div>`, point.x, point.y);
           } else {
             const node = gn.node;
             const meta = STATUS_META[statusOf(node)] || STATUS_META.unstarted;
             this.showTip(gn.id, `<div class="t-head">${esc(node.name)}</div>
-              <div class="t-sub">${esc(node.id)} · L${node.layer} ${LAYER_NAME[node.layer]} · ${esc(this.domainNames[node.domain] || node.domain)} · ${meta.label}</div>
-              <div class="t-sum">${esc(node.summary)}<br><span style="color:var(--accent)">单击查看 · 双击展开学习树 · 右键更多操作</span></div>`, point.x, point.y);
+              <div class="t-sub">${esc(this.domainNames[node.domain] || node.domain)} · ${LAYER_NAME[node.layer] || ""} · ${meta.label}</div>
+              <div class="t-sum">${esc(node.summary)}<br><span style="color:var(--accent)">点一下看讲解 · 双击展开学习树</span></div>`, point.x, point.y);
           }
           return;
         }
@@ -2124,10 +2124,10 @@ export class GraphCanvas {
           const targetName = edge.target.isAnchor ? edge.target.shortName : edge.target.name;
           const key = `E:${edge.source.id}->${edge.target.id}:${edge.kind}`;
           this.showTip(key, `<div class="t-head">${esc(sourceName)} → ${esc(targetName)}</div>
-            <div class="t-sub">关系：${esc(edge.label)}${edge._agent ? " · Agent 新增" : ""}</div>
-            <div class="t-sum">${edge.kind === "hard" ? "硬先修：不理解前者，后者很难真正学会"
-              : (edge.kind === "soft" ? "软先修：先了解前者有助于更快上手"
-                : (edge.kind === "anchor" ? "交付闭环直接支撑此目标锚点" : "横向关联关系"))}</div>`, point.x, point.y);
+            <div class="t-sub">关系：${esc(edge.label)}${edge._agent ? " · 后来补充" : ""}</div>
+            <div class="t-sum">${edge.kind === "hard" ? "必须先学：不理解前者，后者很难真正学会"
+              : (edge.kind === "soft" ? "建议先学：先了解前者有助于更快上手"
+                : (edge.kind === "anchor" ? "这是阶段之间的连接" : "相关知识点，不是前置要求"))}</div>`, point.x, point.y);
           return;
         }
         this.setHoverState(null, null);
@@ -2141,19 +2141,19 @@ export class GraphCanvas {
           } else if (hit.type === "item") {
             const item = hit.item;
             if (item.isRef) {
-              this.showTip(item.key, `<div class="t-head">↗ ${esc(item.label)}（共用先修节点）</div>
-                <div class="t-sum">此节点已在本树其它分支展开，点击直接跳转定位；双击以它为根重开新树。</div>`, point.x, point.y);
+              this.showTip(item.key, `<div class="t-head">↗ ${esc(item.label)}（重复出现的知识点）</div>
+                <div class="t-sum">这个知识点在别处已经出现，点一下直接跳过去；双击则以它为起点重新展开。</div>`, point.x, point.y);
             } else if (this.byId[item.id]) {
               const node = this.byId[item.id];
               const meta = STATUS_META[statusOf(node)] || STATUS_META.unstarted;
               this.showTip(item.key, `<div class="t-head">${esc(node.name)}</div>
-                <div class="t-sub">${esc(node.id)} · L${node.layer} · ${esc(this.domainNames[node.domain] || node.domain)} · ${meta.label}</div>
-                <div class="t-sum">${esc(node.summary)}<br><span style="color:var(--accent)">单击查看 · 双击展开分支 · 右键更多操作</span></div>`, point.x, point.y);
+                <div class="t-sub">${esc(this.domainNames[node.domain] || node.domain)} · ${LAYER_NAME[node.layer] || ""} · ${meta.label}</div>
+                <div class="t-sum">${esc(node.summary)}<br><span style="color:var(--accent)">点一下看讲解 · 双击展开学习树</span></div>`, point.x, point.y);
             } else {
               this.showTip(item.key, `<div class="t-head">${esc(item.label)}</div><div class="t-sum">${esc(item.sub)}</div>`, point.x, point.y);
             }
           } else {
-            this.showTip(hit.item.key, `<div class="t-head">${esc(hit.item.label)}</div><div class="t-sum">${esc(hit.item.sub || "")}<br><span style="color:var(--accent)">右键更多操作</span></div>`, point.x, point.y);
+            this.showTip(hit.item.key, `<div class="t-head">${esc(hit.item.label)}</div><div class="t-sum">${esc(hit.item.sub || "")}</div>`, point.x, point.y);
           }
           return;
         }
@@ -2162,7 +2162,7 @@ export class GraphCanvas {
           this.setHoverState(null, edge);
           const a = this.treeLayout.byKey[edge.fromKey];
           const b = this.treeLayout.byKey[edge.toKey];
-          const label = edge.strength === "anchor" ? "交付阶段" : (edge.strength === "hard" ? "硬先修" : "软先修");
+          const label = edge.strength === "anchor" ? "阶段连接" : (edge.strength === "hard" ? "必须先学" : "建议先学");
           const key = `TE:${edge.fromKey}->${edge.toKey}`;
           this.showTip(key, `<div class="t-head">${esc(a.label)} ${this.state.treeDir === "back" ? "← 依赖" : "→ 解锁"} ${esc(b.label)}</div>
             <div class="t-sub">关系：${label}</div>`, point.x, point.y);
