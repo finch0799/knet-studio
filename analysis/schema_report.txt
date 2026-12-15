@@ -126,7 +126,26 @@
 
 === cn-curriculum-standards.json ===
 type: dict keys: ['source', 'items', 'english', 'physics', 'physics_senior', 'chinese', 'science', 'morality', 'history', 'geography', 'biology', 'chemistry', 'chemistry_senior', 'geography_senior', 'history_senior', 'biology_senior', 'chinese_senior', 'politics_senior', 'ai_literacy']
-{"source": {"title": "义务教育数学课程标准（2022年版2025年修订）", "issuer": "中华人民共和国教育部", "year": 2022, "stage": "义务教育第一至第四学段（1～9年级）；普通高中必修课程与选择性必修课程", "section": "四、课程内容 · 【内容要求】", "url": "http://www.moe.gov.cn/srcsite/A26/s8001/202204/W020220510531636118932.pdf", "notice_url": "http://www.moe.gov.cn/srcsite/A26/s8001/202204/t20220420_619921.html", "retrieved": "2026-10-17（第四学段）；2026-10-19（第一至三学段）；2026-10-20（高中）；2026-10-21（按 2025 修订版复核第一至三学段）；2026-11-06（人教社数学电子书印刷页18与高中2020年修订版PDF印刷页）", "note": "条文取自教育部官网发布的课标 PDF（该 PDF 为扫描图像，文本由抓取服务识别得到；已用原页图像抽查印刷页 63、65，与识别文本逐字一致，但未做全文逐字比对）。每条对应课标内容要求中的一个带圈序号条款（数与代数、图形与几何）或一个编号条款（统计与概率、综合与实践），按课标原顺序编号。排版处理：带圈序号去掉并记入 clause 字段；LaTeX 公式改写为普通文本（如 a²-b²、k≠0）；脚注并入正文括号或 elective 字段；跨页条款已合并。仅收录【内容要求】，不含【学业要求】和【教学提示】。第一至三学段条目据公开转写整理（21世纪教育网预览 http://zy.21cnjy.com/20610065 ，检索 2026-10-19），不是教育部 PDF 的逐页核对，page_or_ref 为「待核」，verbatim 为 false。第四学段条目正文未改。 高中必修条目据《普通高中数学课程标准（2017年版2025年修订）》五个主题的公开转述整理，不是逐页核对的原文，verbatim 为 false，page_or_ref 为「待核」。编号 cms-2017:H.<模块>.NN 是本图谱按主题编的，不是教育部原编号。 选择性必修条目续接同一套编号（函数 FUN.18 起，几何与代数 GA.13 起，概率与统计 PS.09 起，建模与探究 MI.03 起），仍是公开转述，verbatim 为 false，page_or_ref 为「待核」。 ‖ 2026-10-21：第一至第三学段按《义务教育数学课程标准（2022年版2025年修订）》【内容要求】复核，补入 2022 版原数据漏收的 4 条（3.NA 数量关系 (6)；3.SP 数据的收集、整理与表达 (3)(4)(5)）；原 3.SP.03/04（随机现象发生的可能性 (1)(2)）按条款顺序重编为 3.SP.06/07，引用它们的知识点已同步改号。所依据的修订版全文为公开转写（字符级抽取），个别符号（如不等号）与脚注有缺失，已剔除脚注并按上下文校正；未与教育部 PDF 逐页核对，新增条目一律 verbatim:false、page_or_ref 为「待核」。复核未见模块、主题与学段划分改动；本次未改动任何知识点、先修边与题目。 ‖ 2026-11-06：抽查人教社电子书《义务教育数学课程标准（2022年版）》印刷页18（https://www.pep.com.cn/ebook/2022yjkcbz/sx/mobile/index.html ，files/large/25.jpg）。第一学段数与运算（1）–（6）与库存一致，库存去掉了例1、例2、例3。其余第一至第三学段页码仍是 2026-10-21 所记，这次没有逐页重看。高中 80 条对照人教社转载的 2020 年修订版 PDF 印刷页（https://www.pep.com.cn/xw/zt/rjwy/gzkb2020/202205/P020220517519489596282.pdf），不是 2025 年修订版逐条重核，verbatim 仍为 false。", "page_numbering": "page_or_ref 为课标正文的印刷页码（PDF 文件页码 = 印刷页码 + 7）。", "elective_note": "课标中标有“*”的条款为选学内容，不作为考试要求；整条为选学的在条目上标注 \"elective\": true，条款中夹带的选学分句保留原文“*”号。", "verbatim_policy": "全部条目均为课标原文（verbatim 缺省为 true）；如有重组，需在条目上显式写 \"verbatim\": false。", "high_school": {"title": "普通高中数学课程标准（2017年版2025年修订）", "issuer": "中华人民共和国教育部", "year": 2025, "revision_note": "2026-10-22 起改引 2025 年日常修订版（2025-10 发布实施）。条目编号 cms-2017:H.* 不变；条文仍是按 2017年版2020年修订 文本整理的，没有与 2025 年修订版逐条重新核对。下面的 url、reference_pdf 仍是 2020 年修订版的页面。", "url": "http://www.moe.gov.cn/srcsite/A26/s8001/202006/t20200603_462199.html", "reference_pdf": "https://www.pep.com.cn/xw/zt/rjwy/gzkb2020/202205/P020220517519489596282.pdf", "note": "2026-11-06 对照的是人教社转载的 2020 年修订版 PDF，不是 2025 年日常修订版。必修和选择性必修的 page_or_ref 记了印刷页，text 仍是转述。函数零点与二分法在印刷页 22–23，三角恒等变换在印刷页 22。"}, "revision": "2025 年日常修订版（教育部《中小学课程方案和课程标准日常修订版》，教材〔2025〕1号）", "revision_status": "现行", "revision_checked_at": "2026-10-21", "revision_scope": "第一至第三学段（1–6 年级）【内容要求】已按修订版全文逐条比对（数与代数、图形与几何、统计与概率）；第四学段与高中条目仍为 2022 版 / 2017 版，未随本次更新核对"}, "items": [{"id": "cms-2022:1.NA.01", "domain": "数与代数", "section": "数与运算", "clause": "(1)", "text": "在实际情境中感悟并理解万以内数的意义，理解数位的含义，知道用算盘可以表示多位数。", "pag
+source: dict (17 fields) -> title, issuer, year, stage, section, url, notice_url, retrieved, note, page_numbering, elective_note, verbatim_policy, high_school, revision, revision_status, revision_checked_at, revision_scope
+items: list len=1158 fields=[["id", 1158], ["domain", 1158], ["section", 1158], ["clause", 1158], ["text", 1158], ["page_or_ref", 1158], ["verbatim", 1001], ["text_status", 1001], ["theme", 237], ["module", 108], ["wording_note", 12], ["notice_url", 5], ["pdf_url", 5], ["elective", 3], ["note", 2]]
+english: dict keys=['title', 'issuer', 'year', 'stage', 'note', 'senior']
+physics: dict keys=['title', 'issuer', 'year', 'revision', 'stage', 'section', 'note', 'retrieved']
+physics_senior: dict keys=['title', 'issuer', 'year', 'revision', 'stage', 'section', 'url', 'textbook', 'note', 'retrieved']
+chinese: dict keys=['title', 'issuer', 'year', 'stage', 'note']
+science: dict keys=['title', 'issuer', 'year', 'stage', 'note']
+morality: dict keys=['title', 'issuer', 'year', 'stage', 'note', 'notice_url', 'pdf_url', 'pdf_status', 'junior_stage', 'coverage', 'junior_note']
+history: dict keys=['title', 'issuer', 'year', 'stage', 'note']
+geography: dict keys=['title', 'issuer', 'year', 'stage', 'note']
+biology: dict keys=['title', 'issuer', 'year', 'stage', 'note']
+chemistry: dict keys=['title', 'issuer', 'year', 'stage', 'note']
+chemistry_senior: dict keys=['title', 'issuer', 'year', 'stage', 'note']
+geography_senior: dict keys=['title', 'issuer', 'year', 'stage', 'note', 'textbook']
+history_senior: dict keys=['title', 'issuer', 'year', 'stage', 'note', 'textbook']
+biology_senior: dict keys=['title', 'issuer', 'year', 'stage', 'note', 'textbook']
+chinese_senior: dict keys=['title', 'issuer', 'year', 'stage', 'note', 'textbook']
+politics_senior: dict keys=['title', 'issuer', 'year', 'stage', 'note', 'textbook']
+ai_literacy: dict keys=['title', 'issuer', 'year', 'notice', 'stage', 'note']
+注：仅保留结构/字段统计摘要，不复制课标原文。
 
 
 === mappings/hujiao-math.json ===

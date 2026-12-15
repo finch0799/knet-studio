@@ -2,8 +2,10 @@
 name = "knet-studio"
 version = "0.1.0"
 description = "knet Studio — Agent-driven Knowledge Tree & Network Desktop App"
-authors = ["knet"]
+authors = ["finch0799"]
 license = "MIT"
+repository = "https://github.com/finch0799/knet-studio"
+homepage = "https://github.com/finch0799/knet-studio#readme"
 edition = "2021"
 
 [lib]

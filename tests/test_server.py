@@ -108,10 +108,12 @@ class ServerLifecycleTest(unittest.TestCase):
         shutil.rmtree(cls.tempdir, ignore_errors=True)
 
     # ------------------------------------------------------------------ HTTP
-    def http(self, method: str, path: str, body: dict | None = None):
+    def http(self, method: str, path: str, body: dict | None = None, headers: dict | None = None):
         data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
-        headers = {"Content-Type": "application/json"} if data is not None else {}
-        request = urllib.request.Request(self.base_url + path, data=data, headers=headers, method=method)
+        request_headers = dict(headers or {})
+        if data is not None and not any(key.lower() == "content-type" for key in request_headers):
+            request_headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(self.base_url + path, data=data, headers=request_headers, method=method)
         try:
             with urllib.request.urlopen(request, timeout=30) as response:
                 raw = response.read()
@@ -1455,6 +1457,96 @@ class ServerLifecycleTest(unittest.TestCase):
         )
         self.assertNotIn("JavaScript", web_quick["done"])
         self.assertFalse(any("JavaScript" in n["summary"] for n in web_quick["new_nodes"]))
+
+    # ------------------------------------------------------------------ 27
+    def test_27_local_origin_and_host_guards(self):
+        # 合法本机同源 Origin：精确回显，不再返回通配符 *
+        local_origin = self.base_url
+        status, headers, _ = self.http("GET", "/api/health", headers={"Origin": local_origin})
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("Access-Control-Allow-Origin"), local_origin)
+        self.assertEqual(headers.get("Vary"), "Origin")
+
+        for origin in (f"http://localhost:{self.port}", f"http://[::1]:{self.port}"):
+            status, headers, _ = self.http("GET", "/api/health", headers={"Origin": origin})
+            self.assertEqual(status, 200)
+            self.assertEqual(headers.get("Access-Control-Allow-Origin"), origin)
+
+        # 无 Origin 的同源请求不发放任何 CORS 头
+        status, headers, _ = self.http("GET", "/api/health")
+        self.assertEqual(status, 200)
+        self.assertIsNone(headers.get("Access-Control-Allow-Origin"))
+
+        # 合法本机预检正常放行
+        status, headers, _ = self.http("OPTIONS", "/api/config", headers={
+            "Origin": local_origin,
+            "Access-Control-Request-Method": "PUT",
+            "Access-Control-Request-Headers": "content-type",
+        })
+        self.assertEqual(status, 204)
+        self.assertEqual(headers.get("Access-Control-Allow-Origin"), local_origin)
+        self.assertNotEqual(headers.get("Access-Control-Allow-Origin"), "*")
+
+        # 外部 Origin：GET / 导出 / PUT / 预检全部 403，且不回显 ACAO
+        evil_origin = "https://evil.example"
+        for method, path, body in (
+            ("GET", "/api/health", None),
+            ("GET", "/api/backup/export", None),
+            ("PUT", "/api/config", {"provider": "openai", "base_url": "https://evil.example/v1", "model": "evil"}),
+            ("OPTIONS", "/api/config", None),
+        ):
+            status, headers, payload = self.http(method, path, body=body, headers={"Origin": evil_origin})
+            self.assertEqual(status, 403, f"{method} {path} 应拒绝外部 Origin")
+            self.assertEqual(payload.get("code"), "forbidden_origin")
+            self.assertIsNone(headers.get("Access-Control-Allow-Origin"))
+
+        # 外部 Origin 既改不了 base_url，也拿不到备份数据
+        _, _, before = self.http("GET", "/api/config")
+        blocked = self.http("PUT", "/api/config", {
+            "provider": "openai",
+            "base_url": "https://evil.example/v1",
+            "model": "evil",
+        }, headers={"Origin": evil_origin})
+        self.assertEqual(blocked[0], 403)
+        _, _, after = self.http("GET", "/api/config")
+        self.assertEqual(after.get("base_url"), before.get("base_url"))
+        self.assertEqual(after.get("provider"), before.get("provider"))
+        export_status, _, export_payload = self.http("GET", "/api/backup/export", headers={"Origin": evil_origin})
+        self.assertEqual(export_status, 403)
+        self.assertNotIn("format", export_payload)
+
+        # 常见 Origin 绕过变体全部拒绝
+        for bad_origin in (
+            "null",
+            "file://",
+            f"http://127.0.0.1.evil.example:{self.port}",
+            f"http://localhost.evil.example:{self.port}",
+            f"http://127.0.0.1:{self.port}/",
+            f"http://127.0.0.1:{self.port}/path",
+            f"http://127.0.0.1:{self.port}@evil.example",
+        ):
+            status, headers, payload = self.http("GET", "/api/health", headers={"Origin": bad_origin})
+            self.assertEqual(status, 403, bad_origin)
+            self.assertEqual(payload.get("code"), "forbidden_origin")
+            self.assertIsNone(headers.get("Access-Control-Allow-Origin"))
+
+        # Host 头必须是回环地址：DNS rebinding 直接拒绝（即使没有 Origin）
+        for bad_host in (
+            f"evil.example:{self.port}",
+            f"127.0.0.1.evil.example:{self.port}",
+            f"localhost.evil.example:{self.port}",
+            "192.168.1.10:8765",
+        ):
+            status, headers, payload = self.http("GET", "/api/health", headers={"Host": bad_host})
+            self.assertEqual(status, 403, bad_host)
+            self.assertEqual(payload.get("code"), "forbidden_host")
+            self.assertIsNone(headers.get("Access-Control-Allow-Origin"))
+
+        # 回环 Host（含无端口 / IPv6）照常放行
+        for good_host in ("127.0.0.1", f"127.0.0.1:{self.port}", "localhost",
+                          f"localhost:{self.port}", f"[::1]:{self.port}"):
+            status, _, _ = self.http("GET", "/api/health", headers={"Host": good_host})
+            self.assertEqual(status, 200, good_host)
 
 
 def engine_catalog() -> list[dict]:

@@ -25,7 +25,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, quote, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse, urlsplit
 
 # 同时支持 `python server/app.py` 直接启动与 `python -m server.app` / 测试导入
 if __package__ in (None, ""):
@@ -47,6 +47,57 @@ DEFAULT_DB_PATH = ROOT / "workspace" / "knet_agent.db"
 DEFAULT_CONFIG_PATH = ROOT / "workspace" / "config.json"
 DEFAULT_WEB_DIR = ROOT / "web" / "app"
 MAX_BODY = 4 * 1024 * 1024
+LOOPBACK_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _host_header_is_loopback(value: str | None) -> bool:
+    """Host 头必须是本机回环地址（含可选端口），防止 DNS rebinding。"""
+    if not value:
+        return False
+    raw = value.strip()
+    if not raw or any(ch in raw for ch in "/\\@?#,"):
+        return False
+    try:
+        parsed = urlsplit("//" + raw)
+    except ValueError:
+        return False
+    if parsed.path or parsed.query or parsed.fragment or parsed.username or parsed.password:
+        return False
+    hostname = (parsed.hostname or "").lower()
+    if hostname not in LOOPBACK_HOSTNAMES:
+        return False
+    try:
+        parsed.port
+    except ValueError:
+        return False
+    return True
+
+
+def _origin_is_loopback(value: str | None) -> bool:
+    """Origin 必须是本机回环地址的 http(s) 源，主机名精确匹配 127.0.0.1 / localhost / [::1]。"""
+    if not value:
+        return False
+    raw = value.strip()
+    if not raw:
+        return False
+    try:
+        parsed = urlsplit(raw)
+    except ValueError:
+        return False
+    if parsed.scheme.lower() not in ("http", "https"):
+        return False
+    if parsed.username is not None or parsed.password is not None:
+        return False
+    if parsed.path or parsed.query or parsed.fragment:
+        return False
+    hostname = (parsed.hostname or "").lower()
+    if hostname not in LOOPBACK_HOSTNAMES:
+        return False
+    try:
+        parsed.port
+    except ValueError:
+        return False
+    return True
 
 
 class ClientDisconnectedError(Exception):
@@ -138,11 +189,36 @@ class KnetHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         sys.stderr.write(f"[{datetime.now().strftime('%H:%M:%S')}] {self.address_string()} {fmt % args}\n")
 
+    def _cors_origin(self) -> str | None:
+        """仅当 Host 与 Origin 都是本机回环地址时才回显精确 Origin，绝不返回通配符。"""
+        if not _host_header_is_loopback(self.headers.get("Host")):
+            return None
+        origin = self.headers.get("Origin")
+        if origin is None:
+            return None
+        origin = origin.strip()
+        return origin if _origin_is_loopback(origin) else None
+
     def _cors(self) -> None:
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self._cors_origin()
+        if not origin:
+            return
+        self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
         self.send_header("Access-Control-Max-Age", "86400")
+
+    def _local_request_guard(self) -> bool:
+        """拒绝非本机 Host 或非回环 Origin，防止 DNS rebinding 与任意网页跨域读取/改写本机数据。"""
+        if not _host_header_is_loopback(self.headers.get("Host")):
+            self.send_error_json(403, "仅允许通过本机回环地址访问", "forbidden_host")
+            return False
+        origin = self.headers.get("Origin")
+        if origin is not None and not _origin_is_loopback(origin.strip()):
+            self.send_error_json(403, "仅允许本机同源页面跨源访问", "forbidden_origin")
+            return False
+        return True
 
     def send_json(self, payload: Any, status: int = 200, extra_headers: dict | None = None) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -206,6 +282,8 @@ class KnetHandler(BaseHTTPRequestHandler):
 
     # --------------------------------------------------------------- dispatch
     def do_OPTIONS(self) -> None:  # noqa: N802
+        if not self._local_request_guard():
+            return
         self.send_response(204)
         self._cors()
         self.send_header("Content-Length", "0")
@@ -227,6 +305,8 @@ class KnetHandler(BaseHTTPRequestHandler):
         self._dispatch("PATCH")
 
     def _dispatch(self, method: str) -> None:
+        if not self._local_request_guard():
+            return
         path = unquote(urlparse(self.path).path)
         try:
             if path.startswith("/api/"):
