@@ -955,8 +955,12 @@ class DemoProvider:
             r"(做一个|做个|搭建|上线|实现|开发|落地|完成|写一个|设计一个)", lower
         )
         if broad and re.search(r"(学|了解|入门|研究|ai|人工智能|python|后端|前端|编程|数据分析|产品|设计)", lower):
-            domain = self._guess_domain(text)
             track = self._beginner_track(text)
+            domain = {
+                "python": "backend",
+                "ai": "ai-app",
+                "web": "frontend",
+            }.get(track) or self._guess_domain(text)
             beginner_option = {
                 "python": {
                     "title": "零基础用 Python 做第一个小工具",

@@ -1049,7 +1049,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .ob-dots span.active { background: var(--accent); }
 
 /* ================= 小白化改造：AI 接入向导 ================= */
-.modal.settings-modal { width: min(680px, 100%); }
+.modal.settings-modal { width: min(680px, 100%); max-height: calc(100vh - 16px); }
+.settings-modal .modal-body { padding-top: 10px; padding-bottom: 10px; }
 .cfg-status {
   display: flex; align-items: center; gap: 6px; font-size: 12.5px;
   color: var(--text2); background: var(--bg); border: 1px solid var(--line);

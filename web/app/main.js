@@ -2116,6 +2116,11 @@ function selectSettingsService(name, options = {}) {
     $("#cfg-model").value = def.model;
   }
   if (name === "custom") {
+    const presetUrls = new Set(Object.values(AI_SERVICES).map(item => item.base_url).filter(Boolean));
+    const presetModels = new Set(Object.values(AI_SERVICES).map(item => item.model).filter(Boolean));
+    if (presetUrls.has($("#cfg-base-url").value.trim())) $("#cfg-base-url").value = "";
+    if (presetModels.has($("#cfg-model").value.trim())) $("#cfg-model").value = "";
+    $("#cfg-provider").value = def.provider;
     $("#cfg-advanced").open = true;
   }
   $("#cfg-api-key").value = "";
