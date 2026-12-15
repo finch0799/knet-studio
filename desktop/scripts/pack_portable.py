@@ -176,6 +176,12 @@ def main() -> int:
     guide_md = ROOT / "docs" / "08-小白使用说明.md"
     if guide_md.exists():
         shutil.copy2(guide_md, out_dir / "详细使用说明.md")
+    src_shots = ROOT / "docs" / "screenshots"
+    dst_shots = out_dir / "screenshots"
+    if dst_shots.exists():
+        shutil.rmtree(dst_shots)
+    if src_shots.exists():
+        shutil.copytree(src_shots, dst_shots)
 
     if runtime_dir.exists():
         shutil.rmtree(runtime_dir)

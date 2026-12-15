@@ -31,6 +31,7 @@ DEFAULT_CONFIG = {
     "model": "",
     "temperature": 0.4,
     "thinking_mode": "auto",
+    "service_keys": {},
 }
 PROVIDERS = ("demo", "openai", "anthropic")
 THINKING_MODES = ("off", "auto", "low", "medium", "high")
@@ -44,6 +45,25 @@ DEFAULT_MODELS = {
     "openai": "gpt-4o-mini",
     "anthropic": "claude-3-5-sonnet-latest",
 }
+
+
+def detect_service_id(provider: str, base_url: str = "") -> str:
+    """根据 provider 与 base_url 识别前端服务商卡片槽位。"""
+    p = str(provider or "demo").strip().lower()
+    base = str(base_url or "").strip().lower()
+    if p == "demo":
+        return "demo"
+    if p == "anthropic":
+        return "anthropic"
+    if "deepseek" in base:
+        return "deepseek"
+    if "openai.com" in base:
+        return "openai"
+    if "localhost" in base or "127.0.0.1" in base or "0.0.0.0" in base:
+        return "ollama"
+    if p == "openai":
+        return "custom" if base else "demo"
+    return "demo"
 
 
 class ProviderError(RuntimeError):
@@ -60,6 +80,7 @@ class ConfigStore:
 
     def load(self) -> dict:
         config = dict(DEFAULT_CONFIG)
+        config["service_keys"] = {}
         if self.path.exists():
             try:
                 data = json.loads(self.path.read_text(encoding="utf-8"))
@@ -81,9 +102,26 @@ class ConfigStore:
             config["temperature"] = 0.4
         for key in ("base_url", "api_key", "model"):
             config[key] = str(config.get(key) or "").strip()
+        raw_keys = config.get("service_keys")
+        service_keys: dict[str, str] = {}
+        if isinstance(raw_keys, dict):
+            for k, v in raw_keys.items():
+                name = str(k or "").strip().lower()
+                val = str(v or "").strip()
+                if name and val and name != "demo":
+                    service_keys[name] = val
+        svc = detect_service_id(config["provider"], config["base_url"])
+        if config["api_key"] and svc not in ("demo", "ollama") and svc not in service_keys:
+            service_keys[svc] = config["api_key"]
+        config["service_keys"] = service_keys
         return config
 
     def save(self, config: dict) -> dict:
+        service_keys = {
+            str(k).strip().lower(): str(v).strip()
+            for k, v in (config.get("service_keys") or {}).items()
+            if str(k).strip() and str(v).strip() and str(k).strip().lower() != "demo"
+        }
         clean = {
             "provider": config.get("provider", "demo"),
             "base_url": str(config.get("base_url") or "").strip(),
@@ -92,6 +130,7 @@ class ConfigStore:
             "temperature": float(config.get("temperature", 0.4)),
             "thinking_mode": str(config.get("thinking_mode") or "auto").lower()
                 if str(config.get("thinking_mode") or "auto").lower() in THINKING_MODES else "auto",
+            "service_keys": service_keys,
         }
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(clean, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -104,6 +143,8 @@ class ConfigStore:
 
     def update(self, payload: dict) -> dict:
         current = self.load()
+        prev_service = detect_service_id(current["provider"], current["base_url"])
+        service_keys = dict(current.get("service_keys") or {})
         provider = str(payload.get("provider", current["provider"])).lower()
         if provider in PROVIDERS:
             current["provider"] = provider
@@ -116,12 +157,35 @@ class ConfigStore:
                 current["temperature"] = max(0.0, min(2.0, float(payload["temperature"])))
             except (TypeError, ValueError):
                 pass
-        if "api_key" in payload:
-            key = str(payload.get("api_key") or "").strip()
-            if key and "****" not in key and key != "__KEEP__":
-                current["api_key"] = key
-        if payload.get("clear_api_key"):
+        explicit_service = str(payload.get("service") or "").strip().lower()
+        active_service = detect_service_id(current["provider"], current["base_url"])
+        target_service = explicit_service or active_service
+
+        if payload.get("clear_all_keys"):
+            service_keys.clear()
             current["api_key"] = ""
+        elif payload.get("clear_api_key"):
+            clear_target = explicit_service or prev_service
+            service_keys.pop(clear_target, None)
+            if clear_target == active_service or not explicit_service:
+                current["api_key"] = ""
+        else:
+            new_key = ""
+            if "api_key" in payload:
+                key = str(payload.get("api_key") or "").strip()
+                if key and "****" not in key and key != "__KEEP__":
+                    new_key = key
+            if new_key:
+                current["api_key"] = new_key
+                if target_service not in ("demo", "ollama"):
+                    service_keys[target_service] = new_key
+            elif target_service != prev_service:
+                # 切换服务商时只取该服务商自己的 Key 槽位，避免跨服务商串 Key
+                current["api_key"] = "" if target_service in ("demo", "ollama") else service_keys.get(target_service, "")
+            elif target_service not in ("demo", "ollama") and not current["api_key"] and target_service in service_keys:
+                current["api_key"] = service_keys[target_service]
+
+        current["service_keys"] = service_keys
         if "thinking_mode" in payload:
             mode = str(payload.get("thinking_mode") or "auto").lower()
             if mode not in THINKING_MODES:
@@ -141,9 +205,16 @@ class ConfigStore:
     def public(self, catalog_size: int = 0, db_counts: dict | None = None) -> dict:
         config = self.load()
         effective = effective_provider(config)
+        service = detect_service_id(config["provider"], config["base_url"])
+        saved_services = {
+            svc: self.mask_key(key)
+            for svc, key in (config.get("service_keys") or {}).items()
+            if key
+        }
         out = {
             "provider": config["provider"],
             "effective_provider": effective,
+            "service": service,
             "base_url": config["base_url"],
             "model": config["model"] or DEFAULT_MODELS.get(effective, ""),
             "temperature": config["temperature"],
@@ -151,6 +222,7 @@ class ConfigStore:
             "thinking_modes": list(THINKING_MODES),
             "api_key": self.mask_key(config["api_key"]),
             "has_api_key": bool(config["api_key"]),
+            "saved_services": saved_services,
             "base_nodes": catalog_size,
         }
         if db_counts:
@@ -875,16 +947,28 @@ class DemoProvider:
         active_id = (active_goal or {}).get("id", "")
         broad_shape = bool(re.fullmatch(
             r"(我想|想|我要|帮我)?(学|学习|了解|入门|研究|搞|做)?\s*"
-            r"(ai|人工智能|机器学习|深度学习|后端|前端|编程|写代码|数据分析|产品|设计)?\s*$",
+            r"(ai|人工智能|机器学习|深度学习|python|后端|前端|编程|写代码|数据分析|产品|设计)?\s*$",
             lower,
         ))
         broad_direction = bool(re.search(r"(我想学|想学|我要学|帮我定|帮我规划|学习路线|入门|怎么学)", lower))
         broad = (broad_shape or broad_direction) and len(text) <= 40 and not re.search(
             r"(做一个|做个|搭建|上线|实现|开发|落地|完成|写一个|设计一个)", lower
         )
-        if broad and re.search(r"(学|了解|入门|研究|ai|人工智能|后端|前端|编程|数据分析|产品|设计)", lower):
+        if broad and re.search(r"(学|了解|入门|研究|ai|人工智能|python|后端|前端|编程|数据分析|产品|设计)", lower):
             domain = self._guess_domain(text)
+            track = self._beginner_track(text)
             beginner_option = {
+                "python": {
+                    "title": "零基础用 Python 做第一个小工具",
+                    "prompt": "从完全零基础开始，学会写简单 Python 代码，做出一个能自动整理文件的小工具。",
+                    "domain": "backend",
+                },
+                "ai": {
+                    "title": "零基础学会用 AI 帮自己干活",
+                    "prompt": "从零开始搞懂 AI 能做什么、怎么写清晰提示词，并做出一套自己的日常效率模板。",
+                    "domain": "ai-app",
+                },
+            }.get(track) or {
                 "title": "零基础做第一个网页",
                 "prompt": "从完全零基础开始，学会做一个能展示自我介绍的小网页，并发布到网上。",
                 "domain": "frontend",
@@ -990,11 +1074,21 @@ class DemoProvider:
 
     # ------------------------------------------------------------ beginner
     @staticmethod
+    def _beginner_track(text: str) -> str:
+        lower = (text or "").lower()
+        if re.search(r"(python|脚本|自动化|数据分析|爬虫|表格|整理文件)", lower):
+            return "python"
+        if re.search(r"(\bai\b|人工智能|大模型|chatgpt|deepseek|提示词|prompt|用\s*ai)", lower):
+            return "ai"
+        return "web"
+
+    @staticmethod
     def _is_beginner_goal(text: str) -> bool:
         text = text or ""
         has_hint = re.search(
-            r"(零基础|完全不懂|什么都不懂|没写过?代码|不会写代码|编程入门|学编程|第一个网页|网页入门|第一次学|新手入门)",
+            r"(零基础|完全不懂|什么都不懂|没写过?代码|不会写代码|编程入门|学编程|第一个网页|网页入门|第一次学|新手入门|第一个小工具|用\s*ai\s*帮自己)",
             text,
+            re.IGNORECASE,
         )
         if not has_hint:
             return False
@@ -1015,91 +1109,245 @@ class DemoProvider:
         on_delta: Callable[[str], None] | None = None,
     ) -> dict:
         """零基础学习型目标的固定示例内容（示例模式，不调用大模型）。"""
-        core = (title or "零基础做第一个网页").strip()
+        track = self._beginner_track(f"{title} {prompt} {background}")
         self._stage(on_stage, "parse", "正在理解你的目标与当前基础…")
         self._delta(on_delta, "目标类型：学习型（从零开始，做一个小作品）\n")
         time.sleep(self.chunk_delay * 3)
         self._stage(on_stage, "match", "正在整理最基础的入门内容…")
-        self._delta(on_delta, "准备内容：认识文件 → HTML → CSS → JavaScript → 小作品 → 发布\n")
-        time.sleep(self.chunk_delay * 3)
-        self._stage(on_stage, "generate", "正在生成学习阶段与练习…")
 
         slug = hashlib.sha1(f"{title}|{prompt}|{background}".encode("utf-8")).hexdigest()[:6]
-        def nid(tag: str) -> str:
-            return f"fe.goal-{slug}-{tag}"
 
-        rows = [
-            {
-                "tag": "files", "name": "认识文件、文件夹和路径",
-                "summary": "网页就是一个文件。先学会在电脑上找到它、新建它，并用浏览器打开它。",
-                "why": "找不到文件、改错文件是新手最常见的卡点，先认识文件，后面写网页才不容易迷路。",
-                "cando": ["在你的电脑上新建一个文件夹，并在里面放一个文本文件", "用自己的话说出文件、文件夹和路径分别是什么"],
-                "prereq": [], "kind": "capability",
-            },
-            {
-                "tag": "html", "name": "HTML：网页的骨架",
-                "summary": "HTML 用标签告诉浏览器：哪里是标题，哪里是段落，哪里是图片。",
-                "why": "所有网页都从 HTML 开始；有了骨架，才能往上面加颜色和交互。",
-                "cando": ["新建 index.html，写出一段带标题和段落文字的网页", "用浏览器打开它，能看到你写的文字"],
-                "prereq": [("files", "hard", "先能新建和打开一个文件")], "kind": "capability",
-            },
-            {
-                "tag": "css", "name": "CSS：把网页变好看",
-                "summary": "CSS 负责颜色、大小和排版。HTML 管「有什么」，CSS 管「长什么样」。",
-                "why": "同样的文字，加上样式才像一个真正的网页，也更容易阅读。",
-                "cando": ["给页面加上一种背景色，并调整文字大小", "说出 HTML 和 CSS 各自负责什么"],
-                "prereq": [("html", "hard", "先有一个能打开的网页")], "kind": "capability",
-            },
-            {
-                "tag": "responsive", "name": "让网页在手机上也好看",
-                "summary": "同一份网页在电脑和手机上屏幕大小不同，需要用简单的布局规则让它自动适应。",
-                "why": "别人多半会用手机打开你的网页，不看手机就会变成一行行挤在一起的字。",
-                "cando": ["把浏览器窗口缩窄，检查文字是否还能看清", "用一条 CSS 规则让两栏内容在手机上变成一栏"],
-                "prereq": [("css", "hard", "先掌握了基本的样式")], "kind": "capability",
-            },
-            {
-                "tag": "js", "name": "JavaScript：让网页会动",
-                "summary": "JavaScript 让网页能响应你的操作，比如点按钮后出现一句新文字。",
-                "why": "网页不只是用来看的；加一点交互，你的第一个作品会更有成就感。",
-                "cando": ["做一个按钮，点击后在页面上显示一句新文字", "说出 JavaScript 让网页发生了什么变化"],
-                "prereq": [("html", "hard", "先有网页骨架才能操作页面内容")], "kind": "capability",
-            },
-            {
-                "tag": "help", "name": "卡住时怎么查错和求助",
-                "summary": "遇到报错很正常。先看清错误信息，再把它连同你试过的步骤一起说给别人听。",
-                "why": "会不会求助，决定了你遇到问题要卡十分钟还是一下午。",
-                "cando": ["遇到报错时，先抄下错误信息并搜索", "把卡住的步骤和截图发给别人，并说明你已经试过什么"],
-                "prereq": [("js", "soft", "做过一点交互之后更容易遇到真实问题")], "kind": "capability",
-            },
-            {
-                "tag": "project", "name": "做出你的第一个个人介绍页",
-                "summary": "把学到的 HTML、CSS 和 JavaScript 合起来，做一个只属于你的小网页。",
-                "why": "学完就忘是因为没有作品；做出一个能给别人看的东西，知识才真正属于你。",
-                "cando": ["完成一个包含标题、自我介绍和一张图的个人网页", "在手机上打开并确认排版不乱"],
-                "prereq": [("css", "hard", "需要基本的样式能力"), ("js", "hard", "需要能加一点交互"), ("responsive", "soft", "让手机上也好看")],
-                "kind": "capability",
-            },
-            {
-                "tag": "iterate", "name": "再迭代一次：加一个作品展示区",
-                "summary": "在第一版的基础上继续修改，看看「改一点、再看一次」是怎样让作品变好的。",
-                "why": "真正的学习发生在第一次做完之后：能改、敢改，才算学会。",
-                "cando": ["给个人网页加一个「我的作品」区块", "修改后刷新页面确认变化"],
-                "prereq": [("project", "hard", "先有第一版作品")], "kind": "capability",
-            },
-            {
-                "tag": "publish", "name": "把网页发布到网上",
-                "summary": "把本地文件变成别人点开链接就能看到的网页，你的作品就真的上线了。",
-                "why": "发布是把练习变成作品的最后一步，也能让你第一次体会到「做完一件事」的感觉。",
-                "cando": ["把网页发布到一个能分享的网址", "把链接发给朋友，确认对方能打开"],
-                "prereq": [("project", "hard", "先有一个完整的本地网页")], "kind": "capability",
-            },
-        ]
-        if depth == "quick":
-            selected = {"files", "html", "css", "project", "publish"}
-        elif depth == "deep":
-            selected = {row["tag"] for row in rows}
+        if track == "python":
+            self._delta(on_delta, "准备内容：安装并运行第一行代码 → 变量与文字 → 条件与循环 → 读写文件 → 小工具\n")
+            time.sleep(self.chunk_delay * 3)
+            self._stage(on_stage, "generate", "正在生成学习阶段与练习…")
+
+            def nid(tag: str) -> str:
+                return f"be.goal-{slug}-{tag}"
+
+            rows = [
+                {
+                    "tag": "run", "name": "装好 Python 并跑通第一行代码",
+                    "summary": "在电脑上装好 Python，运行第一句 print，确认环境可用。",
+                    "why": "先把工具装好、跑通第一行，后面所有练习才不会卡在打不开。",
+                    "cando": ["在电脑上打开终端或编辑器，运行 print('你好')", "把这段代码存成 hello.py 并成功运行一次"],
+                    "prereq": [], "kind": "capability",
+                },
+                {
+                    "tag": "vars", "name": "变量、文字和数字",
+                    "summary": "用变量给数据起名字，学会处理文字（字符串）和数字计算。",
+                    "why": "几乎所有程序都在存数据、改数据，先会用变量就能写出有用的计算。",
+                    "cando": ["写一段代码输入你的名字，打印一句问候语", "用变量算一次月度开销总和并打印结果"],
+                    "prereq": [("run", "hard", "先能运行 Python 文件")], "kind": "capability",
+                },
+                {
+                    "tag": "flow", "name": "条件判断与循环",
+                    "summary": "用 if 做选择，用 for 让电脑自动重复做几十次枯燥动作。",
+                    "why": "让电脑替你重复干活，正是学 Python 省时间的核心原因。",
+                    "cando": ["用 if 判断成绩是否及格并输出不同提示", "用 for 循环把列表里的 5 条待办逐行打印出来"],
+                    "prereq": [("vars", "hard", "先会定义变量和使用列表")], "kind": "capability",
+                },
+                {
+                    "tag": "files", "name": "读取和整理本地文件",
+                    "summary": "用 Python 读取一个文本或文件夹里的文件名，自动分类或统计。",
+                    "why": "一旦程序能读写电脑里的文件，它就从练习题变成了真能省事的小工具。",
+                    "cando": ["写脚本列出某个文件夹下的所有文件名", "把统计结果写入一个新的 txt 文件"],
+                    "prereq": [("flow", "hard", "需要用循环逐个处理文件")], "kind": "capability",
+                },
+                {
+                    "tag": "debug", "name": "看懂常见报错并排查",
+                    "summary": "遇到红字报错不用慌：看最后一行错误类型和行号，一步步缩小范围。",
+                    "why": "能自己读懂报错提示，学习速度会快很多。",
+                    "cando": ["故意写错一个变量名，找到报错里提示的行号并修好", "用 print 打印中间变量的值定位一次逻辑错误"],
+                    "prereq": [("flow", "soft", "写过几段代码后更容易遇到真实报错")], "kind": "capability",
+                },
+                {
+                    "tag": "tool", "name": "做出你的第一个自动整理小工具",
+                    "summary": "把前面学到的内容合起来，做一个按后缀自动分类或汇总清单的脚本。",
+                    "why": "做出一个自己日常真能用上的小工具，才算真正入门。",
+                    "cando": ["在一个测试文件夹上运行脚本，自动把文件按类型归类或生成清单", "向朋友用大白话讲清脚本每一步在干什么"],
+                    "prereq": [("files", "hard", "需要能读写本地文件"), ("debug", "soft", "出问题时能自己排查")], "kind": "capability",
+                },
+            ]
+            selected = {"run", "vars", "flow", "files", "tool"} if depth == "quick" else {r["tag"] for r in rows}
+            stage_plan = [
+                ("S0", "跑通第一行代码", "先让 Python 在电脑上跑起来", ["run", "vars"]),
+                ("S1", "让电脑自动干活", "学会条件判断、循环和看报错", ["flow", "debug"]),
+                ("S2", "处理真实文件", "让程序能读取和保存电脑里的文件", ["files"]),
+                ("S3", "做出小工具", "把学到的合起来做一个真能用的脚本", ["tool"]),
+            ]
+            story = "从完全零基础开始，装好 Python、学会变量/循环/文件读写，做出一个能自动帮自己干活的小工具。"
+            done = "你能独立写出并运行一个 Python 小脚本，自动整理一个测试文件夹或汇总一份文本清单，并能看懂常见报错。"
+            non_goals = [
+                "先不学复杂框架和面向对象，先把第一个实用小脚本跑通",
+                "不要求背语法，会查、会改、能跑通就算学会",
+            ]
+            domain = "backend"
+        elif track == "ai":
+            self._delta(on_delta, "准备内容：认识 AI 边界 → 写好提示词 → 改写总结 → 多轮追问 → 效率模板\n")
+            time.sleep(self.chunk_delay * 3)
+            self._stage(on_stage, "generate", "正在生成学习阶段与练习…")
+
+            def nid(tag: str) -> str:
+                return f"ai.goal-{slug}-{tag}"
+
+            rows = [
+                {
+                    "tag": "basics", "name": "搞懂 AI 擅长什么、不擅长什么",
+                    "summary": "AI 擅长整理文字、举例子和给思路，但可能会一本正经胡说八道，关键事实要核对。",
+                    "why": "知道边界才不会盲信，也知道什么任务交给 AI 最省力。",
+                    "cando": ["列出 3 件你日常想让 AI 帮忙的事", "说出 2 个不能直接照搬 AI 答案的场景（如查最新数据、精确计算）"],
+                    "prereq": [], "kind": "capability",
+                },
+                {
+                    "tag": "prompt", "name": "写出清晰好用的提问（提示词）",
+                    "summary": "给 AI 说清「你是谁 + 我要做什么 + 给谁看 + 输出格式」，回答质量立刻提升一大截。",
+                    "why": "大多数人觉得 AI 不好用，其实是因为提问太含糊。",
+                    "cando": ["把一句模糊提问改写成带背景、目标和格式要求的提问", "对比改写前后的回答差异"],
+                    "prereq": [("basics", "hard", "先了解 AI 怎么理解你的指令")], "kind": "capability",
+                },
+                {
+                    "tag": "iterate", "name": "多轮追问：把回答一步步改满意",
+                    "summary": "不用一次问完美，把 AI 当成能随时修改的助手，直接说「太长了」「举个例子」「换个更口语的语气」。",
+                    "why": "真实用好 AI 的关键是反复微调，而不是指望第一句就完美。",
+                    "cando": ["针对一份初稿连续提出 2 轮具体修改要求", "让 AI 扮演提问者反过来检查你的内容漏洞"],
+                    "prereq": [("prompt", "hard", "先能写出清晰的第一轮需求")], "kind": "capability",
+                },
+                {
+                    "tag": "verify", "name": "核对事实与保护隐私",
+                    "summary": "涉及数字、法规、引用时让 AI 标出不确定项并自己核对；不把密码、身份证号发给公开 AI。",
+                    "why": "安全、靠谱地用 AI，比盲目追求花哨技巧重要得多。",
+                    "cando": ["检查一次 AI 回答中的事实细节并修正一处不准确之处", "列出 3 类不该直接贴进 AI 聊天框的敏感信息"],
+                    "prereq": [("basics", "soft", "结合 AI 的局限性更容易记住")], "kind": "capability",
+                },
+                {
+                    "tag": "workflow", "name": "整理一套自己的日常效率模板",
+                    "summary": "把你最常用的 3 类任务（如写周报、总结长文、学新概念）存成可复用的提问模板。",
+                    "why": "沉淀成模板后，以后每次只需填新内容就能稳定拿到好结果。",
+                    "cando": ["整理 3 条贴合你工作或学习的常用提问模板", "用这 3 条模板各自真实跑通一次任务"],
+                    "prereq": [("iterate", "hard", "先会通过多轮追问打磨效果"), ("verify", "soft", "确保输出可靠且不泄密")], "kind": "capability",
+                },
+            ]
+            selected = {"basics", "prompt", "iterate", "workflow"} if depth == "quick" else {r["tag"] for r in rows}
+            stage_plan = [
+                ("S0", "认识 AI", "搞懂 AI 能帮什么忙、哪些地方要小心", ["basics"]),
+                ("S1", "把话说清楚", "学会写清晰提示词和多轮追问", ["prompt", "iterate"]),
+                ("S2", "用得稳又安全", "学会核对事实与保护隐私", ["verify"]),
+                ("S3", "变成日常助手", "沉淀一套你每天能复用的效率模板", ["workflow"]),
+            ]
+            story = "从完全零基础开始，搞懂 AI 的能力边界、学会写好提示词和多轮修改，做出一套真正帮自己省时间的日常模板。"
+            done = "你能熟练用结构化提问和多轮追问完成日常总结、写作或学习任务，并有一套 3 条可复用的个人模板。"
+            non_goals = [
+                "不要求写代码或懂神经网络原理，先把 AI 用顺手",
+                "不盲目收藏几百条用不上的提示词，只做贴合自己日常的 3 条",
+            ]
+            domain = "ai-app"
         else:
-            selected = {row["tag"] for row in rows if row["tag"] != "iterate"}
+            self._delta(on_delta, "准备内容：认识文件 → HTML → CSS" + (" → 小作品 → 发布\n" if depth == "quick" else " → JavaScript → 小作品 → 发布\n"))
+            time.sleep(self.chunk_delay * 3)
+            self._stage(on_stage, "generate", "正在生成学习阶段与练习…")
+
+            def nid(tag: str) -> str:
+                return f"fe.goal-{slug}-{tag}"
+
+            is_quick = depth == "quick"
+            rows = [
+                {
+                    "tag": "files", "name": "认识文件、文件夹和路径",
+                    "summary": "网页就是一个文件。先学会在电脑上找到它、新建它，并用浏览器打开它。",
+                    "why": "找不到文件、改错文件是新手最常见的卡点，先认识文件，后面写网页才不容易迷路。",
+                    "cando": ["在你的电脑上新建一个文件夹，并在里面放一个文本文件", "用自己的话说出文件、文件夹和路径分别是什么"],
+                    "prereq": [], "kind": "capability",
+                },
+                {
+                    "tag": "html", "name": "HTML：网页的骨架",
+                    "summary": "HTML 用标签告诉浏览器：哪里是标题，哪里是段落，哪里是图片。",
+                    "why": "所有网页都从 HTML 开始；有了骨架，才能往上面加颜色和排版。",
+                    "cando": ["新建 index.html，写出一段带标题和段落文字的网页", "用浏览器打开它，能看到你写的文字"],
+                    "prereq": [("files", "hard", "先能新建和打开一个文件")], "kind": "capability",
+                },
+                {
+                    "tag": "css", "name": "CSS：把网页变好看",
+                    "summary": "CSS 负责颜色、大小和排版。HTML 管「有什么」，CSS 管「长什么样」。",
+                    "why": "同样的文字，加上样式才像一个真正的网页，也更容易阅读。",
+                    "cando": ["给页面加上一种背景色，并调整文字大小", "说出 HTML 和 CSS 各自负责什么"],
+                    "prereq": [("html", "hard", "先有一个能打开的网页")], "kind": "capability",
+                },
+                {
+                    "tag": "responsive", "name": "让网页在手机上也好看",
+                    "summary": "同一份网页在电脑和手机上屏幕大小不同，需要用简单的布局规则让它自动适应。",
+                    "why": "别人多半会用手机打开你的网页，不看手机就会变成一行行挤在一起的字。",
+                    "cando": ["把浏览器窗口缩窄，检查文字是否还能看清", "用一条 CSS 规则让两栏内容在手机上变成一栏"],
+                    "prereq": [("css", "hard", "先掌握了基本的样式")], "kind": "capability",
+                },
+                {
+                    "tag": "js", "name": "JavaScript：让网页会动",
+                    "summary": "JavaScript 让网页能响应你的操作，比如点按钮后出现一句新文字。",
+                    "why": "网页不只是用来看的；加一点交互，你的第一个作品会更有成就感。",
+                    "cando": ["做一个按钮，点击后在页面上显示一句新文字", "说出 JavaScript 让网页发生了什么变化"],
+                    "prereq": [("html", "hard", "先有网页骨架才能操作页面内容")], "kind": "capability",
+                },
+                {
+                    "tag": "help", "name": "卡住时怎么查错和求助",
+                    "summary": "遇到报错很正常。先看清错误信息，再把它连同你试过的步骤一起说给别人听。",
+                    "why": "会不会求助，决定了你遇到问题要卡十分钟还是一下午。",
+                    "cando": ["遇到报错时，先抄下错误信息并搜索", "把卡住的步骤和截图发给别人，并说明你已经试过什么"],
+                    "prereq": [("js", "soft", "做过一点交互之后更容易遇到真实问题")], "kind": "capability",
+                },
+                {
+                    "tag": "project", "name": "做出你的第一个个人介绍页",
+                    "summary": (
+                        "把学到的 HTML 和 CSS 合起来，做一个只属于你的个人介绍小网页。"
+                        if is_quick else
+                        "把学到的 HTML、CSS 和 JavaScript 合起来，做一个只属于你的小网页。"
+                    ),
+                    "why": "学完就忘是因为没有作品；做出一个能给别人看的东西，知识才真正属于你。",
+                    "cando": ["完成一个包含标题、自我介绍和一张图的个人网页", "用浏览器打开并确认排版清楚不乱"],
+                    "prereq": [("css", "hard", "需要基本的样式能力"), ("js", "hard", "需要能加一点交互"), ("responsive", "soft", "让手机上也好看")],
+                    "kind": "capability",
+                },
+                {
+                    "tag": "iterate", "name": "再迭代一次：加一个作品展示区",
+                    "summary": "在第一版的基础上继续修改，看看「改一点、再看一次」是怎样让作品变好的。",
+                    "why": "真正的学习发生在第一次做完之后：能改、敢改，才算学会。",
+                    "cando": ["给个人网页加一个「我的作品」区块", "修改后刷新页面确认变化"],
+                    "prereq": [("project", "hard", "先有第一版作品")], "kind": "capability",
+                },
+                {
+                    "tag": "publish", "name": "把网页发布到网上",
+                    "summary": "把本地文件变成别人点开链接就能看到的网页，你的作品就真的上线了。",
+                    "why": "发布是把练习变成作品的最后一步，也能让你第一次体会到「做完一件事」的感觉。",
+                    "cando": ["把网页发布到一个能分享的网址", "把链接发给朋友，确认对方能打开"],
+                    "prereq": [("project", "hard", "先有一个完整的本地网页")], "kind": "capability",
+                },
+            ]
+            if is_quick:
+                selected = {"files", "html", "css", "project", "publish"}
+                stage_plan = [
+                    ("S0", "认识网页", "先能打开一个自己写的网页", ["files", "html"]),
+                    ("S1", "让网页好看", "给网页加上颜色和排版", ["css"]),
+                    ("S2", "做出小作品", "用 HTML 和 CSS 做成一个个人介绍页", ["project"]),
+                    ("S3", "发布到网上", "得到一个能分享的网址", ["publish"]),
+                ]
+                story = "从零开始，先认识网页，再用 HTML 和 CSS 做出一个个人介绍小网页，最后发布到网上。"
+                done = "你能独立做出一个排版整洁的个人介绍网页并发布成一个可分享的网址；能说出 HTML 和 CSS 各自负责什么。"
+            else:
+                selected = {row["tag"] for row in rows} if depth == "deep" else {row["tag"] for row in rows if row["tag"] != "iterate"}
+                stage_plan = [
+                    ("S0", "认识网页", "先能打开一个自己写的网页", ["files", "html"]),
+                    ("S1", "让页面好看", "学会用 CSS 排版，并让手机上也能看", ["css", "responsive"]),
+                    ("S2", "让页面会动", "加上一点 JavaScript，并知道卡住时怎么求助", ["js", "help"]),
+                    ("S3", "做出小作品", "做出你的个人介绍页，并继续迭代一次", ["project", "iterate"]),
+                    ("S4", "发布到网上", "得到一个能分享的网址", ["publish"]),
+                ]
+                story = "从零开始，先认识网页，再用 HTML、CSS 和 JavaScript 做一个小作品，最后发布到网上。"
+                done = "你能独立做出一个在电脑和手机上都能正常打开的个人介绍网页，并有一个可以分享的网址；能说出 HTML、CSS、JavaScript 各自负责什么。"
+            non_goals = [
+                "不要求学完所有前端知识，先把第一个小作品做完",
+                "不引入框架和复杂工具，避免一开始就被环境问题卡住",
+                "不追求一次就完美，先做出来再慢慢改",
+            ]
+            domain = "frontend"
 
         new_nodes: list[dict] = []
         for row in rows:
@@ -1115,7 +1363,7 @@ class DemoProvider:
                 "name": row["name"],
                 "kind": row["kind"],
                 "layer": 2,
-                "domain": "frontend",
+                "domain": domain,
                 "depth": 3,
                 "level": 2,
                 "vol": "stable",
@@ -1126,21 +1374,6 @@ class DemoProvider:
                 "rel": [],
             })
 
-        if depth == "quick":
-            stage_plan = [
-                ("S0", "认识网页", "先能打开一个自己写的网页", ["files", "html"]),
-                ("S1", "让网页好看", "给网页加上颜色和排版", ["css"]),
-                ("S2", "做出小作品", "把内容合起来做成一个个人页", ["project"]),
-                ("S3", "发布到网上", "得到一个能分享的网址", ["publish"]),
-            ]
-        else:
-            stage_plan = [
-                ("S0", "认识网页", "先能打开一个自己写的网页", ["files", "html"]),
-                ("S1", "让页面好看", "学会用 CSS 排版，并让手机上也能看", ["css", "responsive"]),
-                ("S2", "让页面会动", "加上一点 JavaScript，并知道卡住时怎么求助", ["js", "help"]),
-                ("S3", "做出小作品", "做出你的个人介绍页，并继续迭代一次", ["project", "iterate"]),
-                ("S4", "发布到网上", "得到一个能分享的网址", ["publish"]),
-            ]
         steps = [
             {
                 "code": code, "label": label, "goal": goal,
@@ -1154,14 +1387,9 @@ class DemoProvider:
         self._delta(on_delta, f"生成 {len(new_nodes)} 个知识点、{len(steps)} 个学习阶段，准备写入学习路径。\n")
         time.sleep(self.chunk_delay * 3)
         return {
-            "story": "从零开始，先认识网页，再用 HTML、CSS 和 JavaScript 做一个小作品，最后发布到网上。",
-            "done": "你能独立做出一个在电脑和手机上都能正常打开的个人介绍网页，并有一个可以分享的网址；"
-                    "能说出 HTML、CSS、JavaScript 各自负责什么。",
-            "non_goals": [
-                "不要求学完所有前端知识，先把第一个小作品做完",
-                "不引入框架和复杂工具，避免一开始就被环境问题卡住",
-                "不追求一次就完美，先做出来再慢慢改",
-            ],
+            "story": story,
+            "done": done,
+            "non_goals": non_goals,
             "steps": steps,
             "reused_nodes": [],
             "new_nodes": new_nodes,

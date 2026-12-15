@@ -10,6 +10,7 @@ desktop/dist/knet-Studio-win-x64/
 ├── knet-studio.exe          # 双击直接运行（原生 WebView2、无黑框、单实例防多开）
 ├── 使用说明.txt             # 快速上手说明（打包时自动带入）
 ├── 详细使用说明.md          # 带截图的使用说明（打包时自动带入）
+├── screenshots/             # 详细使用说明引用的界面截图
 ├── portable.flag            # 绿色便携标志：数据与 WebView 缓存全留在同级 data/
 ├── data/                    # knet_agent.db、config.json、logs/engine.log、webview/
 └── runtime/

@@ -1342,6 +1342,120 @@ class ServerLifecycleTest(unittest.TestCase):
         self.assertEqual(cleared["effective_provider"], "demo")
         self.http("PUT", "/api/config", {"provider": "demo", "base_url": "", "model": "", "api_key": ""})
 
+    # ------------------------------------------------------------------ 26
+    def test_26_config_test_guards_service_keys_and_beginner_tracks(self):
+        # 1) 空 Key 测试 DeepSeek/OpenAI/Custom 绝不能静默回退到 Demo 返回 ok=True
+        self.http("PUT", "/api/config", {"clear_all_keys": True, "provider": "demo", "base_url": "", "model": ""})
+        status, _, missing_key = self.http("POST", "/api/config/test", {
+            "service": "deepseek",
+            "provider": "openai",
+            "base_url": "https://api.deepseek.com/v1",
+            "model": "deepseek-chat",
+            "api_key": "",
+        })
+        self.assertEqual(status, 200)
+        self.assertFalse(missing_key["ok"])
+        self.assertIn("API Key", missing_key["message"])
+
+        status, _, missing_url = self.http("POST", "/api/config/test", {
+            "service": "custom",
+            "provider": "openai",
+            "base_url": "",
+            "model": "",
+            "api_key": "sk-custom-1234",
+        })
+        self.assertEqual(status, 200)
+        self.assertFalse(missing_url["ok"])
+        self.assertIn("Base URL", missing_url["message"])
+
+        # 2) 多服务商独立 Key 槽位：切服务商不串 Key，切回自动恢复，单服务清除不影响其他服务
+        ds = self.http("PUT", "/api/config", {
+            "service": "deepseek",
+            "provider": "openai",
+            "base_url": "https://api.deepseek.com/v1",
+            "model": "deepseek-chat",
+            "api_key": "sk-deepseek-key-0001",
+        })[2]
+        self.assertTrue(ds["has_api_key"])
+        self.assertIn("deepseek", ds.get("saved_services") or {})
+
+        oa_empty = self.http("PUT", "/api/config", {
+            "service": "openai",
+            "provider": "openai",
+            "base_url": "https://api.openai.com/v1",
+            "model": "gpt-4o-mini",
+            "api_key": "",
+        })[2]
+        self.assertFalse(oa_empty["has_api_key"])
+        self.assertEqual(oa_empty["effective_provider"], "demo")
+
+        oa_saved = self.http("PUT", "/api/config", {
+            "service": "openai",
+            "provider": "openai",
+            "base_url": "https://api.openai.com/v1",
+            "model": "gpt-4o-mini",
+            "api_key": "sk-openai-key-0002",
+        })[2]
+        self.assertTrue(oa_saved["has_api_key"])
+        self.assertEqual(oa_saved["api_key"], "sk-****0002")
+
+        # 切回 DeepSeek 时自动取回 DeepSeek 自己的 Key
+        ds_back = self.http("PUT", "/api/config", {
+            "service": "deepseek",
+            "provider": "openai",
+            "base_url": "https://api.deepseek.com/v1",
+            "model": "deepseek-chat",
+            "api_key": "",
+        })[2]
+        self.assertTrue(ds_back["has_api_key"])
+        self.assertEqual(ds_back["api_key"], "sk-****0001")
+
+        # 只清 OpenAI 的 Key，不影响当前 DeepSeek
+        cleared_oa = self.http("PUT", "/api/config", {"clear_api_key": True, "service": "openai"})[2]
+        self.assertNotIn("openai", cleared_oa.get("saved_services") or {})
+        self.assertIn("deepseek", cleared_oa.get("saved_services") or {})
+        self.assertTrue(cleared_oa["has_api_key"])
+
+        # 清理回归 Demo
+        self.http("PUT", "/api/config", {"clear_all_keys": True, "provider": "demo", "base_url": "", "model": ""})
+
+        # 3) 零基础跨领域不强行给网页，且 quick 深度网页示例不提未包含的 JavaScript
+        demo = DemoProvider(engine_catalog())
+        py_route = demo.route_intent(
+            message="我想学 Python，什么都不懂", active_goal=None, focus_node=None, goals=[], catalog=""
+        )
+        self.assertEqual(py_route["intent"], "clarify_goal")
+        self.assertIn("Python", py_route["clarify_options"][0]["title"])
+
+        ai_route = demo.route_intent(
+            message="我想学 AI，完全不懂", active_goal=None, focus_node=None, goals=[], catalog=""
+        )
+        self.assertEqual(ai_route["intent"], "clarify_goal")
+        self.assertIn("AI", ai_route["clarify_options"][0]["title"])
+
+        py_payload = demo.generate_goal(
+            title="零基础学 Python", prompt="完全没写过代码，想用 Python 做个小工具",
+            user_background="零基础", depth="quick",
+        )
+        py_names = " ".join(n["name"] for n in py_payload["new_nodes"])
+        self.assertIn("Python", py_names)
+        self.assertNotIn("HTML", py_names)
+
+        ai_payload = demo.generate_goal(
+            title="零基础学 AI", prompt="完全不懂技术，想学会用 AI 帮日常工作省时间",
+            user_background="零基础", depth="quick",
+        )
+        ai_names = " ".join(n["name"] for n in ai_payload["new_nodes"])
+        self.assertIn("提示词", ai_names)
+        self.assertNotIn("HTML", ai_names)
+
+        web_quick = demo.generate_goal(
+            title="零基础做第一个网页", prompt="从零开始做个个人介绍页",
+            user_background="零基础", depth="quick",
+        )
+        self.assertNotIn("JavaScript", web_quick["done"])
+        self.assertFalse(any("JavaScript" in n["summary"] for n in web_quick["new_nodes"]))
+
 
 def engine_catalog() -> list[dict]:
     database = Database(Path(tempfile.mkdtemp(prefix="knet-catalog-")) / "catalog.db")

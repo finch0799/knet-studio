@@ -76,6 +76,7 @@ export class GraphCanvas {
     this.dragNode = null;
     this.moved = false;
     this.lastTipId = null;
+    this.exampleAnchor = null;
     this.W = 0;
     this.H = 0;
     this.DPR = 1;
@@ -746,13 +747,28 @@ export class GraphCanvas {
   // ======================================================================
   // Tree layout
   // ======================================================================
+  setExampleAnchor(anchor) {
+    this.exampleAnchor = anchor || null;
+  }
+
   getChildrenForTreeItem(item) {
     if (item.isAnchor) {
       const anchor = item.anchor;
-      const steps = (anchor.steps || []).filter(step => (step.nodes || []).length || step.label);
+      const steps = (anchor.steps || []).filter(step => (step.nodes || []).length || (step.items || []).length || step.label);
       if (steps.length) {
         return steps.map(step => {
           const ids = (step.nodes || []).filter(id => this.byId[id]);
+          const exampleItems = Array.isArray(step.items) ? step.items : [];
+          if (!ids.length && exampleItems.length) {
+            return {
+              id: `STEP:${anchor.id}:${step.code}`,
+              isStep: true, anchorId: anchor.id, step,
+              label: `${step.code} ${step.label}`,
+              sub: `${exampleItems.length} 个示例知识点${step.goal ? " · " + step.goal : ""}`,
+              domain: "__anchor__", layer: 0, strength: "anchor",
+              stepComplete: false, stepProgress: 0,
+            };
+          }
           const done = ids.filter(id => ["mastered", "skipped"].includes(statusOf(this.byId[id]))).length;
           const total = ids.length;
           const complete = total > 0 && done === total;
@@ -773,9 +789,9 @@ export class GraphCanvas {
       }));
     }
     if (item.isStep) {
-      return (item.step.nodes || [])
-        .filter(id => this.byId[id])
-        .map(id => {
+      const realNodes = (item.step.nodes || []).filter(id => this.byId[id]);
+      if (realNodes.length) {
+        return realNodes.map(id => {
           const node = this.byId[id];
           return {
             id, label: node.name,
@@ -783,7 +799,22 @@ export class GraphCanvas {
             domain: node.domain, layer: node.layer, strength: "hard",
           };
         });
+      }
+      if (Array.isArray(item.step.items) && item.step.items.length) {
+        return item.step.items.map((ex, idx) => ({
+          id: ex.id || `EXAMPLE_NODE:${item.step.code}:${idx}`,
+          label: ex.name,
+          sub: "示例知识点 · 点击用此示例开始",
+          summary: ex.summary || "",
+          domain: ex.domain || "frontend",
+          layer: 2,
+          strength: "hard",
+          isExampleNode: true,
+        }));
+      }
+      return [];
     }
+    if (item.isExampleNode) return [];
     const edges = this.state.treeDir === "back"
       ? (this.prereqOf[item.id] || [])
       : (this.depOf[item.id] || []);
@@ -819,8 +850,11 @@ export class GraphCanvas {
     layout.maxDepth = 0;
     const root = this.state.treeRoot;
     if (!root) return;
-    const isAnchorRoot = root.startsWith("ANCHOR:");
-    const rootAnchor = isAnchorRoot ? this.anchors.find(a => a.id === root.slice(7)) : null;
+    const isExampleRoot = root.startsWith("EXAMPLE:");
+    const isAnchorRoot = root.startsWith("ANCHOR:") || isExampleRoot;
+    const rootAnchor = isExampleRoot
+      ? (this.exampleAnchor && (`EXAMPLE:${this.exampleAnchor.id}` === root) ? this.exampleAnchor : null)
+      : (isAnchorRoot ? this.anchors.find(a => a.id === root.slice(7)) : null);
     const rootNode = !isAnchorRoot ? this.byId[root] : null;
     if (!rootAnchor && !rootNode) return;
     if (this.state.treeStyle === "dag" && !isAnchorRoot) {
@@ -829,11 +863,13 @@ export class GraphCanvas {
     }
     const rootItem = isAnchorRoot
       ? {
-          key: "R", id: root, isAnchor: true, anchor: rootAnchor,
-          label: (this.graph && this.graph.goal && this.graph.goal.id === rootAnchor.id)
-            ? String(rootAnchor.name || "当前目标")
-            : `${rootAnchor.id} · ${String(rootAnchor.name || "").split("（")[0]}`,
-          sub: `${(rootAnchor.steps || []).length} 个交付阶段`,
+          key: "R", id: root, isAnchor: true, isExample: isExampleRoot, anchor: rootAnchor,
+          label: isExampleRoot
+            ? `示例 · ${String(rootAnchor.name || "零基础示例")}`
+            : ((this.graph && this.graph.goal && this.graph.goal.id === rootAnchor.id)
+                ? String(rootAnchor.name || "当前目标")
+                : `${rootAnchor.id} · ${String(rootAnchor.name || "").split("（")[0]}`),
+          sub: `${(rootAnchor.steps || []).length} 个学习阶段`,
           domain: "__anchor__", layer: 0, depth: 0,
         }
       : {
@@ -871,7 +907,8 @@ export class GraphCanvas {
         } else {
           if (!rawKid.isStep) claimed.add(rawKid.id);
           const child = {
-            key, id: rawKid.id, isStep: !!rawKid.isStep, anchorId: rawKid.anchorId, step: rawKid.step,
+            key, id: rawKid.id, isStep: !!rawKid.isStep, isExampleNode: !!rawKid.isExampleNode,
+            summary: rawKid.summary || "", anchorId: rawKid.anchorId, step: rawKid.step,
             label: rawKid.label, sub: rawKid.sub, domain: rawKid.domain, layer: rawKid.layer,
             depth: current.depth + 1, isRef: false, edgeStrength: rawKid.strength,
             stepComplete: !!rawKid.stepComplete, stepProgress: rawKid.stepProgress || 0,
@@ -1030,11 +1067,11 @@ export class GraphCanvas {
     }
     this.state.mode = "tree";
     this.state.treeRoot = id;
-    if (!id.startsWith("ANCHOR:") && this.byId[id]) this.state.sel = id;
+    if (!id.startsWith("ANCHOR:") && !id.startsWith("EXAMPLE:") && this.byId[id]) this.state.sel = id;
     this.state.traceKind = "backtrack";
     this.state.traceDir = this.state.treeDir;
     if (opts.resetCollapse !== false) this.state.treeCollapsed.clear();
-    const initDepth = opts.depth != null ? opts.depth : (id.startsWith("ANCHOR:") ? 1 : 3);
+    const initDepth = opts.depth != null ? opts.depth : (id.startsWith("EXAMPLE:") ? 2 : (id.startsWith("ANCHOR:") ? 1 : 3));
     if (this.state.treeStyle === "tree") {
       this.buildTreeLayout();
       for (const item of this.treeLayout.items) {
@@ -2143,6 +2180,10 @@ export class GraphCanvas {
             if (item.isRef) {
               this.showTip(item.key, `<div class="t-head">↗ ${esc(item.label)}（重复出现的知识点）</div>
                 <div class="t-sum">这个知识点在别处已经出现，点一下直接跳过去；双击则以它为起点重新展开。</div>`, point.x, point.y);
+            } else if (item.isExampleNode) {
+              this.showTip(item.key, `<div class="t-head">${esc(item.label)}</div>
+                <div class="t-sub">零基础示例路线</div>
+                <div class="t-sum">${esc(item.summary || item.sub)}<br><span style="color:var(--accent)">点一下用这个示例开始学习</span></div>`, point.x, point.y);
             } else if (this.byId[item.id]) {
               const node = this.byId[item.id];
               const meta = STATUS_META[statusOf(node)] || STATUS_META.unstarted;
@@ -2236,6 +2277,10 @@ export class GraphCanvas {
             this.state.sel = item.id;
             if (typeof this.opts.onSelect === "function") this.opts.onSelect(item.id, this.byId[item.id]);
           }
+          return;
+        }
+        if (item.isExampleNode || (item.isAnchor && item.isExample)) {
+          if (typeof this.opts.onExampleClick === "function") this.opts.onExampleClick(item);
           return;
         }
         if (item.isAnchor) {

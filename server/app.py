@@ -437,16 +437,63 @@ class KnetHandler(BaseHTTPRequestHandler):
 
     def _test_config(self) -> None:
         body = self.read_json()
-        candidate = self.server.config_store.load()
+        stored = self.server.config_store.load()
+        candidate = dict(stored)
         for field in ("provider", "base_url", "model", "temperature", "thinking_mode"):
             if field in body and body[field] is not None:
                 candidate[field] = body[field]
-        if body.get("api_key") and "****" not in str(body["api_key"]):
-            candidate["api_key"] = str(body["api_key"]).strip()
+        candidate["provider"] = str(candidate.get("provider") or "demo").strip().lower()
+        candidate["base_url"] = str(candidate.get("base_url") or "").strip()
+        candidate["model"] = str(candidate.get("model") or "").strip()
+
+        target_service = str(body.get("service") or "").strip().lower() or agent_provider.detect_service_id(
+            candidate["provider"], candidate["base_url"]
+        )
+        raw_key = str(body.get("api_key") or "").strip() if "api_key" in body else ""
+        if raw_key and "****" not in raw_key and raw_key != "__KEEP__":
+            candidate["api_key"] = raw_key
+        elif target_service in ("demo", "ollama"):
+            candidate["api_key"] = ""
+        else:
+            candidate["api_key"] = (stored.get("service_keys") or {}).get(target_service, "")
         try:
             candidate["temperature"] = float(candidate.get("temperature", 0.4))
         except (TypeError, ValueError):
             candidate["temperature"] = 0.4
+
+        # 显式测试真实服务时，绝不静默回退到示例模式返回“连接成功”
+        if candidate["provider"] in ("openai", "anthropic"):
+            if candidate["provider"] == "openai" and not candidate["base_url"]:
+                self.send_json({
+                    "ok": False,
+                    "message": "请先展开「高级设置」，填写接口地址（Base URL）。",
+                    "provider": candidate["provider"],
+                    "effective_provider": "demo",
+                    "model": candidate["model"],
+                    "thinking_mode": candidate.get("thinking_mode", "auto"),
+                })
+                return
+            if target_service == "custom" and not candidate["model"]:
+                self.send_json({
+                    "ok": False,
+                    "message": "请先展开「高级设置」，填写模型名称（Model）。",
+                    "provider": candidate["provider"],
+                    "effective_provider": "demo",
+                    "model": candidate["model"],
+                    "thinking_mode": candidate.get("thinking_mode", "auto"),
+                })
+                return
+            if agent_provider.effective_provider(candidate) == "demo":
+                self.send_json({
+                    "ok": False,
+                    "message": "还没有填写 API Key。请先粘贴 Key，再点「测试并保存」。",
+                    "provider": candidate["provider"],
+                    "effective_provider": "demo",
+                    "model": candidate["model"],
+                    "thinking_mode": candidate.get("thinking_mode", "auto"),
+                })
+                return
+
         catalog = self.server.engine.catalog()
         provider = build_provider(candidate, catalog)
         result = provider.test_connection()
@@ -628,13 +675,26 @@ class KnetHandler(BaseHTTPRequestHandler):
         if intent == "clarify_goal":
             prior = self.server.db.list_goal_messages(active_id)
             if any((item.get("meta") or {}).get("intent") == "clarify_goal" for item in prior):
-                # 绝不连续追问超过 1 轮：第二次直接给通用入门路径。
+                # 绝不连续追问超过 1 轮：第二次直接按方向给通用入门路径。
                 intent = "create_goal"
-                explicit = explicit or {
+                track = agent_provider.DemoProvider._beginner_track(message)
+                fallback_goal = {
+                    "python": {
+                        "type": "create_goal",
+                        "title": "零基础用 Python 做第一个小工具",
+                        "prompt": "从完全零基础开始，学会写简单 Python 代码，做出一个能自动整理文件的小工具。",
+                    },
+                    "ai": {
+                        "type": "create_goal",
+                        "title": "零基础学会用 AI 帮自己干活",
+                        "prompt": "从零开始搞懂 AI 能做什么、怎么写清晰提示词，并做出一套自己的日常效率模板。",
+                    },
+                }.get(track) or {
                     "type": "create_goal",
                     "title": "零基础做第一个网页",
                     "prompt": "从完全零基础开始，学会做一个能展示自我介绍的小网页，并发布到网上。",
                 }
+                explicit = explicit or fallback_goal
         target_goal_id = clean_str(route.get("target_goal_id"))
         target_node_id = clean_str(route.get("target_node_id")) or focus_id
         if target_node_id and target_node_id not in by_id:

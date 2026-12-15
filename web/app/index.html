@@ -216,9 +216,9 @@
               <button type="button" data-depth="deep">详细</button>
             </div>
           </div>
-          <p class="cfg-mini-note" id="goal-mode-note">示例模式不接 AI，内容由本地模板生成；接入 AI 后会结合你的描述生成。</p>
         </div>
       </details>
+      <p class="cfg-mini-note goal-mode-note" id="goal-mode-note">🧪 当前是示例模式：内容由本地模板生成，不是真 AI；接入 AI 后会结合你的描述生成。</p>
       <div class="goal-progress-panel" id="goal-progress-panel">
         <div class="goal-progress-head">
           <span id="goal-progress-title">正在生成…</span>
@@ -278,7 +278,7 @@
 
       <div class="cfg-key-block" id="cfg-key-block">
         <label class="field">
-          <span id="cfg-key-label">第 2 步：粘贴 API Key</span>
+          <span id="cfg-key-label">粘贴 API Key</span>
           <input id="cfg-api-key" type="password" placeholder="把从上面网站复制的那串字符粘贴到这里" autocomplete="new-password">
           <small id="cfg-key-hint"></small>
         </label>
@@ -375,6 +375,30 @@
     <footer class="modal-foot">
       <button class="btn" id="node-edit-cancel">取消</button>
       <button class="btn primary" id="node-edit-save">保存</button>
+    </footer>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="data-location-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="data-loc-title">
+    <header class="modal-head">
+      <div>
+        <h2 id="data-loc-title">📍 我的数据存在哪里？</h2>
+        <p>你的学习目标、进度、笔记和对话都只保存在这台电脑本地。</p>
+      </div>
+      <button class="modal-close" id="data-loc-close">✕</button>
+    </header>
+    <div class="modal-body">
+      <div class="data-loc-box">
+        <code id="data-loc-path">加载中…</code>
+        <button type="button" class="btn sm" id="data-loc-copy">复制路径</button>
+      </div>
+      <p class="cfg-mini-note">目录里包含：<code>knet_agent.db</code>（学习目标/进度/笔记）、<code>config.json</code>（AI 设置）和 <code>backups/</code>（自动备份，最多保留 7 份）。</p>
+      <p class="cfg-mini-note">换电脑、重装或删除这个文件夹前，建议先点右上角 <b>更多 → 备份全部学习数据</b> 导出一个 <code>.json</code> 文件。</p>
+    </div>
+    <footer class="modal-foot">
+      <button class="btn" id="data-loc-backup">💾 立即备份 (.json)</button>
+      <button class="btn primary" id="data-loc-ok">知道了</button>
     </footer>
   </div>
 </div>

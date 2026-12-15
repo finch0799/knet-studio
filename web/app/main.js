@@ -83,9 +83,9 @@ const BEGINNER_EXAMPLE = {
       ],
     },
     {
-      code: "S2", label: "做出小作品", goal: "把内容合起来做成一个个人页",
+      code: "S2", label: "做出小作品", goal: "用 HTML 和 CSS 做成一个个人介绍页",
       items: [
-        { name: "做出你的第一个个人介绍页", summary: "把学到的 HTML、CSS 和 JavaScript 合起来，做一个只属于你的小网页。" },
+        { name: "做出你的第一个个人介绍页", summary: "把学到的 HTML 和 CSS 合起来，做一个只属于你的个人介绍小网页。" },
       ],
     },
     {
@@ -218,7 +218,7 @@ const ONBOARDING_SLIDES = [
         <li><b>看「学习路径」</b>，按阶段从上到下学；旁边「清单 / 图解」可以切换看法。<span>推荐新手用清单。</span></li>
         <li><b>点开一个知识点</b>，在右侧看「学懂它」；不懂就切到「提问」，学会就标「已会」。</li>
       </ol>
-      <p class="ob-note">右下角的「示例模式」表示现在没有接入真 AI，内容由本地模板生成；想接入真 AI 时点右上角的模型按钮。</p>`,
+      <p class="ob-note">右上角的「示例模式」表示现在没有接入真 AI，内容由本地模板生成；想接入真 AI 时点右上角的模型按钮。</p>`,
   },
   {
     title: "选一个开始方式",
@@ -257,6 +257,7 @@ async function boot() {
   bindEditModals();
   bindOnboarding();
   bindMobileNotice();
+  bindDataLocationModal();
   bindRouteList();
   applyTheme(state.theme);
   window.addEventListener("resize", () => canvas.resize());
@@ -300,8 +301,10 @@ function initCanvas() {
   canvas = new GraphCanvas($("#c"), {
     tipElement: $("#tip"),
     onSelect: (id) => {
+      state.selectedNodeId = id || null;
       workbench.setNode(id, state.graph);
       refreshNodeDock(id);
+      syncRouteListActive();
     },
     onAnchor: (anchor) => {
       if (!anchor) return;
@@ -310,7 +313,11 @@ function initCanvas() {
       state.view = "tree";
       canvas.openTree("ANCHOR:" + anchor.id, isGoal ? { smartInitial: true } : { depth: 1 });
       updateViewButtons();
+      applyTreeViewMode();
       scheduleCanvasResize(true);
+    },
+    onExampleClick: () => {
+      openGoalModal(EXAMPLES.web);
     },
     onChange: (viewState) => updateFromCanvas(viewState),
     onLeafExpand: (id) => {
@@ -749,6 +756,7 @@ async function loadGoal(goalId) {
   state.goal = graph.goal;
   if (state.goal && graph.stats) state.goal.stats = graph.stats;
   state.activeGoalId = goalId;
+  state.selectedNodeId = null;
   state.view = "tree";
   state.scope = "goal";
   localStorage.setItem("knet.activeGoal", goalId);
@@ -791,24 +799,51 @@ function globalGoal(graph = null) {
   };
 }
 
-async function loadBaseGraph() {
+function exampleAnchorData() {
+  return {
+    id: "web",
+    name: BEGINNER_EXAMPLE.title,
+    isExample: true,
+    steps: BEGINNER_EXAMPLE.steps.map(step => ({
+      code: step.code,
+      label: step.label,
+      goal: step.goal,
+      nodes: [],
+      items: step.items.map((item, idx) => ({
+        id: `example.web.${step.code.toLowerCase()}.${idx}`,
+        name: item.name,
+        summary: item.summary,
+        domain: "frontend",
+      })),
+    })),
+  };
+}
+
+async function loadBaseGraph(options = {}) {
   if (!state.baseGraph) state.baseGraph = await api.getGraph();
   state.graph = state.baseGraph;
   state.goal = globalGoal(state.graph);
   state.activeGoalId = null;
+  state.selectedNodeId = null;
   localStorage.removeItem("knet.activeGoal");
   workbench.setGoal(state.goal, state.graph);
   workbench.setNode(null, state.graph);
   workbench.setCollapsed(false);
   updatePanelButton();
   canvas.setGraphData(state.graph, { initial: true, fit: false });
+  canvas.setExampleAnchor(exampleAnchorData());
   canvas.setDomains([...new Set(state.graph.nodes.map(node => node.domain).filter(Boolean))]);
   canvas.clearAll();
-  state.view = "graph";
+  const initialView = options.view === "graph" ? "graph" : "tree";
+  state.view = initialView;
   state.scope = "all";
-  canvas.setMode("graph");
   canvas.setScope("all");
-  canvas.fit();
+  if (initialView === "tree") {
+    canvas.openTree("EXAMPLE:web", { depth: 2, keepHistory: false });
+  } else {
+    canvas.setMode("graph");
+    canvas.fit();
+  }
   renderGoalSelect();
   renderGraphBar();
   updateTopStats();
@@ -909,10 +944,10 @@ function bindTopbar() {
     if (state.goal && !state.goal.isGlobal) {
       canvas.openTree("ANCHOR:" + state.goal.id, { smartInitial: true });
     } else {
-      const anchor = (state.graph && state.graph.anchors || []).find(item => item.id === "A1")
-        || (state.graph && state.graph.anchors || [])[0];
-      if (anchor) canvas.openTree("ANCHOR:" + anchor.id, { depth: 1 });
+      canvas.setExampleAnchor(exampleAnchorData());
+      canvas.openTree("EXAMPLE:web", { depth: 2, keepHistory: false });
     }
+    state.selectedNodeId = null;
     workbench.setNode(null, state.graph);
     updateViewButtons();
     applyTreeViewMode();
@@ -1178,7 +1213,7 @@ function renderGoalSelect() {
       menu.classList.remove("open");
       button.setAttribute("aria-expanded", "false");
       try {
-        if (!id) await loadBaseGraph();
+        if (!id) await loadBaseGraph({ view: "graph" });
         else if (id !== state.activeGoalId) await loadGoal(id);
       } catch (error) {
         notify(error.message, "error");
@@ -1270,7 +1305,11 @@ function updateFromCanvas(viewState) {
     if (!(state.treeView === "list" && state.view === "tree")) {
       let rootLabel = viewState.treeRoot || "";
       let rootMeta = `${viewState.treeUnique} 个知识点 · ${viewState.treeDepth} 层`;
-      if (rootLabel.startsWith("ANCHOR:")) {
+      if (rootLabel.startsWith("EXAMPLE:")) {
+        rootLabel = `示例路线 · ${BEGINNER_EXAMPLE.title}`;
+        rootMeta = "零基础示例（点任意节点即可以此开始）";
+        $("#tb-home").style.display = "none";
+      } else if (rootLabel.startsWith("ANCHOR:")) {
         const anchorId = rootLabel.slice(7);
         const anchor = (state.graph && state.graph.anchors || []).find(item => item.id === anchorId);
         const goal = state.goal && !state.goal.isGlobal && state.goal.id === anchorId ? state.goal : null;
@@ -1347,6 +1386,7 @@ function bindStage() {
   window.addEventListener("keydown", event => {
     if (event.key === "Escape") {
       if ($("#onboarding-modal")?.classList.contains("open")) closeOnboarding();
+      else if ($("#data-location-modal")?.classList.contains("open")) closeDataLocationModal();
       else if ($("#goal-modal")?.classList.contains("open")) closeGoalModal();
       else if ($("#goal-edit-modal")?.classList.contains("open")) closeGoalEdit();
       else if ($("#node-edit-modal")?.classList.contains("open")) closeNodeEdit();
@@ -1508,7 +1548,8 @@ function renderRouteList() {
         const node = nodesById.get(id);
         if (!node) return;
         const status = (node._progress && node._progress.status) || "unstarted";
-        html += `<button type="button" class="route-node-card status-${status}" data-route-node="${escapeHtml(id)}">
+        const activeClass = state.selectedNodeId === id ? " active" : "";
+        html += `<button type="button" class="route-node-card status-${status}${activeClass}" data-route-node="${escapeHtml(id)}">
           <span class="route-node-dot"></span>
           <span class="route-node-main">
             <b>${escapeHtml(node.name || id)}</b>
@@ -1535,11 +1576,19 @@ function renderRouteList() {
   const tbHome = $("#tb-home"); if (tbHome) tbHome.style.display = "none";
 }
 
+function syncRouteListActive() {
+  $$("#route-list [data-route-node]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.routeNode === state.selectedNodeId);
+  });
+}
+
 function bindRouteList() {
   const host = $("#route-list");
   host?.addEventListener("click", event => {
     const nodeButton = event.target.closest("[data-route-node]");
     if (nodeButton) {
+      state.selectedNodeId = nodeButton.dataset.routeNode;
+      syncRouteListActive();
       navigateToNode(nodeButton.dataset.routeNode);
       return;
     }
@@ -2066,10 +2115,23 @@ function selectSettingsService(name, options = {}) {
     $("#cfg-base-url").value = def.base_url;
     $("#cfg-model").value = def.model;
   }
+  if (name === "custom") {
+    $("#cfg-advanced").open = true;
+  }
+  $("#cfg-api-key").value = "";
   $("#cfg-test-result").textContent = "";
   $("#cfg-test-result").className = "test-result";
   $("#cfg-error").textContent = "";
   renderSettingsService();
+  refreshSettingsStatus();
+}
+
+function savedKeyForService(name) {
+  const cfg = state.config || {};
+  const map = cfg.saved_services || {};
+  if (map[name]) return map[name];
+  if (detectService(cfg) === name && cfg.has_api_key) return cfg.api_key || "已设置";
+  return "";
 }
 
 function renderSettingsService() {
@@ -2106,16 +2168,25 @@ function refreshSettingsStatus() {
       ? '<span class="cfg-status-dot demo"></span>当前：<b>示例模式</b>（内容由模板生成，不是真 AI）'
       : `<span class="cfg-status-dot live"></span>当前：<b>已接入真实 AI</b> · ${escapeHtml(cfg.model || effective)}`;
   }
+  const svc = state.settingsService;
+  const def = AI_SERVICES[svc] || AI_SERVICES.demo;
+  const savedKey = savedKeyForService(svc);
+  const keyInput = $("#cfg-api-key");
+  if (keyInput) {
+    keyInput.placeholder = savedKey
+      ? `已保存 ${def.label} Key：${savedKey}（留空不修改）`
+      : `把 ${def.label} 的 API Key 粘贴到这里`;
+  }
   const keyHint = $("#cfg-key-hint");
   if (keyHint) {
-    keyHint.textContent = cfg.has_api_key
-      ? `已保存 Key：${cfg.api_key || "已设置"}（留空表示不修改）`
-      : "还没有保存 Key。粘贴后点「测试并保存」。";
+    keyHint.textContent = savedKey
+      ? `已保存 ${def.label} 的 Key：${savedKey}（留空表示继续使用；换其他服务商不会串用）`
+      : `还没有保存 ${def.label} 的 Key。粘贴后点「测试并保存」。`;
   }
   const clear = $("#cfg-clear-key");
   if (clear) {
-    clear.disabled = !cfg.has_api_key;
-    clear.textContent = cfg.has_api_key ? "清除已保存的 Key" : "还没有保存 Key";
+    clear.disabled = !savedKey;
+    clear.textContent = savedKey ? `清除 ${def.label} 已保存的 Key` : "当前服务还没有保存 Key";
   }
 }
 
@@ -2155,6 +2226,7 @@ function closeSettings() {
 
 function settingsPayload() {
   return {
+    service: state.settingsService,
     provider: state.settingsService === "demo" ? "demo" : $("#cfg-provider").value,
     base_url: $("#cfg-base-url").value.trim(),
     api_key: $("#cfg-api-key").value.trim(),
@@ -2197,6 +2269,19 @@ async function testAndSaveSettings() {
   errorEl.textContent = "";
   try {
     const payload = settingsPayload();
+    const def = AI_SERVICES[state.settingsService] || AI_SERVICES.demo;
+    if (state.settingsService === "custom" && (!payload.base_url || !payload.model)) {
+      $("#cfg-advanced").open = true;
+      result.className = "test-result fail";
+      result.textContent = "✕ 请先在「高级设置」里填写接口地址（Base URL）和模型名称（Model）。";
+      return;
+    }
+    if (def.needsKey && !payload.api_key && !savedKeyForService(state.settingsService)) {
+      result.className = "test-result fail";
+      result.textContent = `✕ 还没有填写 ${def.label} 的 API Key。请先粘贴 Key，再点「测试并保存」。`;
+      $("#cfg-api-key")?.focus();
+      return;
+    }
     if (state.settingsService !== "demo") {
       result.className = "test-result";
       result.textContent = "正在测试连接…";
@@ -2246,13 +2331,15 @@ async function copyServiceLink() {
 }
 
 async function clearSavedKey() {
-  if (!state.config || !state.config.has_api_key) return;
-  if (!window.confirm("确定清除已保存的 API Key 吗？清除后会回到示例模式。")) return;
+  const svc = state.settingsService;
+  const def = AI_SERVICES[svc] || AI_SERVICES.demo;
+  if (!savedKeyForService(svc)) return;
+  if (!window.confirm(`确定清除 ${def.label} 已保存的 API Key 吗？如果当前正在使用它，清除后会回到示例模式。`)) return;
   try {
-    state.config = await api.saveConfig({ clear_api_key: true });
+    state.config = await api.saveConfig({ clear_api_key: true, service: svc });
     renderAgentStatus();
     refreshSettingsStatus();
-    notify("已清除保存的 API Key，当前回到示例模式", "success");
+    notify(`已清除 ${def.label} 保存的 API Key`, "success");
   } catch (error) {
     notify(error.message, "error");
   }
@@ -2305,6 +2392,14 @@ function renderOnboarding() {
       closeOnboarding();
       if (action === "example-web") openGoalModal(EXAMPLES.web);
       else if (action === "new") openGoalModal();
+      else if (action === "browse") {
+        state.view = "graph";
+        canvas.setMode("graph");
+        canvas.fit();
+        updateViewButtons();
+        applyTreeViewMode();
+        scheduleCanvasResize(true);
+      }
     });
   });
 }
@@ -2346,18 +2441,42 @@ function bindMobileNotice() {
   });
 }
 
+function closeDataLocationModal() {
+  $("#data-location-modal")?.classList.remove("open");
+}
+
+function bindDataLocationModal() {
+  $("#data-loc-close")?.addEventListener("click", closeDataLocationModal);
+  $("#data-loc-ok")?.addEventListener("click", closeDataLocationModal);
+  $("#data-location-modal")?.addEventListener("click", event => {
+    if (event.target.id === "data-location-modal") closeDataLocationModal();
+  });
+  $("#data-loc-copy")?.addEventListener("click", async () => {
+    const text = $("#data-loc-path")?.textContent || "";
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      notify("已复制数据目录路径", "success");
+    } catch {
+      window.prompt("复制这个路径：", text);
+    }
+  });
+  $("#data-loc-backup")?.addEventListener("click", () => {
+    closeDataLocationModal();
+    exportBackup();
+  });
+}
+
 async function showDataLocation() {
   try {
     state.config = await api.getConfig();
   } catch {
     // 使用已知信息
   }
-  const dir = state.config && state.config.data_dir;
-  window.alert(
-    `你的学习数据保存在：\n${dir || "程序目录下的 data 或 workspace 文件夹"}\n\n` +
-    "目标和笔记都只在这台电脑上。换电脑、重装或删除这个文件夹前，" +
-    "请先在「更多 → 备份全部学习数据」里备份。"
-  );
+  const dir = (state.config && state.config.data_dir) || "程序目录下的 data 或 workspace 文件夹";
+  const pathEl = $("#data-loc-path");
+  if (pathEl) pathEl.textContent = dir;
+  $("#data-location-modal")?.classList.add("open");
 }
 
 // ===========================================================================

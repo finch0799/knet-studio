@@ -349,7 +349,16 @@ export class Workbench {
     const next = !!value;
     if (this.demoMode === next) return;
     this.demoMode = next;
-    if (this.goal && !this.loading) this._renderChatSurface();
+    if (this.goal && !this.loading) {
+      if (this.node) {
+        this._renderShell();
+        this._renderStudy();
+        this._renderChat();
+        this._renderNote();
+      } else {
+        this._renderLanding();
+      }
+    }
   }
 
   // ======================================================================
@@ -450,9 +459,9 @@ export class Workbench {
           </div>
           ${hasMessages ? `<button type="button" class="btn sm ghost" id="wb-clear-chat" title="清空当前对话记录"${this.chatStreaming ? " disabled" : ""}>清空对话</button>` : ""}
         </div>
+        ${this._demoNoticeHtml() ? `<div class="wb-demo-bar">${this._demoNoticeHtml()}</div>` : ""}
         ${realGoal ? `<div class="wb-mission-wrap">${this._missionHtml()}</div>` : ""}
         <div class="wb-scroll chat-scroll" id="wb-goal-chat">
-          ${this._demoNoticeHtml()}
           ${welcomeBlock}
           <div id="wb-live-route"></div>
           <div id="wb-goal-msgs">${this._goalMessagesHtml()}</div>
@@ -735,10 +744,16 @@ export class Workbench {
       button.addEventListener("click", () => {
         const action = button.dataset.fallback;
         if (action === "undo_batch") this._undoBatch(button.dataset.fallbackBatch);
-        else if (action === "skip_clarify") this._sendWorkspace("先按通用入门直接生成", {
-          type: "create_goal", title: "零基础做第一个网页",
-          prompt: "从完全零基础开始，学会做一个能展示自我介绍的小网页，并发布到网上。",
-        });
+        else if (action === "skip_clarify") {
+          const msgEl = button.closest(".wb-msg");
+          const firstOpt = msgEl ? msgEl.querySelector("[data-clarify='0']") : null;
+          const title = (firstOpt && firstOpt.dataset.clarifyTitle) || "零基础做第一个网页";
+          const prompt = (firstOpt && firstOpt.dataset.clarifyPrompt) || "从完全零基础开始，学会做一个能展示自我介绍的小网页，并发布到网上。";
+          const domain = (firstOpt && firstOpt.dataset.clarifyDomain) || "frontend";
+          this._sendWorkspace(`先按「${title}」直接生成`, {
+            type: "create_goal", title, prompt, domain,
+          });
+        }
         else if (action === "new_goal") this.composeGoal("", "把刚才的内容单独建为一个新目标。");
         else if (action === "expand_why") this._sendWorkspace("围绕它拆成具体步骤", { type: "expand_node", operator: "how", target_node_id: this.nodeId || "" });
         else if (action === "locate") this._navigate(button.dataset.targetNode || "");
@@ -1854,6 +1869,7 @@ export class Workbench {
     const isGlobal = this._isGlobal();
     panel.innerHTML = `
       <div class="wb-scroll">
+        ${this._demoNoticeHtml()}
         <div class="apple-card study-card">
           <div class="card-kicker">一句话看懂</div>
           <p class="study-summary">${escapeHtml(node.summary || "这个知识点暂时还没有摘要。")}</p>
@@ -1943,6 +1959,9 @@ export class Workbench {
         </div>
       </div>`;
     panel.querySelectorAll("[data-go]").forEach(button => button.addEventListener("click", () => this._navigate(button.dataset.go)));
+    panel.querySelectorAll("[data-open-settings]").forEach(button => button.addEventListener("click", () => {
+      if (typeof this.opts.onOpenSettings === "function") this.opts.onOpenSettings();
+    }));
     panel.querySelectorAll("[data-cando]").forEach(checkbox => checkbox.addEventListener("change", () => this._saveCando(panel)));
     panel.querySelector("#wb-cando-add-toggle")?.addEventListener("click", () => {
       this.candoAddOpen = !this.candoAddOpen;
