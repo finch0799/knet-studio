@@ -47,7 +47,7 @@ class KnetDataIntegrityTest(unittest.TestCase):
         nodes = self.compiled_graph["nodes"]
         by_id = {n["id"]: n for n in nodes}
         self.assertEqual(len(nodes), len(by_id), "存在重复节点 ID")
-        self.assertGreaterEqual(len(nodes), 280)
+        self.assertGreaterEqual(len(nodes), 316)
 
         # 唯一名称与别名无跨节点冲突
         term_owner: dict[str, str] = {}
@@ -163,6 +163,59 @@ class KnetDataIntegrityTest(unittest.TestCase):
                     self.assertRegex(src["url"], url_re, f"非法来源 URL：{n['id']} -> {src['url']!r}")
             for st in n.get("stack") or []:
                 self.assertTrue(st.get("stack") and st.get("landing"), f"stack 不完整：{n['id']} -> {st}")
+
+    def test_05_ai_agent_domain_completeness_sources_and_cross_links(self):
+        nodes = self.compiled_graph["nodes"]
+        by_id = {n["id"]: n for n in nodes}
+        self.assertIn("ai-agent", knet.DOMAINS)
+        self.assertIn("ai-agent", knet.DOMAIN_COLOR)
+
+        ai_agent_nodes = [n for n in nodes if n["domain"] == "ai-agent"]
+        self.assertGreaterEqual(len(ai_agent_nodes), 32, "ai-agent 域应至少包含 32 个节点")
+        layers = {n["layer"] for n in ai_agent_nodes}
+        self.assertEqual(layers, {1, 2, 3, 4}, f"ai-agent 域应完整覆盖 L1~L4，实际：{sorted(layers)}")
+
+        url_re = re.compile(r"^https://[^\s]+$")
+        for n in ai_agent_nodes:
+            cando = n.get("cando") or []
+            self.assertGreaterEqual(len(cando), 4, f"{n['id']} 实操检验点不足 4 条")
+            self.assertEqual(len(cando), len(set(cando)), f"{n['id']} 存在重复 cando")
+            sources = n.get("sources") or []
+            self.assertTrue(sources, f"{n['id']} 缺少权威出处 sources")
+            self.assertTrue(
+                any(s.get("confidence") == "exact" and url_re.match(s.get("url", "")) for s in sources),
+                f"{n['id']} 缺少 https:// exact 权威出处：{sources}",
+            )
+
+        # 验证 A4 锚点存在且所有阶段覆盖率 100%
+        anchors = {a["id"]: a for a in self.compiled_graph["anchors"]}
+        self.assertIn("A4", anchors, "缺少 AI Agent 执行锚点 A4")
+        self.assertGreaterEqual(len(anchors["A4"]["steps"]), 6)
+        for st in anchors["A4"]["steps"]:
+            self.assertTrue(st.get("nodes"), f"A4:{st['code']} 阶段未挂载节点")
+
+        # 验证跨领域先修与关联打通（backend / frontend / cs / data / ops / security）
+        ai_ids = {n["id"] for n in ai_agent_nodes}
+        prereq_target_domains = {
+            by_id[e["prerequisiteId"]]["domain"]
+            for e in self.compiled_graph["prereq"]
+            if e["topicId"] in ai_ids and by_id[e["prerequisiteId"]]["domain"] != "ai-agent"
+        }
+        for required_dom in ("backend", "frontend", "cs", "data", "ops", "security"):
+            self.assertIn(
+                required_dom,
+                prereq_target_domains,
+                f"ai-agent 域先修边未打通 {required_dom} 域，实际外部域：{sorted(prereq_target_domains)}",
+            )
+
+        rel_external_domains = set()
+        for e in self.compiled_graph["rel"]:
+            a, b = e["from"], e["to"]
+            if a in ai_ids and b not in ai_ids:
+                rel_external_domains.add(by_id[b]["domain"])
+            elif b in ai_ids and a not in ai_ids:
+                rel_external_domains.add(by_id[a]["domain"])
+        self.assertGreaterEqual(len(rel_external_domains), 6, f"ai-agent 跨域关联域数量过少：{sorted(rel_external_domains)}")
 
 
 class KnetValidatorNegativeTest(unittest.TestCase):

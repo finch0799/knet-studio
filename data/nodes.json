@@ -1,5 +1,2373 @@
 [
  {
+  "id": "agent.coding.harness",
+  "name": "Coding Agent 工具链（编辑/搜索/测试闭环）",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "围绕代码库为 Agent 提供高精度代码检索、局部补丁编辑、LSP/静态检查、测试运行与 Git 隔离工作树，构成「改→测→修」闭环。",
+  "why": "Coding Agent 的实战水平一半取决于底座模型，另一半取决于工具反馈质量；整文件重写易出错，没有测试信号就只能盲改。",
+  "cando": [
+   "设计一套面向代码库的最小工具集：文件列表、正则搜索、行号读取、精准局部替换与命令执行",
+   "在独立 Git worktree 中运行 Coding Agent 并通过 git diff 审核每次改动",
+   "将编译器诊断、Lint 与单元测试失败摘要结构化回喂给 Agent 驱动自动修复循环",
+   "对比整文件覆盖与基于唯一片段锚定的局部编辑在长文件修改上的成功率与 token 消耗"
+  ],
+  "prereq": [
+   {
+    "id": "agent.sandbox",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.react.loop",
+    "strength": "hard"
+   },
+   {
+    "id": "craft.git",
+    "strength": "hard"
+   },
+   {
+    "id": "craft.test",
+    "strength": "hard"
+   }
+  ],
+  "anchors": [
+   "A4:S4"
+  ],
+  "sources": [
+   {
+    "title": "SWE-agent Agent-Computer Interfaces Enable Automated Software Engineering",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2405.15793"
+   }
+  ],
+  "rel": [
+   {
+    "type": "contrast",
+    "to": "craft.unit-test"
+   },
+   {
+    "type": "part-of",
+    "to": "scene.agent.coding-loop"
+   },
+   {
+    "type": "uses",
+    "to": "craft.git"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "stack": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 4,
+  "rel_deg": 3,
+  "hub": 2.5
+ },
+ {
+  "id": "agent.context.compaction",
+  "name": "长程上下文压缩与摘要接力",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "在上下文接近水位线时，把早期已完结的工具输出折叠清理，将关键决策、未决事项与文件线索压缩为结构化接力摘要。",
+  "why": "复杂编程或调研 Agent 动辄运行几十轮，不压缩就会撞上下文上限；粗暴滑窗截断则会让 Agent 忘记最初目标和已改过的文件。",
+  "cando": [
+   "设计分层上下文压缩策略：先清理冗余旧工具输出，超阈值再触发结构化摘要压缩",
+   "编写保留「目标、已完成项、关键约束、当前阻塞、修改文件列表」的接力摘要模板",
+   "验证长任务跨越 2 次自动压缩后仍不重复执行已完成的写操作或遗忘约束",
+   "在压缩前后保留可审计的原始完整轨迹日志，确保排障时不丢现场"
+  ],
+  "prereq": [
+   {
+    "id": "agent.memory.short",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.token-budget",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.mech.attention-context",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S0",
+   "A4:S2"
+  ],
+  "sources": [
+   {
+    "title": "Anthropic Effective Context Engineering for AI Agents",
+    "confidence": "exact",
+    "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents"
+   }
+  ],
+  "rel": [
+   {
+    "type": "alternative",
+    "to": "ml.long-context"
+   },
+   {
+    "type": "part-of",
+    "to": "scene.agent.coding-loop"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "stack": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 2,
+  "deg_out": 3,
+  "rel_deg": 2,
+  "hub": 3.0
+ },
+ {
+  "id": "agent.eval.trajectory",
+  "name": "Agent 轨迹评测与基准回归体系",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "同时评测最终结果（Outcome）与中间工具调用轨迹（Trajectory），用确定性断言 + LLM 评审 + 多次采样 pass@k 构建 CI 回归门禁。",
+  "why": "Agent 具有随机性且「蒙对答案但过程乱调工具」隐患极大；不建立离线轨迹评测集，每次改提示或换模型都像蒙眼上线。",
+  "cando": [
+   "构建 30~50 条含正常、边界与对抗用例的 Agent 评测集，标注期望最终状态与必经工具断言",
+   "区分最终结果评分、工具调用精确率/冗余步数与延迟/成本三维度指标并分别出报表",
+   "针对模型输出波动运行多次采样计算 pass@k 与 pass^k（稳定性指标）",
+   "把核心子集评测接入 CI 流程，在提示词、工具或模型升级前自动拦截退化提交"
+  ],
+  "prereq": [
+   {
+    "id": "ai.eval",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.trace.otel",
+    "strength": "hard"
+   },
+   {
+    "id": "ai.eval.judge",
+    "strength": "soft"
+   },
+   {
+    "id": "craft.test",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S6"
+  ],
+  "stack": [
+   {
+    "stack": "基准",
+    "landing": "SWE-bench / tau-bench"
+   },
+   {
+    "stack": "框架",
+    "landing": "Promptfoo / Inspect AI / Langfuse Evals"
+   }
+  ],
+  "sources": [
+   {
+    "title": "tau-bench A Benchmark for Tool-Agent-User Interaction",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2406.12045"
+   },
+   {
+    "title": "Anthropic Demystifying Evals for AI Agents",
+    "confidence": "exact",
+    "url": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents"
+   }
+  ],
+  "rel": [
+   {
+    "type": "evolves",
+    "to": "ai.eval"
+   },
+   {
+    "type": "diagnoses",
+    "to": "agent.planning"
+   },
+   {
+    "type": "diagnoses",
+    "to": "agent.rag.pipeline"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 4,
+  "rel_deg": 3,
+  "hub": 2.5
+ },
+ {
+  "id": "agent.guardrail.defense",
+  "name": "越权防护、间接注入防御与输出护栏",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 5,
+  "vol": "fast",
+  "summary": "构建纵深防御体系：对外部检索与网页内容做数据隔离标注、用代码级策略引擎校验工具权限、拦截敏感数据外泄与危险输出。",
+  "why": "当 Agent 同时拥有「读不可信外部内容」「接触私密数据」「发起外部写操作」三项能力时，一次间接提示注入就能窃取全部数据。",
+  "cando": [
+   "复现一次藏在检索文档或网页中的间接提示注入攻击，并验证防御后不会触发非预期工具调用",
+   "实现工具调用前确定性策略检查（域名白名单、路径根目录校验、参数类型与配额上限）",
+   "在出站响应与工具参数中扫描 API Key、身份证号等敏感模式并执行拦截或脱敏",
+   "建立红队对抗用例库（越狱、工具参数注入、数据外传），每次发布前跑通拦截率 100%"
+  ],
+  "prereq": [
+   {
+    "id": "agent.theory.trust-boundary",
+    "strength": "hard"
+   },
+   {
+    "id": "ai.prompt.injection",
+    "strength": "hard"
+   },
+   {
+    "id": "ai.guardrail",
+    "strength": "hard"
+   },
+   {
+    "id": "sec.owasp",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S7"
+  ],
+  "stack": [
+   {
+    "stack": "检测",
+    "landing": "Llama Guard / NeMo Guardrails"
+   },
+   {
+    "stack": "策略",
+    "landing": "确定性代码守门 + 最小权限沙箱"
+   }
+  ],
+  "sources": [
+   {
+    "title": "OWASP Top 10 for LLM Applications 2025",
+    "confidence": "exact",
+    "url": "https://genai.owasp.org/llm-top-10/"
+   },
+   {
+    "title": "OWASP Cheat Sheet LLM Prompt Injection Prevention",
+    "confidence": "exact",
+    "url": "https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html"
+   }
+  ],
+  "rel": [
+   {
+    "type": "implements",
+    "to": "agent.theory.trust-boundary"
+   },
+   {
+    "type": "evolves",
+    "to": "ai.guardrail"
+   },
+   {
+    "type": "part-of",
+    "to": "scene.agent.assistant"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 2,
+  "deg_out": 4,
+  "rel_deg": 3,
+  "hub": 3.5
+ },
+ {
+  "id": "agent.hitl",
+  "name": "人在回路审批与中断恢复",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 3,
+  "level": 4,
+  "vol": "slow",
+  "summary": "在 Agent 执行删库、发邮件、对外发请求或高额消费等不可逆动作前挂起执行，展示可读预览待人工批准、修改参数或拒绝后恢复。",
+  "why": "完全无人值守在生产环境风险不可接受，优雅的 HITL 机制把「模型提议」与「人类拍板」解耦，是企业落地 Agent 的通行证。",
+  "cando": [
+   "将工具按风险分级（只读免批 / 低危可回滚 / 高危必审批）并接入统一拦截中间件",
+   "实现执行图挂起（Interrupt）与恢复（Resume），支持人工批准、拒绝或修改工具参数",
+   "在前端清晰展示待审批工具名、关键参数差异预览与超时自动取消提示",
+   "验证审批等待期间不占用模型长连接且服务重启后仍可继续恢复执行"
+  ],
+  "prereq": [
+   {
+    "id": "agent.state-machine",
+    "strength": "hard"
+   },
+   {
+    "id": "ui.state",
+    "strength": "soft"
+   },
+   {
+    "id": "fe.web.stream",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S3",
+   "A4:S7"
+  ],
+  "stack": [
+   {
+    "stack": "LangGraph",
+    "landing": "interrupt() + Command(resume=...)"
+   },
+   {
+    "stack": "OpenAI Agents SDK",
+    "landing": "Tool Approval"
+   }
+  ],
+  "sources": [
+   {
+    "title": "LangGraph Human-in-the-Loop 文档",
+    "confidence": "exact",
+    "url": "https://langchain-ai.github.io/langgraph/concepts/human_in_the_loop/"
+   }
+  ],
+  "rel": [
+   {
+    "type": "part-of",
+    "to": "scene.agent.assistant"
+   },
+   {
+    "type": "bridges",
+    "to": "ui.state"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 3,
+  "rel_deg": 2,
+  "hub": 2.0
+ },
+ {
+  "id": "agent.local.serving",
+  "name": "本地与私有化推理部署（llama.cpp / vLLM）",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "使用 llama.cpp/Ollama 做端侧离线开发，或用 vLLM/SGLang 在自有 GPU 集群提供高吞吐 OpenAI 兼容服务与结构化解码。",
+  "why": "涉及强隐私合规、离线内网或高频批量推理场景时，私有化与本地部署是唯一可行解，但必须算清显存、并发与运维门槛。",
+  "cando": [
+   "用 llama.cpp 或 Ollama 在本地量化运行模型并测出单并发首字延迟（TTFT）与生成速率（TPOT）",
+   "使用 vLLM 启动一个 OpenAI 兼容推理服务，启用 PagedAttention、前缀缓存与工具调用解析器",
+   "在不同并发（1/8/32）下压测吞吐量与 P99 延迟并定位显存 KV 缓存打满的拐点",
+   "根据数据合规要求、日均 token 量与显卡折旧算清自建推理与云 API 的盈亏平衡点"
+  ],
+  "prereq": [
+   {
+    "id": "agent.mech.quant-gguf",
+    "strength": "hard"
+   },
+   {
+    "id": "ml.inference",
+    "strength": "hard"
+   },
+   {
+    "id": "ops.container",
+    "strength": "soft"
+   },
+   {
+    "id": "ops.monitor",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S5"
+  ],
+  "stack": [
+   {
+    "stack": "端侧",
+    "landing": "llama.cpp / Ollama"
+   },
+   {
+    "stack": "集群",
+    "landing": "vLLM / SGLang"
+   },
+   {
+    "stack": "接口",
+    "landing": "OpenAI-Compatible API"
+   }
+  ],
+  "sources": [
+   {
+    "title": "vLLM 官方文档",
+    "confidence": "exact",
+    "url": "https://docs.vllm.ai/"
+   },
+   {
+    "title": "llama.cpp 项目文档",
+    "confidence": "exact",
+    "url": "https://github.com/ggml-org/llama.cpp"
+   }
+  ],
+  "rel": [
+   {
+    "type": "implements",
+    "to": "agent.mech.quant-gguf"
+   },
+   {
+    "type": "alternative",
+    "to": "ai.llm.api"
+   },
+   {
+    "type": "uses",
+    "to": "ml.gpu"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 0,
+  "deg_out": 4,
+  "rel_deg": 3,
+  "hub": 1.5
+ },
+ {
+  "id": "agent.mcp.governance",
+  "name": "MCP 权限治理、动态发现与多端路由",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "在企业环境统一纳管多个 MCP Server：通过 OAuth 鉴权、按角色裁剪可见工具、延迟加载工具描述与审计所有工具调用。",
+  "why": "一次性把上百个 MCP 工具全塞进上下文既撑爆 token 预算又扩大攻击面，缺少身份透传与防投毒校验极易越权泄密。",
+  "cando": [
+   "为远程 MCP Server 接入 OAuth 2.1 令牌校验并按调用方身份过滤可访问资源",
+   "设计工具按需检索（Tool Search / Lazy Load）机制，将单轮工具定义占用压低 70% 以上",
+   "检测并拦截第三方 MCP 工具描述中夹带的隐藏指令（Tool Poisoning）",
+   "为每次 MCP 调用记录调用者、工具名、参数摘要与审批状态到不可篡改审计日志"
+  ],
+  "prereq": [
+   {
+    "id": "agent.mcp.server",
+    "strength": "hard"
+   },
+   {
+    "id": "be.authz",
+    "strength": "hard"
+   },
+   {
+    "id": "sec.supply-chain",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S1",
+   "A4:S7"
+  ],
+  "sources": [
+   {
+    "title": "MCP Authorization 规范",
+    "confidence": "exact",
+    "url": "https://modelcontextprotocol.io/specification/draft/basic/authorization"
+   },
+   {
+    "title": "OWASP MCP Security Top 10",
+    "confidence": "exact",
+    "url": "https://owasp.org/www-project-mcp-top-10/"
+   }
+  ],
+  "rel": [
+   {
+    "type": "part-of",
+    "to": "scene.agent.assistant"
+   },
+   {
+    "type": "uses",
+    "to": "sec.oauth2"
+   },
+   {
+    "type": "bridges",
+    "to": "sec.audit"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "stack": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 3,
+  "rel_deg": 3,
+  "hub": 2.5
+ },
+ {
+  "id": "agent.mcp.server",
+  "name": "MCP Server 开发与传输协议",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 3,
+  "level": 4,
+  "vol": "fast",
+  "summary": "基于 Model Context Protocol 的 JSON-RPC 2.0 规范，通过 stdio 或 Streamable HTTP 暴露 Tools、Resources 与 Prompts 原语。",
+  "why": "MCP 把「M 个模型 × N 个工具」的私有集成降维为 M+N 的标准协议，让同一套工具服务无缝接入多种 Agent 客户端。",
+  "cando": [
+   "用官方 SDK 编写一个同时提供只读 Resource 与参数校验 Tool 的本地 stdio MCP Server",
+   "实现 Streamable HTTP 远程传输端点并处理会话初始化与心跳断连",
+   "区分 MCP 中由模型触发的 Tool、由应用读取的 Resource 与由用户触发的 Prompt 三类原语",
+   "用 MCP Inspector 对自研 Server 做端到端协议握手与异常输入测试"
+  ],
+  "prereq": [
+   {
+    "id": "ai.mcp",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.tool.design",
+    "strength": "hard"
+   },
+   {
+    "id": "be.http",
+    "strength": "soft"
+   },
+   {
+    "id": "fe.web.stream",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S1"
+  ],
+  "stack": [
+   {
+    "stack": "Python",
+    "landing": "mcp (FastMCP)"
+   },
+   {
+    "stack": "TypeScript",
+    "landing": "@modelcontextprotocol/sdk"
+   },
+   {
+    "stack": "调试",
+    "landing": "MCP Inspector"
+   }
+  ],
+  "sources": [
+   {
+    "title": "Model Context Protocol 官方规范",
+    "confidence": "exact",
+    "url": "https://modelcontextprotocol.io/specification"
+   },
+   {
+    "title": "MCP 官方文档",
+    "confidence": "exact",
+    "url": "https://modelcontextprotocol.io/introduction"
+   }
+  ],
+  "rel": [
+   {
+    "type": "implements",
+    "to": "ai.mcp"
+   },
+   {
+    "type": "uses",
+    "to": "fe.web.stream"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 4,
+  "rel_deg": 2,
+  "hub": 2.0
+ },
+ {
+  "id": "agent.mech.attention-context",
+  "name": "注意力衰减与有效上下文窗口直觉",
+  "kind": "foundation",
+  "layer": 3,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "slow",
+  "summary": "自注意力需要把每个位置与其他位置两两关联，随着上下文拉长，计算开销、显存占用与中段信息召回都会非线性退化。",
+  "why": "厂商标称 128K/1M 上下文不等于「全塞进去同样好用」，理解注意力稀释机制才能合理设计上下文预算与压缩时机。",
+  "cando": [
+   "计算序列长度翻倍时标准自注意力矩阵元素数与 KV 显存的增长倍数",
+   "复现一次「中段信息丢失（Lost in the Middle）」实验并记录首尾与中段召回率差异",
+   "说明注意力汇聚（Attention Sink）与滑动窗口对长对话指令遵循的影响",
+   "根据任务特征判断该扩上下文窗口、做分段摘要还是切换检索增强"
+  ],
+  "prereq": [
+   {
+    "id": "ml.transformer",
+    "strength": "hard"
+   },
+   {
+    "id": "ml.attention",
+    "strength": "hard"
+   },
+   {
+    "id": "ml.long-context",
+    "strength": "soft"
+   }
+  ],
+  "sources": [
+   {
+    "title": "Lost in the Middle 论文",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2307.03172"
+   },
+   {
+    "title": "RULER Long-Context Benchmark",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2404.06654"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "rel": [],
+  "anchors": [],
+  "stack": [],
+  "layer_name": "机制 / 原理",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 2,
+  "deg_out": 3,
+  "rel_deg": 0,
+  "hub": 2.0
+ },
+ {
+  "id": "agent.mech.embedding-space",
+  "name": "语义嵌入几何与近似检索原理",
+  "kind": "foundation",
+  "layer": 3,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "slow",
+  "summary": "嵌入模型把变长文本投影到单位超球面上的稠密向量，借助余弦相似度与 HNSW/IVF 图索引实现亚线性近邻召回。",
+  "why": "不理解向量空间各向异性、领域偏移与量化损失，就无法解释为什么语义检索经常把「主题相近但答案相反」的文档排到第一。",
+  "cando": [
+   "用代码验证 L2 归一化后点积与余弦相似度的一致性并比较查询耗时",
+   "构造一组「语义相近但事实相反」的负例验证纯向量检索的盲区",
+   "对比 HNSW 的 M 与 efSearch 参数变化对召回率与内存占用的影响",
+   "说明 Matryoshka 表示学习截断向量维度时的精度与存储权衡"
+  ],
+  "prereq": [
+   {
+    "id": "ml.embedding",
+    "strength": "hard"
+   },
+   {
+    "id": "math.linear",
+    "strength": "soft"
+   }
+  ],
+  "sources": [
+   {
+    "title": "Efficient and Robust Approximate Nearest Neighbor Search Using HNSW",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/1603.09320"
+   },
+   {
+    "title": "MTEB Massive Text Embedding Benchmark",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2210.07316"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "rel": [],
+  "anchors": [],
+  "stack": [],
+  "layer_name": "机制 / 原理",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 2,
+  "deg_out": 2,
+  "rel_deg": 1,
+  "hub": 2.5
+ },
+ {
+  "id": "agent.mech.kv-prefix-cache",
+  "name": "前缀 KV 缓存与 Prompt Caching 机制",
+  "kind": "foundation",
+  "layer": 3,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "当多个请求共享完全相同的前缀 token 序列时，推理引擎复用已计算的注意力 Key/Value 张量，大幅削减首字延迟与输入费用。",
+  "why": "Agent 循环每一步都会重发系统提示、工具定义和历史轨迹，破坏前缀稳定性会让延迟与账单瞬间翻倍。",
+  "cando": [
+   "画出一个 10 轮 Agent 循环中静态前缀与动态后缀的切分结构图",
+   "指出把当前时间戳或随机 ID 放进 System Prompt 如何导致前缀缓存全部失效",
+   "计算命中 85% 前缀缓存前后单次 20 轮任务的输入 token 成本与 TTFT 变化",
+   "说明 RadixAttention 在多租户并发请求中如何按前缀树共享 KV 块"
+  ],
+  "prereq": [
+   {
+    "id": "ml.kv-cache",
+    "strength": "hard"
+   },
+   {
+    "id": "cs.hash-table",
+    "strength": "soft"
+   }
+  ],
+  "sources": [
+   {
+    "title": "SGLang Efficient Execution of Structured Language Model Programs",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2312.07104"
+   },
+   {
+    "title": "OpenAI Prompt Caching 文档",
+    "confidence": "exact",
+    "url": "https://platform.openai.com/docs/guides/prompt-caching"
+   }
+  ],
+  "rel": [
+   {
+    "type": "contrast",
+    "to": "ai.cache"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "anchors": [],
+  "stack": [],
+  "layer_name": "机制 / 原理",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 2,
+  "rel_deg": 2,
+  "hub": 2.0
+ },
+ {
+  "id": "agent.mech.quant-gguf",
+  "name": "低比特量化格式与显存带宽瓶颈",
+  "kind": "foundation",
+  "layer": 3,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 3,
+  "vol": "fast",
+  "summary": "自回归生成阶段高度受限于显存带宽而非算力，GGUF/AWQ/GPTQ 通过权重量化与分组缩放把大模型压缩到消费级显卡或本地内存。",
+  "why": "不懂 decode 阶段的带宽受限特性与量化精度掉点，就无法在本地跑出可用的编码或私有问答 Agent，也算不准硬件采购预算。",
+  "cando": [
+   "按模型参数量、量化位宽与显存带宽估算 7B/32B 模型在单卡上的理论生成速度（tokens/s）",
+   "对比 Q4_K_M、Q8_0 与 FP16 在工具调用 JSON 遵循率上的实测退化幅度",
+   "解释激活异常值（Activation Outliers）为什么要求 AWQ 保护关键权重通道",
+   "区分 Prefill 计算受限阶段与 Decode 内存带宽受限阶段的不同优化手段"
+  ],
+  "prereq": [
+   {
+    "id": "ml.quantization",
+    "strength": "hard"
+   },
+   {
+    "id": "ml.gpu",
+    "strength": "hard"
+   },
+   {
+    "id": "math.numeric",
+    "strength": "soft"
+   }
+  ],
+  "sources": [
+   {
+    "title": "AWQ Activation-aware Weight Quantization",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2306.00978"
+   },
+   {
+    "title": "GGUF 格式规范",
+    "confidence": "exact",
+    "url": "https://github.com/ggml-org/ggml/blob/master/docs/gguf.md"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "rel": [],
+  "anchors": [],
+  "stack": [],
+  "layer_name": "机制 / 原理",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 3,
+  "rel_deg": 1,
+  "hub": 1.5
+ },
+ {
+  "id": "agent.mech.tool-grounding",
+  "name": "工具调用对齐与思维链涌现机制",
+  "kind": "foundation",
+  "layer": 3,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "通过轨迹微调、强化学习与约束解码，让模型学会在内部推理、调用外部工具与等待真实观测之间稳定切换。",
+  "why": "理解模型为何会编造工具参数或跳过观测直接作答，才能区分哪些问题该靠提示/Schema 修正，哪些必须换模型或改工具粒度。",
+  "cando": [
+   "对比推理型模型与普通指令模型在多步工具调用上的 token 消耗与错误类型",
+   "解释受限语法解码（Constrained Decoding / CFG）如何从 logits 层保证 JSON 合法性",
+   "分析模型「幻觉伪造工具返回」的典型上下文诱因并给出复现案例",
+   "说明测试时计算（Test-Time Compute）延长推理链对复杂规划与延迟的影响"
+  ],
+  "prereq": [
+   {
+    "id": "ml.sft",
+    "strength": "hard"
+   },
+   {
+    "id": "ml.alignment",
+    "strength": "soft"
+   },
+   {
+    "id": "ml.decoding",
+    "strength": "soft"
+   }
+  ],
+  "sources": [
+   {
+    "title": "ReAct Synergizing Reasoning and Acting in Language Models",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2210.03629"
+   },
+   {
+    "title": "Toolformer Language Models Can Teach Themselves to Use Tools",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2302.04761"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "rel": [],
+  "anchors": [],
+  "stack": [],
+  "layer_name": "机制 / 原理",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 3,
+  "rel_deg": 0,
+  "hub": 1.0
+ },
+ {
+  "id": "agent.memory.long",
+  "name": "长期记忆提取、检索与冲突遗忘",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "跨会话沉淀用户偏好、领域事实（语义记忆）与过往成功/失败经验（情景记忆），支持版本覆盖、时效衰减与用户可见可控。",
+  "why": "把所有历史对话原样做向量检索很快会被过时信息污染；高质量长期记忆的关键在于增量合并、冲突更新与安全遗忘。",
+  "cando": [
+   "区分语义记忆（用户事实）、情景记忆（历史经验）与程序记忆（工作流规则）并设计对应数据结构",
+   "实现记忆写入流水线：从对话中抽取候选事实，与旧记忆比对后执行新增、更新或作废",
+   "在回答前按相关性与时间衰减权重检索长期记忆并注入独立上下文区",
+   "提供用户查看、编辑与一键删除个人长期记忆的接口以符合隐私合规要求"
+  ],
+  "prereq": [
+   {
+    "id": "agent.memory.short",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.mech.embedding-space",
+    "strength": "hard"
+   },
+   {
+    "id": "db.vector",
+    "strength": "hard"
+   },
+   {
+    "id": "db.privacy",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S2"
+  ],
+  "stack": [
+   {
+    "stack": "Mem0",
+    "landing": "Memory Layer"
+   },
+   {
+    "stack": "LangMem",
+    "landing": "Semantic/Episodic Store"
+   },
+   {
+    "stack": "自建",
+    "landing": "PostgreSQL + pgvector"
+   }
+  ],
+  "sources": [
+   {
+    "title": "CoALA Cognitive Architectures for Language Agents",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2309.02427"
+   },
+   {
+    "title": "Mem0 论文",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2504.19413"
+   }
+  ],
+  "rel": [
+   {
+    "type": "alternative",
+    "to": "ai.rag"
+   },
+   {
+    "type": "uses",
+    "to": "db.vector"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 0,
+  "deg_out": 4,
+  "rel_deg": 3,
+  "hub": 1.5
+ },
+ {
+  "id": "agent.memory.short",
+  "name": "短期记忆与会话检查点持久化",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 3,
+  "level": 4,
+  "vol": "slow",
+  "summary": "以会话 Thread 为单位持久化消息列表、工具调用轨迹与结构化工作状态，支持多端续聊、失败恢复与时间旅行回放。",
+  "why": "仅把对话放在内存里会导致服务重启丢状态、并发请求串台，也无法实现长任务中断后的断点续跑。",
+  "cando": [
+   "设计支持 thread_id、step_seq、消息角色与 tool_call_id 关联的会话检查点表结构",
+   "实现会话状态的乐观锁或顺序写入机制，防止同一会话并发请求写花历史顺序",
+   "从任意历史检查点分叉恢复一次会话状态并重新执行后续步骤",
+   "为短期会话配置 TTL 清理与导出能力，避免冷会话无限膨胀数据库"
+  ],
+  "prereq": [
+   {
+    "id": "agent.token-budget",
+    "strength": "hard"
+   },
+   {
+    "id": "db.kv",
+    "strength": "soft"
+   },
+   {
+    "id": "db.redis",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S2"
+  ],
+  "stack": [
+   {
+    "stack": "LangGraph",
+    "landing": "SqliteSaver / PostgresSaver Checkpointer"
+   },
+   {
+    "stack": "Redis",
+    "landing": "Session Store"
+   }
+  ],
+  "sources": [
+   {
+    "title": "LangGraph Persistence 文档",
+    "confidence": "exact",
+    "url": "https://langchain-ai.github.io/langgraph/concepts/persistence/"
+   }
+  ],
+  "rel": [
+   {
+    "type": "contrast",
+    "to": "agent.memory.long"
+   },
+   {
+    "type": "uses",
+    "to": "db.redis"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 3,
+  "deg_out": 3,
+  "rel_deg": 2,
+  "hub": 4.0
+ },
+ {
+  "id": "agent.multi.handoff",
+  "name": "子 Agent 委派协议与上下文隔离",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "用清晰的输入任务单、工具白名单、独立上下文窗口与精炼结果回执把子任务委派给专职子 Agent，防止主上下文被中间噪声淹没。",
+  "why": "多 Agent 失败的首要原因是上下文传递失真（传太多撑爆窗口，传太少缺关键背景），清晰的委派契约决定协作上限。",
+  "cando": [
+   "定义一份包含任务目标、约束边界、预期交付格式与最大步数的子 Agent 委派协议",
+   "验证将大仓库检索交给只读子 Agent 后主 Agent 上下文占用下降 60% 以上",
+   "为子 Agent 配置比主 Agent 更严格的工具权限与独立预算上限",
+   "处理子 Agent 超时、失败或返回低置信度结果时的主控降级与重试策略"
+  ],
+  "prereq": [
+   {
+    "id": "agent.state-machine",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.context.compaction",
+    "strength": "hard"
+   },
+   {
+    "id": "arch.api-contract",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S4"
+  ],
+  "sources": [
+   {
+    "title": "OpenAI Agents SDK Handoffs 文档",
+    "confidence": "exact",
+    "url": "https://openai.github.io/openai-agents-python/handoffs/"
+   },
+   {
+    "title": "Anthropic Multi-Agent Research System",
+    "confidence": "exact",
+    "url": "https://www.anthropic.com/engineering/multi-agent-research-system"
+   }
+  ],
+  "rel": [
+   {
+    "type": "bridges",
+    "to": "arch.boundary"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "stack": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 3,
+  "rel_deg": 1,
+  "hub": 1.5
+ },
+ {
+  "id": "agent.multi.orchestration",
+  "name": "多 Agent 编排模式（路由/委派/并行）",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "按任务结构选用单 Agent、协调者—工作者（Orchestrator-Workers）、并行扇出聚合或交接路由，避免为多 Agent 而多 Agent。",
+  "why": "盲目拆分过多角色会引入严重通信延迟、重复工作与误差放大；只有当子任务可并行、需上下文隔离或权限异构时才值得多 Agent。",
+  "cando": [
+   "画出 Router、Orchestrator-Workers、Parallel Map-Reduce 与 Handoff 四种编排拓扑并列出适用场景",
+   "实现一次并行扇出（3 个子 Agent 独立调研不同维度）并由汇总节点去重合并结果",
+   "为多 Agent 系统设置全局总预算、并发度上限与防止互相踢皮球的跳数限制",
+   "通过基准对照证明某一任务拆成多 Agent 比单 Agent 在延迟或准确率上确有净收益"
+  ],
+  "prereq": [
+   {
+    "id": "agent.multi.handoff",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.planning",
+    "strength": "hard"
+   },
+   {
+    "id": "arch.event-driven",
+    "strength": "soft"
+   },
+   {
+    "id": "be.async",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S4"
+  ],
+  "stack": [
+   {
+    "stack": "OpenAI",
+    "landing": "Agents SDK"
+   },
+   {
+    "stack": "LangGraph",
+    "landing": "Supervisor / Subgraphs"
+   },
+   {
+    "stack": "AutoGen",
+    "landing": "AgentChat"
+   }
+  ],
+  "sources": [
+   {
+    "title": "Anthropic Multi-Agent Research System",
+    "confidence": "exact",
+    "url": "https://www.anthropic.com/engineering/multi-agent-research-system"
+   },
+   {
+    "title": "OpenAI Agents SDK 文档",
+    "confidence": "exact",
+    "url": "https://openai.github.io/openai-agents-python/"
+   }
+  ],
+  "rel": [
+   {
+    "type": "evolves",
+    "to": "agent.state-machine"
+   },
+   {
+    "type": "contrast",
+    "to": "agent.react.loop"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 0,
+  "deg_out": 4,
+  "rel_deg": 2,
+  "hub": 1.0
+ },
+ {
+  "id": "agent.output.schema-repair",
+  "name": "结构化输出校验与自愈修复",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 3,
+  "level": 4,
+  "vol": "fast",
+  "summary": "用 JSON Schema / Pydantic 约束模型输出，结合严格模式、校验器错误回传与降级提取，保证程序下游永不因格式崩盘。",
+  "why": "即使开启 JSON 模式，模型仍可能漏必填字段、吐 Markdown 围栏或违反枚举约束，必须有确定性校验与有限次修复闭环。",
+  "cando": [
+   "用 Pydantic 或 JSON Schema 定义带枚举与数值边界的输出契约并开启严格结构化输出",
+   "实现一层兼容 Markdown 围栏、前后解释与尾逗号的容错 JSON 提取器",
+   "把字段校验错误信息格式化后回传模型完成最多 2 次定向自愈重试",
+   "为连续解析失败场景配置安全兜底返回并记录告警指标"
+  ],
+  "prereq": [
+   {
+    "id": "ai.structured-output",
+    "strength": "hard"
+   },
+   {
+    "id": "be.validation",
+    "strength": "hard"
+   },
+   {
+    "id": "ml.decoding",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S1"
+  ],
+  "stack": [
+   {
+    "stack": "Python",
+    "landing": "Pydantic + OpenAI json_schema / Instructor"
+   },
+   {
+    "stack": "TypeScript",
+    "landing": "Zod + Vercel AI SDK"
+   }
+  ],
+  "sources": [
+   {
+    "title": "OpenAI Structured Outputs 指南",
+    "confidence": "exact",
+    "url": "https://platform.openai.com/docs/guides/structured-outputs"
+   },
+   {
+    "title": "JSON Schema 规范",
+    "confidence": "exact",
+    "url": "https://json-schema.org/specification"
+   }
+  ],
+  "rel": [
+   {
+    "type": "implements",
+    "to": "ai.structured-output"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 3,
+  "rel_deg": 1,
+  "hub": 1.5
+ },
+ {
+  "id": "agent.planning",
+  "name": "任务规划、子目标拆解与反思修正",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "在执行复杂长程任务前显式生成带依赖和验收标准的计划清单，随执行观测动态重规划（Re-plan）并在产出前引入自我验证。",
+  "why": "面对跨多文件或多步骤目标，让模型边想边做极易顾此失彼，外部化待办清单与验证阶段能大幅降低中途偏航率。",
+  "cando": [
+   "实现 Plan-and-Execute 模式：先产出结构化步骤清单，再逐项执行并更新完成状态",
+   "在某一步观测与假设不符时触发局部重规划而非推倒重来",
+   "引入 Evaluator-Optimizer 生成—评审循环，并用明确客观测试结果替代主观自夸",
+   "对比直接 ReAct 与先规划后执行在复杂多步基准上的成功率与总 token 开销"
+  ],
+  "prereq": [
+   {
+    "id": "agent.react.loop",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.state-machine",
+    "strength": "soft"
+   },
+   {
+    "id": "agent.theory.mdp-pomdp",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S3"
+  ],
+  "sources": [
+   {
+    "title": "Plan-and-Solve Prompting",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2305.04091"
+   },
+   {
+    "title": "Reflexion Language Agents with Verbal Reinforcement Learning",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2303.11366"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "rel": [],
+  "stack": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 3,
+  "rel_deg": 1,
+  "hub": 1.5
+ },
+ {
+  "id": "agent.prompt.fewshot-cot",
+  "name": "少样本示范与思维链提示编排",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 3,
+  "level": 3,
+  "vol": "fast",
+  "summary": "通过精选正反例 Few-Shot 锚定风格与边界，结合显式分步推理（Chain-of-Thought）提升多步规划与工具选择准确率。",
+  "why": "抽象规则往往不如 2~3 个贴近真实边缘情况的示例管用，但盲目堆砌示例也会浪费 token 并诱发过拟合。",
+  "cando": [
+   "为复杂分类或工具路由任务编写 3 组含边界反例的 Few-Shot 示范并测出准确率提升",
+   "区分何时需要显式思维链步骤、何时应直接依赖推理模型的内置思考能力",
+   "用动态示例检索（Dynamic Few-Shot）按当前问题相似度挑最相关示范",
+   "量化示例数量从 0 增至 8 时的准确率收益拐点与 token 成本曲线"
+  ],
+  "prereq": [
+   {
+    "id": "agent.prompt.system-contract",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.mech.tool-grounding",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S0"
+  ],
+  "sources": [
+   {
+    "title": "Chain-of-Thought Prompting Elicits Reasoning in Large Language Models",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2201.11903"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "rel": [],
+  "stack": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 2,
+  "rel_deg": 0,
+  "hub": 1.0
+ },
+ {
+  "id": "agent.prompt.system-contract",
+  "name": "系统提示词契约与行为边界",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 3,
+  "level": 4,
+  "vol": "fast",
+  "summary": "把 System Prompt 当作可版本化、可单测的行为契约，明确角色目标、工具使用原则、不确定时行为、安全红线与输出格式。",
+  "why": "零散堆砌补丁式提示词会产生自相矛盾的规则，模型在边界场景下会随机违背关键约束。",
+  "cando": [
+   "编写一份分段清晰的系统提示词契约并把静态规则置顶以兼容前缀缓存",
+   "排查并消除一份长提示词中两条隐性冲突指令（例如既要简洁又要详尽）",
+   "为系统提示词建立 Git 版本号与变更回归对比清单",
+   "验证在输入缺少关键参数时 Agent 能按契约主动澄清或拒答而非瞎猜"
+  ],
+  "prereq": [
+   {
+    "id": "ai.prompt.structure",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.token-budget",
+    "strength": "soft"
+   },
+   {
+    "id": "math.logic",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S0"
+  ],
+  "sources": [
+   {
+    "title": "OpenAI Prompt Engineering 指南",
+    "confidence": "exact",
+    "url": "https://platform.openai.com/docs/guides/prompt-engineering"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "rel": [],
+  "stack": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 3,
+  "rel_deg": 0,
+  "hub": 1.0
+ },
+ {
+  "id": "agent.rag.hybrid-index",
+  "name": "混合索引（BM25 + 向量）与 RRF 融合",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "slow",
+  "summary": "把稀疏词法倒排索引（BM25）与稠密语义向量索引并行建库，利用倒数排名融合（RRF）合并两路候选并维护增量同步。",
+  "why": "代码符号、错误码、工单号必须靠精确词法命中，而口语化意图依赖语义向量，单路索引在真实企业语料上总有硬伤。",
+  "cando": [
+   "搭建一套同时写入全文倒排索引与向量索引的文档入库管道并支持按文档 ID 幂等更新",
+   "实现 Reciprocal Rank Fusion（RRF）融合两路召回结果并调优平滑常数 k",
+   "针对含专有名词和同义表述的 30 题混合测试集对比纯向量、纯 BM25 与混合检索的 Recall@10",
+   "设计文档删除与权限变更时的索引同步策略，避免检索出已删脏数据"
+  ],
+  "prereq": [
+   {
+    "id": "agent.mech.embedding-space",
+    "strength": "hard"
+   },
+   {
+    "id": "db.vector",
+    "strength": "hard"
+   },
+   {
+    "id": "db.search",
+    "strength": "hard"
+   },
+   {
+    "id": "db.ann",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S2"
+  ],
+  "stack": [
+   {
+    "stack": "PostgreSQL",
+    "landing": "pgvector + pg_search/tsvector"
+   },
+   {
+    "stack": "Qdrant",
+    "landing": "Dense + Sparse Hybrid"
+   },
+   {
+    "stack": "Elasticsearch",
+    "landing": "BM25 + kNN"
+   }
+  ],
+  "sources": [
+   {
+    "title": "Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods",
+    "confidence": "exact",
+    "url": "https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf"
+   },
+   {
+    "title": "Qdrant Hybrid Search 文档",
+    "confidence": "exact",
+    "url": "https://qdrant.tech/articles/hybrid-search/"
+   }
+  ],
+  "rel": [
+   {
+    "type": "implements",
+    "to": "agent.mech.embedding-space"
+   },
+   {
+    "type": "uses",
+    "to": "db.vector"
+   },
+   {
+    "type": "uses",
+    "to": "db.search"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 4,
+  "rel_deg": 3,
+  "hub": 2.5
+ },
+ {
+  "id": "agent.rag.pipeline",
+  "name": "Agentic RAG 主动检索与证据校验",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "把检索封装为 Agent 可自主调用的工具，支持查询改写、多轮补充检索、证据充分性自检与带片段锚点的严格溯源。",
+  "why": "传统固定「一次检索→一次生成」在跨文档对比、条件追问和知识缺失场景频繁翻车，Agentic RAG 能根据当前缺口动态补查。",
+  "cando": [
+   "将知识库检索封装为支持关键词、过滤条件与页码的工具供 Agent 自主决定何时检索",
+   "实现「检索—评估相关性—不足则改写查询再查（最多 3 轮）」的 Corrective RAG 闭环",
+   "强制生成结果中的关键断言附带可回溯的 chunk_id 引用并在 UI 高亮原文片段",
+   "在 20 道知识库无答案问题上验证系统拒答准确率达到 90% 以上"
+  ],
+  "prereq": [
+   {
+    "id": "agent.rag.rerank-filter",
+    "strength": "hard"
+   },
+   {
+    "id": "ai.rag.chunking",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.tool.design",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S2"
+  ],
+  "sources": [
+   {
+    "title": "Corrective Retrieval Augmented Generation (CRAG)",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2401.15884"
+   },
+   {
+    "title": "Self-RAG 论文",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2310.11511"
+   }
+  ],
+  "rel": [
+   {
+    "type": "evolves",
+    "to": "ai.rag"
+   },
+   {
+    "type": "contrast",
+    "to": "scene.rag.qa"
+   },
+   {
+    "type": "part-of",
+    "to": "scene.agent.assistant"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "stack": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 3,
+  "rel_deg": 4,
+  "hub": 3.0
+ },
+ {
+  "id": "agent.rag.rerank-filter",
+  "name": "语义重排与元数据权限过滤",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "在向量检索阶段前置租户/角色元数据过滤防止越权泄漏，再以 Cross-Encoder 重排精筛 Top-K 证据片段并控制延迟预算。",
+  "why": "先检索再在应用层过滤会导致权限受限用户拿不到足够片段，而跳过重排会把低相关噪声塞给模型诱发似是而非的幻觉。",
+  "cando": [
+   "在向量库中实现 Pre-filtering 元数据权限隔离并验证低权限用户绝对查不到受限文档",
+   "在 Top-50 召回后接入 Cross-Encoder 重排模型筛选 Top-5 并测量 MRR@5 与 P95 延迟增量",
+   "设计重排分数阈值机制：最高分低于阈值时触发查询改写或直接拒答",
+   "为重排服务配置超时降级路径，超时后平滑回退到 RRF 融合排序"
+  ],
+  "prereq": [
+   {
+    "id": "agent.rag.hybrid-index",
+    "strength": "hard"
+   },
+   {
+    "id": "ai.rag.rerank",
+    "strength": "hard"
+   },
+   {
+    "id": "be.authz",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S2"
+  ],
+  "stack": [
+   {
+    "stack": "Cohere",
+    "landing": "Rerank API"
+   },
+   {
+    "stack": "开源",
+    "landing": "bge-reranker-v2-m3"
+   },
+   {
+    "stack": "向量库",
+    "landing": "Qdrant/Milvus Payload Filter"
+   }
+  ],
+  "sources": [
+   {
+    "title": "Sentence-Transformers Cross-Encoder 文档",
+    "confidence": "exact",
+    "url": "https://www.sbert.net/examples/cross_encoder/applications/README.html"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "rel": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 3,
+  "rel_deg": 0,
+  "hub": 1.0
+ },
+ {
+  "id": "agent.react.loop",
+  "name": "ReAct 推理—行动循环实现",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 3,
+  "level": 4,
+  "vol": "fast",
+  "summary": "构建「组装消息→调用模型→解析工具调用→执行并返回 Observation→循环直至完成或触达预算上限」的单 Agent 核心引擎。",
+  "why": "ReAct 循环是几乎所有现代 Agent 的最小内核，亲手写透 100 行无框架循环比直接套黑盒框架更能掌控超时、错误与成本。",
+  "cando": [
+   "不依赖重型编排框架手写一个完整的流式 ReAct Agent 循环支持多轮工具调用",
+   "为循环配置最大步数、最大 token 预算与重复调用死循环检测（Doom Loop Guard）",
+   "当工具返回错误时把结构化错误作为 Observation 回喂模型并验证自我纠偏能力",
+   "实现外部取消信号（Abort/Cancel）以在用户中途停止时优雅落盘当前状态"
+  ],
+  "prereq": [
+   {
+    "id": "agent.tool.execution",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.prompt.fewshot-cot",
+    "strength": "hard"
+   },
+   {
+    "id": "ai.agent",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.theory.mdp-pomdp",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S3"
+  ],
+  "stack": [
+   {
+    "stack": "Python",
+    "landing": "OpenAI/Anthropic SDK 原生循环"
+   },
+   {
+    "stack": "TypeScript",
+    "landing": "Vercel AI SDK maxSteps"
+   }
+  ],
+  "sources": [
+   {
+    "title": "ReAct 论文",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2210.03629"
+   },
+   {
+    "title": "Anthropic Building Effective Agents",
+    "confidence": "exact",
+    "url": "https://www.anthropic.com/engineering/building-effective-agents"
+   }
+  ],
+  "rel": [
+   {
+    "type": "implements",
+    "to": "agent.theory.mdp-pomdp"
+   },
+   {
+    "type": "evolves",
+    "to": "ai.agent"
+   },
+   {
+    "type": "part-of",
+    "to": "scene.agent.coding-loop"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 3,
+  "deg_out": 4,
+  "rel_deg": 7,
+  "hub": 6.5
+ },
+ {
+  "id": "agent.router.cascade",
+  "name": "模型路由、级联降级与提示词缓存",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "按任务复杂度与延迟要求把流量动态路由到轻量模型或旗舰模型，叠加前缀缓存、语义缓存与跨厂商故障切换，兼顾质量与毛利。",
+  "why": "所有请求无脑打最贵推理模型会让成本失控且尾延迟爆表；合理的路由与缓存能在质量无损前提下将推理成本压低 50%~80%。",
+  "cando": [
+   "按意图分类或长度/工具数规则实现双层模型路由（简单任务走小模型、复杂规划走旗舰模型）",
+   "设计置信度级联（Cascade）：小模型校验未通过时自动升级到大模型重跑",
+   "配置跨服务商/跨区域的自动故障转移（Fallback）与熔断阈值，验证上游 429/5xx 时的无缝切换",
+   "监控前缀缓存命中率与各模型档位占比，输出单任务单位经济成本报表"
+  ],
+  "prereq": [
+   {
+    "id": "agent.mech.kv-prefix-cache",
+    "strength": "hard"
+   },
+   {
+    "id": "ai.cost",
+    "strength": "hard"
+   },
+   {
+    "id": "ai.latency",
+    "strength": "soft"
+   },
+   {
+    "id": "arch.gateway",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S5"
+  ],
+  "stack": [
+   {
+    "stack": "网关",
+    "landing": "LiteLLM Proxy / OpenRouter"
+   },
+   {
+    "stack": "缓存",
+    "landing": "Prompt Caching + Redis Semantic Cache"
+   }
+  ],
+  "sources": [
+   {
+    "title": "RouteLLM Learning to Route LLMs with Preference Data",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2406.18665"
+   },
+   {
+    "title": "FrugalGPT 论文",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2305.05176"
+   }
+  ],
+  "rel": [
+   {
+    "type": "implements",
+    "to": "agent.mech.kv-prefix-cache"
+   },
+   {
+    "type": "part-of",
+    "to": "scene.agent.assistant"
+   },
+   {
+    "type": "uses",
+    "to": "arch.gateway"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 4,
+  "rel_deg": 3,
+  "hub": 2.5
+ },
+ {
+  "id": "agent.sandbox",
+  "name": "代码执行沙箱与资源隔离",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 5,
+  "vol": "slow",
+  "summary": "用容器、MicroVM 或 WASM 把 Agent 生成并执行的代码隔离在无宿主机凭据、限 CPU/内存/磁盘、默认断网的一次性沙箱中。",
+  "why": "让 LLM 直接在宿主机跑 Shell 或 Python 等于把远程代码执行入口交给任意外部提示注入，沙箱是执行型 Agent 的底线。",
+  "cando": [
+   "配置一个禁用特权、只读根文件系统、限制 CPU/内存/进程数与默认断网的容器执行沙箱",
+   "验证沙箱内代码无法读取宿主机环境变量、元数据服务（169.254.169.254）或挂载目录外文件",
+   "对比 Docker 容器、gVisor 与 Firecracker MicroVM 在冷启动耗时与内核隔离强度上的取舍",
+   "实现超时强杀与工作区快照清理机制，确保异常脚本不残留僵尸进程与临时文件"
+  ],
+  "prereq": [
+   {
+    "id": "ops.container",
+    "strength": "hard"
+   },
+   {
+    "id": "cs.os-process",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.theory.trust-boundary",
+    "strength": "hard"
+   },
+   {
+    "id": "sec.threat-model",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S4"
+  ],
+  "stack": [
+   {
+    "stack": "MicroVM",
+    "landing": "Firecracker / E2B"
+   },
+   {
+    "stack": "容器隔离",
+    "landing": "Docker + gVisor / Kata"
+   },
+   {
+    "stack": "轻量",
+    "landing": "Pyodide WASM"
+   }
+  ],
+  "sources": [
+   {
+    "title": "Docker 安全最佳实践",
+    "confidence": "exact",
+    "url": "https://docs.docker.com/engine/security/"
+   },
+   {
+    "title": "Firecracker MicroVM 架构",
+    "confidence": "exact",
+    "url": "https://firecracker-microvm.github.io/"
+   }
+  ],
+  "rel": [
+   {
+    "type": "implements",
+    "to": "agent.theory.trust-boundary"
+   },
+   {
+    "type": "part-of",
+    "to": "scene.agent.coding-loop"
+   },
+   {
+    "type": "uses",
+    "to": "ops.container"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 4,
+  "rel_deg": 3,
+  "hub": 2.5
+ },
+ {
+  "id": "agent.state-machine",
+  "name": "Agent 状态机、图编排与断点续跑",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "把确定性业务流转与非确定性 LLM 节点组合成显式状态图（StateGraph），用强类型 State、条件边与检查点保障可控执行。",
+  "why": "生产业务既有必须按顺序执行的硬步骤，又有需要模型动态判断的分支；纯自由循环不可控，硬编码流程又太死板。",
+  "cando": [
+   "为一个多阶段任务画出含状态字段、条件边、重试分支与终止节点的状态机图",
+   "区分何时应使用确定性 Workflow（路由/链式/并行）而非完全自主循环",
+   "实现节点级状态检查点落盘，在进程崩溃或人工审批暂停后从断点精确恢复",
+   "为状态转移加上界步数与非法状态断言，防止图编排出现隐蔽环路"
+  ],
+  "prereq": [
+   {
+    "id": "agent.react.loop",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.memory.short",
+    "strength": "hard"
+   },
+   {
+    "id": "cs.graph",
+    "strength": "soft"
+   },
+   {
+    "id": "be.transaction",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S3"
+  ],
+  "stack": [
+   {
+    "stack": "Python",
+    "landing": "LangGraph StateGraph / PydanticAI"
+   },
+   {
+    "stack": "TypeScript",
+    "landing": "LangGraph.js / XState"
+   }
+  ],
+  "sources": [
+   {
+    "title": "LangGraph Graph API 概念文档",
+    "confidence": "exact",
+    "url": "https://langchain-ai.github.io/langgraph/concepts/low_level/"
+   },
+   {
+    "title": "Anthropic Building Effective Agents",
+    "confidence": "exact",
+    "url": "https://www.anthropic.com/engineering/building-effective-agents"
+   }
+  ],
+  "rel": [
+   {
+    "type": "evolves",
+    "to": "agent.react.loop"
+   },
+   {
+    "type": "alternative",
+    "to": "agent.react.loop"
+   },
+   {
+    "type": "part-of",
+    "to": "scene.agent.assistant"
+   },
+   {
+    "type": "bridges",
+    "to": "arch.saga"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 4,
+  "deg_out": 4,
+  "rel_deg": 5,
+  "hub": 6.5
+ },
+ {
+  "id": "agent.theory.mdp-pomdp",
+  "name": "部分可观测决策过程与探索—利用权衡",
+  "kind": "foundation",
+  "layer": 4,
+  "domain": "ai-agent",
+  "depth": 5,
+  "level": 4,
+  "vol": "stable",
+  "summary": "把智能体与环境的交互抽象为状态、动作、观测与奖励的序贯决策过程，环境状态通常只能通过工具观测局部推断。",
+  "why": "不理解部分可观测性与误差累积，就会误以为模型「一步想对就全对」，忽略观测校验、步数上限与回退机制。",
+  "cando": [
+   "写出一个编程或问答 Agent 的状态空间、动作空间与观测信号定义",
+   "解释多步任务中单步 95% 准确率在 10 步后如何衰减到不足 60%",
+   "区分完全可观测与部分可观测场景下的规划策略差异",
+   "给出一个在探索新工具路径与利用已知成功路径之间做权衡的具体预算规则"
+  ],
+  "prereq": [
+   {
+    "id": "math.prob",
+    "strength": "hard"
+   },
+   {
+    "id": "math.bayes",
+    "strength": "soft"
+   },
+   {
+    "id": "cs.graph",
+    "strength": "soft"
+   }
+  ],
+  "sources": [
+   {
+    "title": "Reinforcement Learning An Introduction 第 3 章 MDP",
+    "confidence": "exact",
+    "url": "http://incompleteideas.net/book/the-book-2nd.html"
+   },
+   {
+    "title": "Planning and Acting in Partially Observable Stochastic Domains",
+    "confidence": "exact",
+    "url": "https://www.sciencedirect.com/science/article/pii/S000437029800023X"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "rel": [],
+  "anchors": [],
+  "stack": [],
+  "layer_name": "理论 / 不变量",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 2,
+  "deg_out": 3,
+  "rel_deg": 1,
+  "hub": 2.5
+ },
+ {
+  "id": "agent.theory.trust-boundary",
+  "name": "指令—数据分离与安全信任边界",
+  "kind": "foundation",
+  "layer": 4,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 5,
+  "vol": "stable",
+  "summary": "在自然语言同通道执行环境下，明确区分受信任的系统指令与不可信的外部数据，任何高危副作用必须由确定性代码守门。",
+  "why": "LLM 本质上把系统提示、用户输入和检索文档拼接在同一 token 流中，仅靠提示词无法形成硬安全边界。",
+  "cando": [
+   "画出一张包含用户、LLM、工具网关与外部网页的信任边界图并标出不可信输入源",
+   "解释为什么数据通道与控制通道混用会导致不可根治的间接提示注入",
+   "列出三类必须由确定性策略引擎而非模型自行审批的高危写操作",
+   "设计最小权限能力令牌以限制工具在单次会话内的影响半径"
+  ],
+  "prereq": [
+   {
+    "id": "math.logic",
+    "strength": "hard"
+   },
+   {
+    "id": "cs.os-process",
+    "strength": "soft"
+   }
+  ],
+  "sources": [
+   {
+    "title": "Saltzer & Schroeder The Protection of Information in Computer Systems",
+    "confidence": "exact",
+    "url": "https://web.mit.edu/Saltzer/www/publications/protection/"
+   },
+   {
+    "title": "Simon Willison Dual LLM Pattern",
+    "confidence": "exact",
+    "url": "https://simonwillison.net/2023/Apr/25/dual-llm-pattern/"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "rel": [],
+  "anchors": [],
+  "stack": [],
+  "layer_name": "理论 / 不变量",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 2,
+  "deg_out": 2,
+  "rel_deg": 2,
+  "hub": 3.0
+ },
+ {
+  "id": "agent.token-budget",
+  "name": "Token 预算分配与上下文工程",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 3,
+  "level": 4,
+  "vol": "fast",
+  "summary": "把有限的上下文窗口划分为系统指令、工具定义、记忆、检索证据、对话历史与输出预留六个配额区并动态治理。",
+  "why": "上下文工程决定 Agent 的信息信噪比；工具输出一次倾倒几万字符日志就会淹没系统规则并触发截断报错。",
+  "cando": [
+   "用 tiktoken 或模型官方 tokenizer 精确统计一次多轮调用各区块的 token 占比",
+   "为工具返回结果实现超长截断、头尾保留与磁盘落盘指针机制",
+   "设计固定上限的上下文预算分配器并确保始终保留系统提示与最近观测",
+   "对比裁剪旧工具输出与整轮删除对多步推理连贯性的影响"
+  ],
+  "prereq": [
+   {
+    "id": "agent.mech.attention-context",
+    "strength": "hard"
+   },
+   {
+    "id": "ml.tokenizer",
+    "strength": "hard"
+   },
+   {
+    "id": "ai.context",
+    "strength": "soft"
+   },
+   {
+    "id": "be.ratelimit",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S0"
+  ],
+  "stack": [
+   {
+    "stack": "OpenAI",
+    "landing": "tiktoken + max_completion_tokens"
+   },
+   {
+    "stack": "通用",
+    "landing": "上下文预算分配器（BudgetedContext）"
+   }
+  ],
+  "sources": [
+   {
+    "title": "OpenAI Tokenizer 文档",
+    "confidence": "exact",
+    "url": "https://platform.openai.com/tokenizer"
+   },
+   {
+    "title": "Anthropic Effective Context Engineering for AI Agents",
+    "confidence": "exact",
+    "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents"
+   }
+  ],
+  "rel": [
+   {
+    "type": "bridges",
+    "to": "arch.capacity"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 3,
+  "deg_out": 4,
+  "rel_deg": 1,
+  "hub": 3.5
+ },
+ {
+  "id": "agent.tool.design",
+  "name": "Agent 工具设计与参数契约",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 3,
+  "level": 4,
+  "vol": "fast",
+  "summary": "把外部能力抽象为高内聚、语义清晰、参数扁平、错误自解释的原子工具，让模型读完描述就能一次填对参数。",
+  "why": "工具设计比提示词更决定 Agent 上限；把 50 个零碎底层 REST 接口原样丢给模型，只会导致选错工具和参数错乱。",
+  "cando": [
+   "为一个业务领域设计 4~6 个职责正交的工具并写出含适用边界与反例的 description",
+   "把深层嵌套参数拍平并用枚举和默认值降低模型填参出错率",
+   "为工具设计对模型友好的错误信息（指出哪个字段错了以及合法范围）而非裸异常栈",
+   "验证合并高频组合操作为单一高层工具后平均调用轮次的下降幅度"
+  ],
+  "prereq": [
+   {
+    "id": "ai.function-calling",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.output.schema-repair",
+    "strength": "hard"
+   },
+   {
+    "id": "be.http",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S1"
+  ],
+  "stack": [
+   {
+    "stack": "OpenAI",
+    "landing": "tools function schema"
+   },
+   {
+    "stack": "Anthropic",
+    "landing": "Tool Use"
+   },
+   {
+    "stack": "Python",
+    "landing": "Pydantic Tool Schema"
+   }
+  ],
+  "sources": [
+   {
+    "title": "OpenAI Function Calling 指南",
+    "confidence": "exact",
+    "url": "https://platform.openai.com/docs/guides/function-calling"
+   },
+   {
+    "title": "Anthropic Writing Tools for Agents",
+    "confidence": "exact",
+    "url": "https://www.anthropic.com/engineering/writing-tools-for-agents"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "rel": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 3,
+  "deg_out": 3,
+  "rel_deg": 0,
+  "hub": 3.0
+ },
+ {
+  "id": "agent.tool.execution",
+  "name": "工具调度、并发控制与幂等重试",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "在运行时负责参数校验、只读工具并发执行、写操作串行与幂等保护、单次超时预算及可观测结果封装。",
+  "why": "模型可能一次并行发出多个 tool_call 或在网络抖动后重复调用写工具，没有调度层保护会直接造成重复扣费或进程挂死。",
+  "cando": [
+   "实现工具执行调度器：只读工具并发跑、带副作用的写工具串行且校验幂等键",
+   "为每个工具配置独立超时与输出字节上限，超时后向模型返回可恢复的错误观测",
+   "对瞬时网络错误实施指数退避重试，同时禁止对 4xx 参数错误盲目重试",
+   "在日志中用 tool_call_id 把模型请求、执行耗时与截断后返回值完整关联"
+  ],
+  "prereq": [
+   {
+    "id": "agent.tool.design",
+    "strength": "hard"
+   },
+   {
+    "id": "be.timeout",
+    "strength": "hard"
+   },
+   {
+    "id": "be.idempotency",
+    "strength": "soft"
+   },
+   {
+    "id": "be.retry",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S1"
+  ],
+  "sources": [
+   {
+    "title": "OpenAI Function Calling 并行工具调用",
+    "confidence": "exact",
+    "url": "https://platform.openai.com/docs/guides/function-calling#parallel-function-calling"
+   }
+  ],
+  "rel": [
+   {
+    "type": "uses",
+    "to": "be.idempotency"
+   },
+   {
+    "type": "uses",
+    "to": "be.timeout"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "stack": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 4,
+  "rel_deg": 2,
+  "hub": 2.0
+ },
+ {
+  "id": "agent.trace.otel",
+  "name": "Agent 全链路追踪与 Span 归因",
+  "kind": "capability",
+  "layer": 2,
+  "domain": "ai-agent",
+  "depth": 3,
+  "level": 4,
+  "vol": "fast",
+  "summary": "按 OpenTelemetry GenAI 语义约定，把一次 Agent 会话拆成父子 Span（LLM 调用、检索、工具、重排、护栏），完整记录耗时与用量。",
+  "why": "多步 Agent 一次失败可能发生在第 4 轮工具参数漂移或第 2 轮检索漏召回，没有结构化 Trace 根本无法定位根因。",
+  "cando": [
+   "为一个多步 Agent 接入父子 Span 追踪，记录每步模型名、输入输出 token、缓存命中、耗时与工具入参出参",
+   "在追踪面板中回放一次失败任务轨迹并精准定位首次偏离预期的步骤",
+   "对 Trace 中记录的提示词与工具返回值做 PII 脱敏与采样率控制，平衡可观测性与存储成本",
+   "将线上高延迟或异常终止的 Trace 一键导出为离线回归评测样本"
+  ],
+  "prereq": [
+   {
+    "id": "ai.obs",
+    "strength": "hard"
+   },
+   {
+    "id": "ops.trace",
+    "strength": "hard"
+   },
+   {
+    "id": "be.logging",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S6"
+  ],
+  "stack": [
+   {
+    "stack": "标准",
+    "landing": "OpenTelemetry GenAI Semantic Conventions"
+   },
+   {
+    "stack": "平台",
+    "landing": "Langfuse / Phoenix / LangSmith"
+   }
+  ],
+  "sources": [
+   {
+    "title": "OpenTelemetry GenAI Semantic Conventions",
+    "confidence": "exact",
+    "url": "https://opentelemetry.io/docs/specs/semconv/gen-ai/"
+   },
+   {
+    "title": "Langfuse 文档",
+    "confidence": "exact",
+    "url": "https://langfuse.com/docs"
+   }
+  ],
+  "rel": [
+   {
+    "type": "evolves",
+    "to": "ai.obs"
+   },
+   {
+    "type": "part-of",
+    "to": "scene.agent.assistant"
+   },
+   {
+    "type": "uses",
+    "to": "ops.trace"
+   },
+   {
+    "type": "diagnoses",
+    "to": "agent.react.loop"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "layer_name": "功能 / 操作",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 1,
+  "deg_out": 3,
+  "rel_deg": 4,
+  "hub": 3.0
+ },
+ {
   "id": "ai.agent",
   "name": "智能体循环与终止条件",
   "kind": "capability",
@@ -27,6 +2395,13 @@
   "anchors": [
    "A2:S7"
   ],
+  "sources": [
+   {
+    "title": "ReAct 论文",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2210.03629"
+   }
+  ],
   "rel": [
    {
     "type": "uses",
@@ -39,14 +2414,13 @@
   ],
   "status": "draft",
   "aliases": [],
-  "sources": [],
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "AI 应用工程",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
-  "rel_deg": 2,
-  "hub": 1.0
+  "rel_deg": 3,
+  "hub": 2.5
  },
  {
   "id": "ai.cache",
@@ -90,8 +2464,8 @@
   "domain_name": "AI 应用工程",
   "deg_in": 1,
   "deg_out": 2,
-  "rel_deg": 1,
-  "hub": 1.5
+  "rel_deg": 2,
+  "hub": 2.0
  },
  {
   "id": "ai.context",
@@ -121,17 +2495,23 @@
   "anchors": [
    "A1:S6"
   ],
+  "sources": [
+   {
+    "title": "OpenAI Tokenizer 与上下文长度说明",
+    "confidence": "exact",
+    "url": "https://platform.openai.com/docs/guides/text"
+   }
+  ],
   "status": "draft",
   "aliases": [],
   "rel": [],
-  "sources": [],
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "AI 应用工程",
-  "deg_in": 1,
+  "deg_in": 2,
   "deg_out": 2,
   "rel_deg": 1,
-  "hub": 1.5
+  "hub": 2.5
  },
  {
   "id": "ai.cost",
@@ -181,10 +2561,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "AI 应用工程",
-  "deg_in": 1,
+  "deg_in": 2,
   "deg_out": 2,
   "rel_deg": 3,
-  "hub": 2.5
+  "hub": 3.5
  },
  {
   "id": "ai.eval",
@@ -214,17 +2594,23 @@
   "anchors": [
    "A2:S5"
   ],
+  "sources": [
+   {
+    "title": "OpenAI Evals 指南",
+    "confidence": "exact",
+    "url": "https://platform.openai.com/docs/guides/evals"
+   }
+  ],
   "status": "draft",
   "aliases": [],
   "rel": [],
-  "sources": [],
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "AI 应用工程",
-  "deg_in": 3,
+  "deg_in": 4,
   "deg_out": 2,
-  "rel_deg": 0,
-  "hub": 3.0
+  "rel_deg": 1,
+  "hub": 4.5
  },
  {
   "id": "ai.eval.judge",
@@ -261,10 +2647,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "AI 应用工程",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
   "rel_deg": 0,
-  "hub": 0.0
+  "hub": 1.0
  },
  {
   "id": "ai.eval.metric",
@@ -415,17 +2801,23 @@
   "anchors": [
    "A1:S6"
   ],
+  "sources": [
+   {
+    "title": "OpenAI Function Calling 文档",
+    "confidence": "exact",
+    "url": "https://platform.openai.com/docs/guides/function-calling"
+   }
+  ],
   "status": "draft",
   "aliases": [],
   "rel": [],
-  "sources": [],
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "AI 应用工程",
-  "deg_in": 2,
+  "deg_in": 3,
   "deg_out": 2,
   "rel_deg": 3,
-  "hub": 3.5
+  "hub": 4.5
  },
  {
   "id": "ai.guardrail",
@@ -473,10 +2865,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "AI 应用工程",
-  "deg_in": 2,
+  "deg_in": 3,
   "deg_out": 2,
-  "rel_deg": 1,
-  "hub": 2.5
+  "rel_deg": 2,
+  "hub": 4.0
  },
  {
   "id": "ai.guardrail.pii",
@@ -607,10 +2999,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "AI 应用工程",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 3,
   "rel_deg": 2,
-  "hub": 1.0
+  "hub": 2.0
  },
  {
   "id": "ai.llm.api",
@@ -673,8 +3065,8 @@
   "domain_name": "AI 应用工程",
   "deg_in": 7,
   "deg_out": 1,
-  "rel_deg": 4,
-  "hub": 9.0
+  "rel_deg": 5,
+  "hub": 9.5
  },
  {
   "id": "ai.mcp",
@@ -722,10 +3114,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "AI 应用工程",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 1,
-  "rel_deg": 3,
-  "hub": 1.5
+  "rel_deg": 4,
+  "hub": 3.0
  },
  {
   "id": "ai.obs",
@@ -755,6 +3147,13 @@
   "anchors": [
    "A1:S9"
   ],
+  "sources": [
+   {
+    "title": "OpenTelemetry GenAI 观测约定",
+    "confidence": "exact",
+    "url": "https://opentelemetry.io/docs/specs/semconv/gen-ai/"
+   }
+  ],
   "rel": [
    {
     "type": "part-of",
@@ -771,14 +3170,13 @@
   ],
   "status": "draft",
   "aliases": [],
-  "sources": [],
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "AI 应用工程",
-  "deg_in": 1,
+  "deg_in": 2,
   "deg_out": 2,
-  "rel_deg": 3,
-  "hub": 2.5
+  "rel_deg": 4,
+  "hub": 4.0
  },
  {
   "id": "ai.prompt",
@@ -872,10 +3270,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "AI 应用工程",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
   "rel_deg": 0,
-  "hub": 0.0
+  "hub": 1.0
  },
  {
   "id": "ai.prompt.structure",
@@ -908,10 +3306,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "AI 应用工程",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 1,
   "rel_deg": 0,
-  "hub": 0.0
+  "hub": 1.0
  },
  {
   "id": "ai.rag",
@@ -973,8 +3371,8 @@
   "domain_name": "AI 应用工程",
   "deg_in": 2,
   "deg_out": 1,
-  "rel_deg": 6,
-  "hub": 5.0
+  "rel_deg": 8,
+  "hub": 6.0
  },
  {
   "id": "ai.rag.chunking",
@@ -1000,6 +3398,13 @@
   "anchors": [
    "A2:S2"
   ],
+  "sources": [
+   {
+    "title": "Anthropic Contextual Retrieval",
+    "confidence": "exact",
+    "url": "https://www.anthropic.com/news/contextual-retrieval"
+   }
+  ],
   "rel": [
    {
     "type": "part-of",
@@ -1008,14 +3413,13 @@
   ],
   "status": "draft",
   "aliases": [],
-  "sources": [],
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "AI 应用工程",
-  "deg_in": 1,
+  "deg_in": 2,
   "deg_out": 1,
   "rel_deg": 1,
-  "hub": 1.5
+  "hub": 2.5
  },
  {
   "id": "ai.rag.citation",
@@ -1171,17 +3575,23 @@
   "anchors": [
    "A2:S3"
   ],
+  "sources": [
+   {
+    "title": "Passage Re-ranking with BERT",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/1901.04085"
+   }
+  ],
   "status": "draft",
   "aliases": [],
   "rel": [],
-  "sources": [],
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "AI 应用工程",
-  "deg_in": 1,
+  "deg_in": 2,
   "deg_out": 1,
   "rel_deg": 0,
-  "hub": 1.0
+  "hub": 2.0
  },
  {
   "id": "ai.rag.retrieval",
@@ -1211,6 +3621,13 @@
   "anchors": [
    "A2:S3"
   ],
+  "sources": [
+   {
+    "title": "Elastic Hybrid Search 文档",
+    "confidence": "exact",
+    "url": "https://www.elastic.co/guide/en/elasticsearch/reference/current/rrf.html"
+   }
+  ],
   "rel": [
    {
     "type": "part-of",
@@ -1223,7 +3640,6 @@
   ],
   "status": "draft",
   "aliases": [],
-  "sources": [],
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "AI 应用工程",
@@ -1385,10 +3801,10 @@
   "aliases": [],
   "layer_name": "功能 / 操作",
   "domain_name": "AI 应用工程",
-  "deg_in": 2,
+  "deg_in": 3,
   "deg_out": 2,
-  "rel_deg": 2,
-  "hub": 3.0
+  "rel_deg": 3,
+  "hub": 4.5
  },
  {
   "id": "ai.vision",
@@ -1480,10 +3896,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "架构与系统",
-  "deg_in": 1,
+  "deg_in": 2,
   "deg_out": 2,
   "rel_deg": 0,
-  "hub": 1.0
+  "hub": 2.0
  },
  {
   "id": "arch.boundary",
@@ -1533,8 +3949,8 @@
   "domain_name": "架构与系统",
   "deg_in": 3,
   "deg_out": 2,
-  "rel_deg": 1,
-  "hub": 3.5
+  "rel_deg": 2,
+  "hub": 4.0
  },
  {
   "id": "arch.cache-arch",
@@ -1670,8 +4086,8 @@
   "domain_name": "架构与系统",
   "deg_in": 2,
   "deg_out": 1,
-  "rel_deg": 3,
-  "hub": 3.5
+  "rel_deg": 4,
+  "hub": 4.0
  },
  {
   "id": "arch.cost",
@@ -1788,10 +4204,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "架构与系统",
-  "deg_in": 1,
+  "deg_in": 2,
   "deg_out": 2,
   "rel_deg": 0,
-  "hub": 1.0
+  "hub": 2.0
  },
  {
   "id": "arch.evolution",
@@ -1873,10 +4289,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "架构与系统",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
-  "rel_deg": 1,
-  "hub": 0.5
+  "rel_deg": 2,
+  "hub": 2.0
  },
  {
   "id": "arch.ha",
@@ -2238,8 +4654,8 @@
   "domain_name": "架构与系统",
   "deg_in": 2,
   "deg_out": 2,
-  "rel_deg": 1,
-  "hub": 2.5
+  "rel_deg": 2,
+  "hub": 3.0
  },
  {
   "id": "arch.scale",
@@ -2357,10 +4773,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "服务端开发",
-  "deg_in": 5,
+  "deg_in": 6,
   "deg_out": 2,
   "rel_deg": 2,
-  "hub": 6.0
+  "hub": 7.0
  },
  {
   "id": "be.authn",
@@ -2451,10 +4867,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "服务端开发",
-  "deg_in": 1,
+  "deg_in": 3,
   "deg_out": 2,
   "rel_deg": 2,
-  "hub": 2.0
+  "hub": 4.0
  },
  {
   "id": "be.concurrency",
@@ -2668,10 +5084,10 @@
   "aliases": [],
   "layer_name": "功能 / 操作",
   "domain_name": "服务端开发",
-  "deg_in": 14,
+  "deg_in": 16,
   "deg_out": 1,
   "rel_deg": 2,
-  "hub": 15.0
+  "hub": 17.0
  },
  {
   "id": "be.idempotency",
@@ -2713,10 +5129,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "服务端开发",
-  "deg_in": 1,
+  "deg_in": 2,
   "deg_out": 2,
-  "rel_deg": 2,
-  "hub": 2.0
+  "rel_deg": 3,
+  "hub": 3.5
  },
  {
   "id": "be.idgen",
@@ -2830,10 +5246,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "服务端开发",
-  "deg_in": 8,
+  "deg_in": 9,
   "deg_out": 1,
   "rel_deg": 4,
-  "hub": 10.0
+  "hub": 11.0
  },
  {
   "id": "be.msg",
@@ -2989,10 +5405,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "服务端开发",
-  "deg_in": 1,
+  "deg_in": 2,
   "deg_out": 2,
   "rel_deg": 2,
-  "hub": 2.0
+  "hub": 3.0
  },
  {
   "id": "be.retry",
@@ -3004,7 +5420,7 @@
   "level": 3,
   "vol": "stable",
   "summary": "只对可重试错误重试，指数退避加随机抖动，设最大次数与总预算。",
-  "why": "无脑重试会把一次故障放大成雪崩。",
+  "why": "下游抖动时无脑同步重试会瞬间放大流量，把局部超时演变成全站级联雪崩。",
   "cando": [
    "为一次下游调用设置重试策略",
    "说明重试与幂等的配套关系"
@@ -3022,17 +5438,23 @@
   "anchors": [
    "A1:S4"
   ],
+  "sources": [
+   {
+    "title": "AWS Builders Library Timeouts Retries and Backoff with Jitter",
+    "confidence": "exact",
+    "url": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/"
+   }
+  ],
   "status": "draft",
   "aliases": [],
   "rel": [],
-  "sources": [],
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "服务端开发",
-  "deg_in": 2,
+  "deg_in": 3,
   "deg_out": 2,
   "rel_deg": 1,
-  "hub": 2.5
+  "hub": 3.5
  },
  {
   "id": "be.rpc",
@@ -3156,10 +5578,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "服务端开发",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
-  "rel_deg": 1,
-  "hub": 0.5
+  "rel_deg": 2,
+  "hub": 2.0
  },
  {
   "id": "be.transaction",
@@ -3197,10 +5619,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "服务端开发",
-  "deg_in": 3,
+  "deg_in": 4,
   "deg_out": 1,
   "rel_deg": 1,
-  "hub": 3.5
+  "hub": 4.5
  },
  {
   "id": "be.upload-sign",
@@ -3291,10 +5713,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "服务端开发",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
   "rel_deg": 2,
-  "hub": 1.0
+  "hub": 2.0
  },
  {
   "id": "be.version",
@@ -3652,10 +6074,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "工程素养",
-  "deg_in": 6,
+  "deg_in": 7,
   "deg_out": 1,
-  "rel_deg": 0,
-  "hub": 6.0
+  "rel_deg": 1,
+  "hub": 7.5
  },
  {
   "id": "craft.incident",
@@ -3921,10 +6343,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "工程素养",
-  "deg_in": 4,
+  "deg_in": 6,
   "deg_out": 1,
   "rel_deg": 2,
-  "hub": 5.0
+  "hub": 7.0
  },
  {
   "id": "craft.unit-test",
@@ -3969,8 +6391,8 @@
   "domain_name": "工程素养",
   "deg_in": 1,
   "deg_out": 2,
-  "rel_deg": 0,
-  "hub": 1.0
+  "rel_deg": 1,
+  "hub": 1.5
  },
  {
   "id": "cs.array",
@@ -4562,10 +6984,10 @@
   "stack": [],
   "layer_name": "理论 / 不变量",
   "domain_name": "计算基础",
-  "deg_in": 0,
+  "deg_in": 2,
   "deg_out": 2,
   "rel_deg": 0,
-  "hub": 0.0
+  "hub": 2.0
  },
  {
   "id": "cs.greedy",
@@ -4646,10 +7068,10 @@
   "stack": [],
   "layer_name": "理论 / 不变量",
   "domain_name": "计算基础",
-  "deg_in": 3,
+  "deg_in": 4,
   "deg_out": 2,
   "rel_deg": 3,
-  "hub": 4.5
+  "hub": 5.5
  },
  {
   "id": "cs.heap",
@@ -5115,10 +7537,10 @@
   "stack": [],
   "layer_name": "理论 / 不变量",
   "domain_name": "计算基础",
-  "deg_in": 6,
+  "deg_in": 8,
   "deg_out": 1,
   "rel_deg": 1,
-  "hub": 6.5
+  "hub": 8.5
  },
  {
   "id": "cs.recursion",
@@ -5382,10 +7804,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "数据与存储",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
   "rel_deg": 1,
-  "hub": 0.5
+  "hub": 1.5
  },
  {
   "id": "db.backup",
@@ -5685,10 +8107,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "数据与存储",
-  "deg_in": 2,
+  "deg_in": 3,
   "deg_out": 2,
   "rel_deg": 0,
-  "hub": 2.0
+  "hub": 3.0
  },
  {
   "id": "db.migration",
@@ -5953,10 +8375,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "数据与存储",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
   "rel_deg": 2,
-  "hub": 1.0
+  "hub": 2.0
  },
  {
   "id": "db.quality",
@@ -6054,10 +8476,10 @@
   "aliases": [],
   "layer_name": "功能 / 操作",
   "domain_name": "数据与存储",
-  "deg_in": 2,
+  "deg_in": 3,
   "deg_out": 2,
-  "rel_deg": 4,
-  "hub": 4.0
+  "rel_deg": 5,
+  "hub": 5.5
  },
  {
   "id": "db.replica",
@@ -6135,10 +8557,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "数据与存储",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
-  "rel_deg": 3,
-  "hub": 1.5
+  "rel_deg": 4,
+  "hub": 3.0
  },
  {
   "id": "db.sharding",
@@ -6381,10 +8803,10 @@
   "aliases": [],
   "layer_name": "功能 / 操作",
   "domain_name": "数据与存储",
-  "deg_in": 3,
+  "deg_in": 5,
   "deg_out": 2,
-  "rel_deg": 3,
-  "hub": 4.5
+  "rel_deg": 5,
+  "hub": 7.5
  },
  {
   "id": "db.warehouse",
@@ -7572,10 +9994,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "端上开发",
-  "deg_in": 0,
+  "deg_in": 2,
   "deg_out": 2,
-  "rel_deg": 1,
-  "hub": 0.5
+  "rel_deg": 2,
+  "hub": 3.0
  },
  {
   "id": "math.abtest",
@@ -7660,10 +10082,10 @@
   "stack": [],
   "layer_name": "理论 / 不变量",
   "domain_name": "数学基础",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
   "rel_deg": 0,
-  "hub": 0.0
+  "hub": 1.0
  },
  {
   "id": "math.calculus",
@@ -7772,9 +10194,9 @@
   ],
   "sources": [
    {
-    "title": "普林斯顿微积分读本 第 2 章",
-    "confidence": "inferred",
-    "url": "https://www.amazon.com/dp/0691177311"
+    "title": "MIT OCW Single Variable Calculus",
+    "confidence": "exact",
+    "url": "https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/"
    }
   ],
   "status": "draft",
@@ -7812,9 +10234,9 @@
   ],
   "sources": [
    {
-    "title": "图论导引 第 1 章",
-    "confidence": "inferred",
-    "url": "https://www.pearson.com/"
+    "title": "Diestel Graph Theory",
+    "confidence": "exact",
+    "url": "https://diestel-graph-theory.com/"
    }
   ],
   "status": "draft",
@@ -7948,10 +10370,10 @@
   "stack": [],
   "layer_name": "理论 / 不变量",
   "domain_name": "数学基础",
-  "deg_in": 8,
+  "deg_in": 9,
   "deg_out": 1,
   "rel_deg": 0,
-  "hub": 8.0
+  "hub": 9.0
  },
  {
   "id": "math.logic",
@@ -7988,10 +10410,10 @@
   "stack": [],
   "layer_name": "理论 / 不变量",
   "domain_name": "数学基础",
-  "deg_in": 5,
+  "deg_in": 7,
   "deg_out": 1,
   "rel_deg": 0,
-  "hub": 5.0
+  "hub": 7.0
  },
  {
   "id": "math.numeric",
@@ -8037,10 +10459,10 @@
   "stack": [],
   "layer_name": "理论 / 不变量",
   "domain_name": "数学基础",
-  "deg_in": 1,
+  "deg_in": 2,
   "deg_out": 2,
   "rel_deg": 2,
-  "hub": 2.0
+  "hub": 3.0
  },
  {
   "id": "math.optim",
@@ -8121,10 +10543,10 @@
   "stack": [],
   "layer_name": "理论 / 不变量",
   "domain_name": "数学基础",
-  "deg_in": 6,
+  "deg_in": 7,
   "deg_out": 1,
   "rel_deg": 0,
-  "hub": 6.0
+  "hub": 7.0
  },
  {
   "id": "math.sampling",
@@ -8149,9 +10571,9 @@
   ],
   "sources": [
    {
-    "title": "统计推断 第 7 章 抽样分布",
-    "confidence": "inferred",
-    "url": "https://www.pearson.com/"
+    "title": "OpenStax Introductory Statistics 抽样与偏差",
+    "confidence": "exact",
+    "url": "https://openstax.org/books/introductory-statistics-2e/pages/1-2-data-sampling-and-variation-in-data-and-sampling"
    }
   ],
   "status": "draft",
@@ -8286,10 +10708,10 @@
   "stack": [],
   "layer_name": "机制 / 原理",
   "domain_name": "模型与算法",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
   "rel_deg": 0,
-  "hub": 0.0
+  "hub": 1.0
  },
  {
   "id": "ml.attention",
@@ -8330,10 +10752,10 @@
   "stack": [],
   "layer_name": "机制 / 原理",
   "domain_name": "模型与算法",
-  "deg_in": 1,
+  "deg_in": 2,
   "deg_out": 2,
   "rel_deg": 1,
-  "hub": 1.5
+  "hub": 2.5
  },
  {
   "id": "ml.classic",
@@ -8459,9 +10881,14 @@
   ],
   "sources": [
    {
-    "title": "Labeling best practices",
-    "confidence": "inferred",
-    "url": "https://www.lightly.ai/"
+    "title": "Snorkel Rapid Training Data Creation",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/1711.10160"
+   },
+   {
+    "title": "Google ML Data Preparation Guide",
+    "confidence": "exact",
+    "url": "https://developers.google.com/machine-learning/data-prep"
    }
   ],
   "status": "draft",
@@ -8515,10 +10942,10 @@
   "stack": [],
   "layer_name": "机制 / 原理",
   "domain_name": "模型与算法",
-  "deg_in": 1,
+  "deg_in": 3,
   "deg_out": 2,
   "rel_deg": 0,
-  "hub": 1.0
+  "hub": 3.0
  },
  {
   "id": "ml.diffusion",
@@ -8657,10 +11084,10 @@
   "stack": [],
   "layer_name": "机制 / 原理",
   "domain_name": "模型与算法",
-  "deg_in": 6,
+  "deg_in": 7,
   "deg_out": 2,
   "rel_deg": 2,
-  "hub": 7.0
+  "hub": 8.0
  },
  {
   "id": "ml.gpu",
@@ -8706,10 +11133,10 @@
   "stack": [],
   "layer_name": "理论 / 不变量",
   "domain_name": "模型与算法",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
-  "rel_deg": 3,
-  "hub": 1.5
+  "rel_deg": 4,
+  "hub": 3.0
  },
  {
   "id": "ml.hallucination",
@@ -8807,10 +11234,10 @@
   "stack": [],
   "layer_name": "机制 / 原理",
   "domain_name": "模型与算法",
-  "deg_in": 1,
+  "deg_in": 2,
   "deg_out": 2,
   "rel_deg": 7,
-  "hub": 4.5
+  "hub": 5.5
  },
  {
   "id": "ml.kv-cache",
@@ -8860,10 +11287,10 @@
   "stack": [],
   "layer_name": "机制 / 原理",
   "domain_name": "模型与算法",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
   "rel_deg": 3,
-  "hub": 1.5
+  "hub": 2.5
  },
  {
   "id": "ml.long-context",
@@ -8904,10 +11331,10 @@
   "stack": [],
   "layer_name": "机制 / 原理",
   "domain_name": "模型与算法",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
-  "rel_deg": 1,
-  "hub": 0.5
+  "rel_deg": 2,
+  "hub": 2.0
  },
  {
   "id": "ml.lora",
@@ -9289,10 +11716,10 @@
   "stack": [],
   "layer_name": "机制 / 原理",
   "domain_name": "模型与算法",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
   "rel_deg": 5,
-  "hub": 2.5
+  "hub": 3.5
  },
  {
   "id": "ml.rnn",
@@ -9377,10 +11804,10 @@
   "stack": [],
   "layer_name": "机制 / 原理",
   "domain_name": "模型与算法",
-  "deg_in": 3,
+  "deg_in": 4,
   "deg_out": 2,
   "rel_deg": 3,
-  "hub": 4.5
+  "hub": 5.5
  },
  {
   "id": "ml.tokenizer",
@@ -9421,10 +11848,10 @@
   "stack": [],
   "layer_name": "机制 / 原理",
   "domain_name": "模型与算法",
-  "deg_in": 3,
+  "deg_in": 4,
   "deg_out": 2,
   "rel_deg": 1,
-  "hub": 3.5
+  "hub": 4.5
  },
  {
   "id": "ml.transformer",
@@ -9474,10 +11901,10 @@
   "stack": [],
   "layer_name": "机制 / 原理",
   "domain_name": "模型与算法",
-  "deg_in": 8,
+  "deg_in": 9,
   "deg_out": 2,
   "rel_deg": 3,
-  "hub": 9.5
+  "hub": 10.5
  },
  {
   "id": "ops.alert",
@@ -9737,10 +12164,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "交付与运维",
-  "deg_in": 2,
+  "deg_in": 4,
   "deg_out": 2,
-  "rel_deg": 4,
-  "hub": 4.0
+  "rel_deg": 5,
+  "hub": 6.5
  },
  {
   "id": "ops.cost",
@@ -10050,10 +12477,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "交付与运维",
-  "deg_in": 4,
+  "deg_in": 5,
   "deg_out": 2,
   "rel_deg": 5,
-  "hub": 6.5
+  "hub": 7.5
  },
  {
   "id": "ops.release.mp",
@@ -10372,10 +12799,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "交付与运维",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
-  "rel_deg": 4,
-  "hub": 2.0
+  "rel_deg": 5,
+  "hub": 3.5
  },
  {
   "id": "p.acceptance",
@@ -10931,6 +13358,133 @@
   "hub": 7.0
  },
  {
+  "id": "scene.agent.assistant",
+  "name": "生产级任务型 Agent 交付闭环",
+  "kind": "capability",
+  "layer": 1,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 5,
+  "vol": "fast",
+  "summary": "意图路由→知识库与记忆加载→状态机编排与 MCP 工具调用→高危操作人工审批→全链路追踪、护栏拦截与灰度发布。",
+  "why": "从 Demo 玩具到生产级 Agent 之间隔着可靠性、安全性与成本三座大山，必须按端到端交付闭环逐项验收。",
+  "cando": [
+   "端到端跑通一条含知识库检索、MCP 工具调用与高危动作人工审批的完整用户任务",
+   "在 50 条轨迹评测集上验收任务成功率、越权拦截率、P95 延迟与单任务成本均达标",
+   "模拟上游模型超时、工具报错与间接提示注入三种故障，确认系统按预期降级与拦截",
+   "输出包含模型路由策略、Trace 看板、告警阈值与一键回滚开关的上线验收清单"
+  ],
+  "prereq": [
+   {
+    "id": "agent.state-machine",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.mcp.governance",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.rag.pipeline",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.hitl",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.guardrail.defense",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.router.cascade",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S3",
+   "A4:S7"
+  ],
+  "sources": [
+   {
+    "title": "Anthropic Building Effective Agents",
+    "confidence": "exact",
+    "url": "https://www.anthropic.com/engineering/building-effective-agents"
+   },
+   {
+    "title": "OpenAI A Practical Guide to Building Agents",
+    "confidence": "exact",
+    "url": "https://cdn.openai.com/business-guides-and-resources/a-practical-guide-to-building-agents.pdf"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "rel": [],
+  "stack": [],
+  "layer_name": "场景 / 组装",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 0,
+  "deg_out": 6,
+  "rel_deg": 7,
+  "hub": 3.5
+ },
+ {
+  "id": "scene.agent.coding-loop",
+  "name": "自主编程 Agent 端到端闭环",
+  "kind": "capability",
+  "layer": 1,
+  "domain": "ai-agent",
+  "depth": 4,
+  "level": 4,
+  "vol": "fast",
+  "summary": "需求理解→仓库检索→制定修改计划→沙箱内局部编辑→运行测试与 Lint 自修→生成可审查 Diff 与回归报告。",
+  "why": "编程 Agent 是验证工具契约、上下文压缩、沙箱隔离与轨迹评测的黄金试金石，每一环掉链子都会直接暴露在测试结果里。",
+  "cando": [
+   "在独立沙箱与 Git worktree 中让 Agent 端到端修复一个带复现单测的真实 Bug",
+   "验证测试失败时 Agent 能读取报错日志自动迭代修复并在超过步数上限时干净退出",
+   "审查最终 git diff 确保无越界修改、无遗留临时文件且全量单测通过",
+   "记录整次任务的轮次、总 token、缓存命中率与耗时并找出最大优化空间"
+  ],
+  "prereq": [
+   {
+    "id": "agent.coding.harness",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.context.compaction",
+    "strength": "hard"
+   },
+   {
+    "id": "agent.eval.trajectory",
+    "strength": "soft"
+   },
+   {
+    "id": "agent.guardrail.defense",
+    "strength": "soft"
+   }
+  ],
+  "anchors": [
+   "A4:S4",
+   "A4:S6"
+  ],
+  "sources": [
+   {
+    "title": "SWE-bench Can Language Models Resolve Real-World GitHub Issues",
+    "confidence": "exact",
+    "url": "https://arxiv.org/abs/2310.06770"
+   }
+  ],
+  "status": "draft",
+  "aliases": [],
+  "rel": [],
+  "stack": [],
+  "layer_name": "场景 / 组装",
+  "domain_name": "AI Agent 与 LLM 工程",
+  "deg_in": 0,
+  "deg_out": 4,
+  "rel_deg": 4,
+  "hub": 2.0
+ },
+ {
   "id": "scene.arch.split",
   "name": "订单模块拆分闭环",
   "kind": "capability",
@@ -11305,8 +13859,8 @@
   "domain_name": "AI 应用工程",
   "deg_in": 0,
   "deg_out": 4,
-  "rel_deg": 2,
-  "hub": 1.0
+  "rel_deg": 3,
+  "hub": 1.5
  },
  {
   "id": "sec.audit",
@@ -11346,8 +13900,8 @@
   "domain_name": "安全与合规",
   "deg_in": 1,
   "deg_out": 1,
-  "rel_deg": 1,
-  "hub": 1.5
+  "rel_deg": 2,
+  "hub": 2.0
  },
  {
   "id": "sec.cn-regulation",
@@ -11670,8 +14224,8 @@
   "domain_name": "安全与合规",
   "deg_in": 3,
   "deg_out": 3,
-  "rel_deg": 2,
-  "hub": 4.0
+  "rel_deg": 3,
+  "hub": 4.5
  },
  {
   "id": "sec.oidc",
@@ -11756,10 +14310,10 @@
   "stack": [],
   "layer_name": "机制 / 原理",
   "domain_name": "安全与合规",
-  "deg_in": 3,
+  "deg_in": 4,
   "deg_out": 1,
   "rel_deg": 4,
-  "hub": 5.0
+  "hub": 6.0
  },
  {
   "id": "sec.password",
@@ -12080,10 +14634,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "安全与合规",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 2,
   "rel_deg": 0,
-  "hub": 0.0
+  "hub": 1.0
  },
  {
   "id": "sec.threat-model",
@@ -12122,10 +14676,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "安全与合规",
-  "deg_in": 0,
+  "deg_in": 1,
   "deg_out": 1,
   "rel_deg": 0,
-  "hub": 0.0
+  "hub": 1.0
  },
  {
   "id": "sec.xss",
@@ -12529,10 +15083,10 @@
   "stack": [],
   "layer_name": "功能 / 操作",
   "domain_name": "交互与视觉",
-  "deg_in": 4,
+  "deg_in": 5,
   "deg_out": 2,
-  "rel_deg": 0,
-  "hub": 4.0
+  "rel_deg": 1,
+  "hub": 5.5
  },
  {
   "id": "ui.type",

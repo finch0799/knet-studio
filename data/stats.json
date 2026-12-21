@@ -1,21 +1,22 @@
 {
- "nodes": 280,
- "prereq_edges": 472,
- "rel_edges": 164,
- "hard": 245,
- "soft": 227,
- "anchors": 3,
+ "nodes": 316,
+ "prereq_edges": 594,
+ "rel_edges": 220,
+ "hard": 317,
+ "soft": 277,
+ "anchors": 4,
  "by_layer": {
-  "3": 42,
-  "2": 187,
-  "4": 43,
-  "1": 8
+  "4": 45,
+  "3": 47,
+  "2": 214,
+  "1": 10
  },
  "by_kind": {
-  "foundation": 85,
-  "capability": 195
+  "foundation": 92,
+  "capability": 224
  },
  "by_domain": {
+  "ai-agent": 36,
   "ai-app": 33,
   "ai-core": 26,
   "arch": 22,
@@ -31,19 +32,19 @@
   "security": 19
  },
  "by_vol": {
-  "slow": 79,
-  "fast": 38,
-  "stable": 163
+  "stable": 165,
+  "slow": 85,
+  "fast": 66
  },
  "by_status": {
-  "draft": 280
+  "draft": 316
  },
- "anchored_nodes": 254,
- "anchored_share": 0.907,
+ "anchored_nodes": 304,
+ "anchored_share": 0.962,
  "components": 1,
- "largest_component": 280,
- "avg_prereq": 1.69,
- "longest_chain": 14,
+ "largest_component": 316,
+ "avg_prereq": 1.88,
+ "longest_chain": 17,
  "roots": [
   "cs.binary",
   "cs.complexity",
@@ -52,6 +53,13 @@
   "sec.cn-regulation"
  ],
  "offchain": [
+  "agent.mech.attention-context",
+  "agent.mech.embedding-space",
+  "agent.mech.kv-prefix-cache",
+  "agent.mech.quant-gguf",
+  "agent.mech.tool-grounding",
+  "agent.theory.mdp-pomdp",
+  "agent.theory.trust-boundary",
   "cs.array",
   "cs.binary",
   "cs.binary-search",

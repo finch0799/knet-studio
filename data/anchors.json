@@ -405,5 +405,98 @@
   "non_goals": [
    "不追求一次拆完；不引入服务网格；不重写业务逻辑"
   ]
+ },
+ {
+  "id": "A4",
+  "name": "从零构建生产级 AI Agent（自主工具调用与任务自动化）",
+  "steps": [
+   {
+    "code": "S0",
+    "label": "目标与上下文架构",
+    "nodes": [
+     "agent.context.compaction",
+     "agent.prompt.fewshot-cot",
+     "agent.prompt.system-contract",
+     "agent.token-budget"
+    ]
+   },
+   {
+    "code": "S1",
+    "label": "工具协议与结构化交互",
+    "nodes": [
+     "agent.mcp.governance",
+     "agent.mcp.server",
+     "agent.output.schema-repair",
+     "agent.tool.design",
+     "agent.tool.execution"
+    ]
+   },
+   {
+    "code": "S2",
+    "label": "RAG 与记忆工程",
+    "nodes": [
+     "agent.context.compaction",
+     "agent.memory.long",
+     "agent.memory.short",
+     "agent.rag.hybrid-index",
+     "agent.rag.pipeline",
+     "agent.rag.rerank-filter"
+    ]
+   },
+   {
+    "code": "S3",
+    "label": "单 Agent 循环与编排",
+    "nodes": [
+     "agent.hitl",
+     "agent.planning",
+     "agent.react.loop",
+     "agent.state-machine",
+     "scene.agent.assistant"
+    ]
+   },
+   {
+    "code": "S4",
+    "label": "多 Agent 协作与沙箱执行",
+    "nodes": [
+     "agent.coding.harness",
+     "agent.multi.handoff",
+     "agent.multi.orchestration",
+     "agent.sandbox",
+     "scene.agent.coding-loop"
+    ]
+   },
+   {
+    "code": "S5",
+    "label": "推理路由与本地部署",
+    "nodes": [
+     "agent.local.serving",
+     "agent.router.cascade"
+    ]
+   },
+   {
+    "code": "S6",
+    "label": "轨迹评测与可观测",
+    "nodes": [
+     "agent.eval.trajectory",
+     "agent.trace.otel",
+     "scene.agent.coding-loop"
+    ]
+   },
+   {
+    "code": "S7",
+    "label": "安全防护与生产运维",
+    "nodes": [
+     "agent.guardrail.defense",
+     "agent.hitl",
+     "agent.mcp.governance",
+     "scene.agent.assistant"
+    ]
+   }
+  ],
+  "story": "用户用自然语言下达多步任务，Agent 自主规划、检索知识、调用 MCP 工具并在沙箱中验证结果，全程可观测、可审批、可回滚",
+  "done": "在 50 道多步任务轨迹评测集上成功率 ≥ 85%、越权拦截率 100%、单任务平均成本 < 0.15 元；支持高危操作人工审批中断与断点续跑",
+  "non_goals": [
+   "不自训基础大模型；不开放无沙箱的宿主机 root 执行；不做开放互联网无限制自主浏览"
+  ]
  }
 ]

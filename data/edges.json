@@ -1,6 +1,566 @@
 {
  "prereq": [
   {
+   "topicId": "agent.coding.harness",
+   "prerequisiteId": "agent.react.loop",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.coding.harness",
+   "prerequisiteId": "agent.sandbox",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.coding.harness",
+   "prerequisiteId": "craft.git",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.coding.harness",
+   "prerequisiteId": "craft.test",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.context.compaction",
+   "prerequisiteId": "agent.mech.attention-context",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.context.compaction",
+   "prerequisiteId": "agent.memory.short",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.context.compaction",
+   "prerequisiteId": "agent.token-budget",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.eval.trajectory",
+   "prerequisiteId": "agent.trace.otel",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.eval.trajectory",
+   "prerequisiteId": "ai.eval",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.eval.trajectory",
+   "prerequisiteId": "ai.eval.judge",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.eval.trajectory",
+   "prerequisiteId": "craft.test",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.guardrail.defense",
+   "prerequisiteId": "agent.theory.trust-boundary",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.guardrail.defense",
+   "prerequisiteId": "ai.guardrail",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.guardrail.defense",
+   "prerequisiteId": "ai.prompt.injection",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.guardrail.defense",
+   "prerequisiteId": "sec.owasp",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.hitl",
+   "prerequisiteId": "agent.state-machine",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.hitl",
+   "prerequisiteId": "fe.web.stream",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.hitl",
+   "prerequisiteId": "ui.state",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.local.serving",
+   "prerequisiteId": "agent.mech.quant-gguf",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.local.serving",
+   "prerequisiteId": "ml.inference",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.local.serving",
+   "prerequisiteId": "ops.container",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.local.serving",
+   "prerequisiteId": "ops.monitor",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.mcp.governance",
+   "prerequisiteId": "agent.mcp.server",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.mcp.governance",
+   "prerequisiteId": "be.authz",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.mcp.governance",
+   "prerequisiteId": "sec.supply-chain",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.mcp.server",
+   "prerequisiteId": "agent.tool.design",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.mcp.server",
+   "prerequisiteId": "ai.mcp",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.mcp.server",
+   "prerequisiteId": "be.http",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.mcp.server",
+   "prerequisiteId": "fe.web.stream",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.mech.attention-context",
+   "prerequisiteId": "ml.attention",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.mech.attention-context",
+   "prerequisiteId": "ml.long-context",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.mech.attention-context",
+   "prerequisiteId": "ml.transformer",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.mech.embedding-space",
+   "prerequisiteId": "math.linear",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.mech.embedding-space",
+   "prerequisiteId": "ml.embedding",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.mech.kv-prefix-cache",
+   "prerequisiteId": "cs.hash-table",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.mech.kv-prefix-cache",
+   "prerequisiteId": "ml.kv-cache",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.mech.quant-gguf",
+   "prerequisiteId": "math.numeric",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.mech.quant-gguf",
+   "prerequisiteId": "ml.gpu",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.mech.quant-gguf",
+   "prerequisiteId": "ml.quantization",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.mech.tool-grounding",
+   "prerequisiteId": "ml.alignment",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.mech.tool-grounding",
+   "prerequisiteId": "ml.decoding",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.mech.tool-grounding",
+   "prerequisiteId": "ml.sft",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.memory.long",
+   "prerequisiteId": "agent.mech.embedding-space",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.memory.long",
+   "prerequisiteId": "agent.memory.short",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.memory.long",
+   "prerequisiteId": "db.privacy",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.memory.long",
+   "prerequisiteId": "db.vector",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.memory.short",
+   "prerequisiteId": "agent.token-budget",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.memory.short",
+   "prerequisiteId": "db.kv",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.memory.short",
+   "prerequisiteId": "db.redis",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.multi.handoff",
+   "prerequisiteId": "agent.context.compaction",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.multi.handoff",
+   "prerequisiteId": "agent.state-machine",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.multi.handoff",
+   "prerequisiteId": "arch.api-contract",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.multi.orchestration",
+   "prerequisiteId": "agent.multi.handoff",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.multi.orchestration",
+   "prerequisiteId": "agent.planning",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.multi.orchestration",
+   "prerequisiteId": "arch.event-driven",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.multi.orchestration",
+   "prerequisiteId": "be.async",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.output.schema-repair",
+   "prerequisiteId": "ai.structured-output",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.output.schema-repair",
+   "prerequisiteId": "be.validation",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.output.schema-repair",
+   "prerequisiteId": "ml.decoding",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.planning",
+   "prerequisiteId": "agent.react.loop",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.planning",
+   "prerequisiteId": "agent.state-machine",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.planning",
+   "prerequisiteId": "agent.theory.mdp-pomdp",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.prompt.fewshot-cot",
+   "prerequisiteId": "agent.mech.tool-grounding",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.prompt.fewshot-cot",
+   "prerequisiteId": "agent.prompt.system-contract",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.prompt.system-contract",
+   "prerequisiteId": "agent.token-budget",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.prompt.system-contract",
+   "prerequisiteId": "ai.prompt.structure",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.prompt.system-contract",
+   "prerequisiteId": "math.logic",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.rag.hybrid-index",
+   "prerequisiteId": "agent.mech.embedding-space",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.rag.hybrid-index",
+   "prerequisiteId": "db.ann",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.rag.hybrid-index",
+   "prerequisiteId": "db.search",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.rag.hybrid-index",
+   "prerequisiteId": "db.vector",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.rag.pipeline",
+   "prerequisiteId": "agent.rag.rerank-filter",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.rag.pipeline",
+   "prerequisiteId": "agent.tool.design",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.rag.pipeline",
+   "prerequisiteId": "ai.rag.chunking",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.rag.rerank-filter",
+   "prerequisiteId": "agent.rag.hybrid-index",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.rag.rerank-filter",
+   "prerequisiteId": "ai.rag.rerank",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.rag.rerank-filter",
+   "prerequisiteId": "be.authz",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.react.loop",
+   "prerequisiteId": "agent.prompt.fewshot-cot",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.react.loop",
+   "prerequisiteId": "agent.theory.mdp-pomdp",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.react.loop",
+   "prerequisiteId": "agent.tool.execution",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.react.loop",
+   "prerequisiteId": "ai.agent",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.router.cascade",
+   "prerequisiteId": "agent.mech.kv-prefix-cache",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.router.cascade",
+   "prerequisiteId": "ai.cost",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.router.cascade",
+   "prerequisiteId": "ai.latency",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.router.cascade",
+   "prerequisiteId": "arch.gateway",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.sandbox",
+   "prerequisiteId": "agent.theory.trust-boundary",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.sandbox",
+   "prerequisiteId": "cs.os-process",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.sandbox",
+   "prerequisiteId": "ops.container",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.sandbox",
+   "prerequisiteId": "sec.threat-model",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.state-machine",
+   "prerequisiteId": "agent.memory.short",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.state-machine",
+   "prerequisiteId": "agent.react.loop",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.state-machine",
+   "prerequisiteId": "be.transaction",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.state-machine",
+   "prerequisiteId": "cs.graph",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.theory.mdp-pomdp",
+   "prerequisiteId": "cs.graph",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.theory.mdp-pomdp",
+   "prerequisiteId": "math.bayes",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.theory.mdp-pomdp",
+   "prerequisiteId": "math.prob",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.theory.trust-boundary",
+   "prerequisiteId": "cs.os-process",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.theory.trust-boundary",
+   "prerequisiteId": "math.logic",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.token-budget",
+   "prerequisiteId": "agent.mech.attention-context",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.token-budget",
+   "prerequisiteId": "ai.context",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.token-budget",
+   "prerequisiteId": "be.ratelimit",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.token-budget",
+   "prerequisiteId": "ml.tokenizer",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.tool.design",
+   "prerequisiteId": "agent.output.schema-repair",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.tool.design",
+   "prerequisiteId": "ai.function-calling",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.tool.design",
+   "prerequisiteId": "be.http",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.tool.execution",
+   "prerequisiteId": "agent.tool.design",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.tool.execution",
+   "prerequisiteId": "be.idempotency",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.tool.execution",
+   "prerequisiteId": "be.retry",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.tool.execution",
+   "prerequisiteId": "be.timeout",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.trace.otel",
+   "prerequisiteId": "ai.obs",
+   "strength": "hard"
+  },
+  {
+   "topicId": "agent.trace.otel",
+   "prerequisiteId": "be.logging",
+   "strength": "soft"
+  },
+  {
+   "topicId": "agent.trace.otel",
+   "prerequisiteId": "ops.trace",
+   "strength": "hard"
+  },
+  {
    "topicId": "ai.agent",
    "prerequisiteId": "ai.context",
    "strength": "soft"
@@ -2006,6 +2566,56 @@
    "strength": "hard"
   },
   {
+   "topicId": "scene.agent.assistant",
+   "prerequisiteId": "agent.guardrail.defense",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.agent.assistant",
+   "prerequisiteId": "agent.hitl",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.agent.assistant",
+   "prerequisiteId": "agent.mcp.governance",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.agent.assistant",
+   "prerequisiteId": "agent.rag.pipeline",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.agent.assistant",
+   "prerequisiteId": "agent.router.cascade",
+   "strength": "soft"
+  },
+  {
+   "topicId": "scene.agent.assistant",
+   "prerequisiteId": "agent.state-machine",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.agent.coding-loop",
+   "prerequisiteId": "agent.coding.harness",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.agent.coding-loop",
+   "prerequisiteId": "agent.context.compaction",
+   "strength": "hard"
+  },
+  {
+   "topicId": "scene.agent.coding-loop",
+   "prerequisiteId": "agent.eval.trajectory",
+   "strength": "soft"
+  },
+  {
+   "topicId": "scene.agent.coding-loop",
+   "prerequisiteId": "agent.guardrail.defense",
+   "strength": "soft"
+  },
+  {
    "topicId": "scene.arch.split",
    "prerequisiteId": "arch.api-contract",
    "strength": "hard"
@@ -2362,6 +2972,342 @@
   }
  ],
  "rel": [
+  {
+   "from": "agent.coding.harness",
+   "to": "craft.git",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "agent.coding.harness",
+   "to": "craft.unit-test",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "agent.coding.harness",
+   "to": "scene.agent.coding-loop",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "agent.context.compaction",
+   "to": "ml.long-context",
+   "type": "alternative",
+   "symmetric": true
+  },
+  {
+   "from": "agent.context.compaction",
+   "to": "scene.agent.coding-loop",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "agent.eval.trajectory",
+   "to": "agent.planning",
+   "type": "diagnoses",
+   "symmetric": false
+  },
+  {
+   "from": "agent.eval.trajectory",
+   "to": "agent.rag.pipeline",
+   "type": "diagnoses",
+   "symmetric": false
+  },
+  {
+   "from": "agent.eval.trajectory",
+   "to": "ai.eval",
+   "type": "evolves",
+   "symmetric": false
+  },
+  {
+   "from": "agent.guardrail.defense",
+   "to": "agent.theory.trust-boundary",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "agent.guardrail.defense",
+   "to": "ai.guardrail",
+   "type": "evolves",
+   "symmetric": false
+  },
+  {
+   "from": "agent.guardrail.defense",
+   "to": "scene.agent.assistant",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "agent.hitl",
+   "to": "scene.agent.assistant",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "agent.hitl",
+   "to": "ui.state",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "agent.local.serving",
+   "to": "agent.mech.quant-gguf",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "agent.local.serving",
+   "to": "ai.llm.api",
+   "type": "alternative",
+   "symmetric": true
+  },
+  {
+   "from": "agent.local.serving",
+   "to": "ml.gpu",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "agent.mcp.governance",
+   "to": "scene.agent.assistant",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "agent.mcp.governance",
+   "to": "sec.audit",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "agent.mcp.governance",
+   "to": "sec.oauth2",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "agent.mcp.server",
+   "to": "ai.mcp",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "agent.mcp.server",
+   "to": "fe.web.stream",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "agent.mech.kv-prefix-cache",
+   "to": "ai.cache",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "agent.memory.long",
+   "to": "agent.memory.short",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "agent.memory.long",
+   "to": "ai.rag",
+   "type": "alternative",
+   "symmetric": true
+  },
+  {
+   "from": "agent.memory.long",
+   "to": "db.vector",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "agent.memory.short",
+   "to": "db.redis",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "agent.multi.handoff",
+   "to": "arch.boundary",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "agent.multi.orchestration",
+   "to": "agent.react.loop",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "agent.multi.orchestration",
+   "to": "agent.state-machine",
+   "type": "evolves",
+   "symmetric": false
+  },
+  {
+   "from": "agent.output.schema-repair",
+   "to": "ai.structured-output",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "agent.rag.hybrid-index",
+   "to": "agent.mech.embedding-space",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "agent.rag.hybrid-index",
+   "to": "db.search",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "agent.rag.hybrid-index",
+   "to": "db.vector",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "agent.rag.pipeline",
+   "to": "ai.rag",
+   "type": "evolves",
+   "symmetric": false
+  },
+  {
+   "from": "agent.rag.pipeline",
+   "to": "scene.agent.assistant",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "agent.rag.pipeline",
+   "to": "scene.rag.qa",
+   "type": "contrast",
+   "symmetric": true
+  },
+  {
+   "from": "agent.react.loop",
+   "to": "agent.state-machine",
+   "type": "alternative",
+   "symmetric": true
+  },
+  {
+   "from": "agent.react.loop",
+   "to": "agent.theory.mdp-pomdp",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "agent.react.loop",
+   "to": "ai.agent",
+   "type": "evolves",
+   "symmetric": false
+  },
+  {
+   "from": "agent.react.loop",
+   "to": "scene.agent.coding-loop",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "agent.router.cascade",
+   "to": "agent.mech.kv-prefix-cache",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "agent.router.cascade",
+   "to": "arch.gateway",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "agent.router.cascade",
+   "to": "scene.agent.assistant",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "agent.sandbox",
+   "to": "agent.theory.trust-boundary",
+   "type": "implements",
+   "symmetric": false
+  },
+  {
+   "from": "agent.sandbox",
+   "to": "ops.container",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "agent.sandbox",
+   "to": "scene.agent.coding-loop",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "agent.state-machine",
+   "to": "agent.react.loop",
+   "type": "evolves",
+   "symmetric": false
+  },
+  {
+   "from": "agent.state-machine",
+   "to": "arch.saga",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "agent.state-machine",
+   "to": "scene.agent.assistant",
+   "type": "part-of",
+   "symmetric": false
+  },
+  {
+   "from": "agent.token-budget",
+   "to": "arch.capacity",
+   "type": "bridges",
+   "symmetric": true
+  },
+  {
+   "from": "agent.tool.execution",
+   "to": "be.idempotency",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "agent.tool.execution",
+   "to": "be.timeout",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "agent.trace.otel",
+   "to": "agent.react.loop",
+   "type": "diagnoses",
+   "symmetric": false
+  },
+  {
+   "from": "agent.trace.otel",
+   "to": "ai.obs",
+   "type": "evolves",
+   "symmetric": false
+  },
+  {
+   "from": "agent.trace.otel",
+   "to": "ops.trace",
+   "type": "uses",
+   "symmetric": false
+  },
+  {
+   "from": "agent.trace.otel",
+   "to": "scene.agent.assistant",
+   "type": "part-of",
+   "symmetric": false
+  },
   {
    "from": "ai.agent",
    "to": "ai.function-calling",

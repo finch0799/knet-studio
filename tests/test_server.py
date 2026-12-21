@@ -175,10 +175,12 @@ class ServerLifecycleTest(unittest.TestCase):
 
     # ------------------------------------------------------------------ 01
     def test_01_health_config_and_graph(self):
+        stats_file = json.loads((ROOT / "data" / "stats.json").read_text(encoding="utf-8"))
         status, _, health = self.http("GET", "/api/health")
         self.assertEqual(status, 200)
         self.assertTrue(health["ok"])
-        self.assertEqual(health["base_nodes"], 280)
+        self.assertEqual(health["base_nodes"], stats_file["nodes"])
+        self.assertGreaterEqual(health["base_nodes"], 316)
         self.assertEqual(health["provider"], "demo")
         self.assertIn("model", health)
 
@@ -217,10 +219,10 @@ class ServerLifecycleTest(unittest.TestCase):
 
         status, _, graph = self.http("GET", "/api/graph")
         self.assertEqual(status, 200)
-        self.assertEqual(len(graph["nodes"]), 280)
-        self.assertEqual(len(graph["prereq"]), 472)
-        self.assertEqual(len(graph["rel"]), 164)
-        self.assertEqual(len(graph["anchors"]), 3)
+        self.assertEqual(len(graph["nodes"]), stats_file["nodes"])
+        self.assertEqual(len(graph["prereq"]), stats_file["prereq_edges"])
+        self.assertEqual(len(graph["rel"]), stats_file["rel_edges"])
+        self.assertEqual(len(graph["anchors"]), stats_file["anchors"])
         self.assertTrue(all(node["_origin"] == "base" for node in graph["nodes"]))
         assert_dag(self, graph)
 
@@ -251,12 +253,12 @@ class ServerLifecycleTest(unittest.TestCase):
         self.assertTrue(done["added_nodes"], "应生成新节点")
         self.assertIsInstance(done["validation_warnings"], list)
         self.assertTrue(done["graph"]["goal"]["steps"])
-        self.assertGreaterEqual(len(done["graph"]["nodes"]), 280)
+        self.assertGreaterEqual(len(done["graph"]["nodes"]), 316)
 
         for node in done["added_nodes"]:
             self.assertRegex(node["id"], ID_PATTERN)
             self.assertIn(node["domain"], {
-                "product", "design", "frontend", "backend", "data", "ai-app", "ai-core",
+                "product", "design", "frontend", "backend", "data", "ai-app", "ai-core", "ai-agent",
                 "arch", "ops", "security", "cs", "math", "craft",
             })
             self.assertIn(node["layer"], (1, 2, 3, 4))
@@ -274,7 +276,7 @@ class ServerLifecycleTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(goal_graph["goal"]["id"], goal_id)
         self.assertTrue(goal_graph["anchors"][0]["id"] == goal_id)
-        self.assertEqual(len(goal_graph["anchors"]), 4)
+        self.assertEqual(len(goal_graph["anchors"]), 5)
         node_ids = {node["id"] for node in goal_graph["nodes"]}
         for node in done["added_nodes"]:
             self.assertIn(node["id"], node_ids)
@@ -586,12 +588,13 @@ class ServerLifecycleTest(unittest.TestCase):
 
     # ------------------------------------------------------------------ 08
     def test_08_global_scope_workspace(self):
+        stats_file = json.loads((ROOT / "data" / "stats.json").read_text(encoding="utf-8"))
         node_id = "be.http"
         status, _, graph = self.http("GET", "/api/goals/__global__/graph")
         self.assertEqual(status, 200)
         self.assertEqual(graph["goal"]["id"], "__global__")
         self.assertEqual(graph["goal"]["title"], "全库知识网")
-        self.assertEqual(len(graph["nodes"]), 280)
+        self.assertEqual(len(graph["nodes"]), stats_file["nodes"])
         self.assertIn(node_id, {node["id"] for node in graph["nodes"]})
 
         status, _, state = self.http("GET", f"/api/goals/__global__/nodes/{node_id}/state")
@@ -621,7 +624,7 @@ class ServerLifecycleTest(unittest.TestCase):
         self.assertEqual(progress["progress"]["goal_id"], "__global__")
         self.assertEqual(progress["progress"]["status"], "learning")
         self.assertGreaterEqual(progress["stats"]["learning_count"], 1)
-        self.assertEqual(progress["stats"]["node_count"], 280)
+        self.assertEqual(progress["stats"]["node_count"], stats_file["nodes"])
 
         status, _, appended = self.http("POST", f"/api/goals/__global__/nodes/{node_id}/note/append", {
             "snippet_md": "全库摘录：这个节点值得纳入目标。",
@@ -1591,6 +1594,24 @@ class ServerLifecycleTest(unittest.TestCase):
 
         # 清理全局状态以免影响其他测试
         self.http("PUT", "/api/goals/__global__/nodes/be.http/progress", {"status": "unstarted"})
+
+    # ------------------------------------------------------------------ 29
+    def test_29_ai_agent_example_route_goal_generation(self):
+        events = self.sse("/api/goals/generate", {
+            "title": "从零做出自己的 AI Agent",
+            "prompt": "搭建一个能自主检索知识库、调用 MCP 工具并在沙箱执行验证的 AI Agent，掌握 ReAct 循环、记忆、人工审批、轨迹评测与越权防护。",
+            "user_background": "会 Python 和基础 HTTP 接口，想系统掌握 AI Agent 与 LLM 应用工程。",
+            "depth": "standard",
+            "reuse_base": True,
+        })
+        done = self.done_of(events)
+        goal_graph = done["graph"]
+        self.assertTrue(done["reused_ids"], "AI Agent 示例路线应复用基座节点")
+        by_id = {n["id"]: n for n in goal_graph["nodes"]}
+        reused_domains = {by_id[nid]["domain"] for nid in done["reused_ids"] if nid in by_id}
+        self.assertIn("ai-agent", reused_domains, f"应复用 ai-agent 新域节点，实际复用域：{reused_domains}")
+        self.assertTrue(goal_graph["stats"].get("recommended_next_node_id"))
+        assert_dag(self, goal_graph)
 
 
 def engine_catalog() -> list[dict]:
