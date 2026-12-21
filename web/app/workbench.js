@@ -458,6 +458,7 @@ export class Workbench {
             <div class="sub">${realGoal ? "可以随时接着问，不会丢上下文" : "公共知识库 · 直接说你想学什么即可"}</div>
           </div>
           ${hasMessages ? `<button type="button" class="btn sm ghost" id="wb-clear-chat" title="清空当前对话记录"${this.chatStreaming ? " disabled" : ""}>清空对话</button>` : ""}
+          <button type="button" class="btn sm ghost wb-mobile-close" data-wb-collapse title="收起助手面板">收起</button>
         </div>
         ${this._demoNoticeHtml() ? `<div class="wb-demo-bar">${this._demoNoticeHtml()}</div>` : ""}
         ${realGoal ? `<div class="wb-mission-wrap">${this._missionHtml()}</div>` : ""}
@@ -509,6 +510,10 @@ export class Workbench {
       button.addEventListener("click", () => this._sendWorkspace(button.dataset.welcomeQ));
     });
     panel.querySelector("#wb-clear-chat")?.addEventListener("click", () => this._clearGoalChat());
+    panel.querySelector("[data-wb-collapse]")?.addEventListener("click", () => {
+      if (typeof this.opts.onClose === "function") this.opts.onClose();
+      else this.setCollapsed(true);
+    });
     panel.querySelector("#wb-goal-send")?.addEventListener("click", () => this._sendWorkspaceFromInput());
     panel.querySelector("#wb-goal-stop")?.addEventListener("click", () => this._stopStreaming());
     panel.querySelector("#wb-think-select")?.addEventListener("change", event => this._changeThinkingMode(event.target.value));
@@ -528,6 +533,10 @@ export class Workbench {
     const panel = this.container.querySelector("#wb-chat");
     if (!panel) return;
     panel.querySelector("#wb-clear-chat")?.addEventListener("click", () => this._clearGoalChat());
+    panel.querySelector("[data-wb-collapse]")?.addEventListener("click", () => {
+      if (typeof this.opts.onClose === "function") this.opts.onClose();
+      else this.setCollapsed(true);
+    });
     panel.querySelector("#wb-goal-send")?.addEventListener("click", () => {
       const input = panel.querySelector("#wb-goal-input");
       const message = input ? input.value.trim() : "";
@@ -694,7 +703,10 @@ export class Workbench {
         if (!text) return;
         try {
           const res = await api.appendNote(this._scopeId(), this.node.id, text);
-          if (res && res.note) this.note = res.note;
+          if (res && res.note) {
+            this.note = res.note;
+            if (this.activeTab === "note") this._renderNote();
+          }
           if (typeof this.opts.onFlags === "function") this.opts.onFlags(this.node.id, { _has_note: true });
           if (typeof this.opts.notify === "function") this.opts.notify(`已存入「${this.node.name}」笔记`, "success");
         } catch (error) {
@@ -1069,6 +1081,7 @@ export class Workbench {
               </div>
             </div>
             <button class="node-icon-btn" data-back-global title="返回目标全局">✕</button>
+            <button type="button" class="btn sm ghost wb-mobile-close" data-wb-collapse title="收起助手面板">收起</button>
           </div>
           <div class="status-pills" id="wb-status-pills">
             ${Object.entries(STATUS_META).map(([key, value]) => `<button class="status-pill ${key === status ? "active" : ""}" data-status="${key}" style="--pill-color:${value.color}">${value.short}</button>`).join("")}
@@ -1105,6 +1118,10 @@ export class Workbench {
     });
     root.querySelector("#node-more-menu")?.addEventListener("click", event => event.stopPropagation());
     root.querySelector("[data-back-global]")?.addEventListener("click", () => this.setNode(null, this.graph));
+    root.querySelector("[data-wb-collapse]")?.addEventListener("click", () => {
+      if (typeof this.opts.onClose === "function") this.opts.onClose();
+      else this.setCollapsed(true);
+    });
     root.querySelector("[data-focus-root]")?.addEventListener("click", () => {
       closeNodeMenu();
       if (typeof this.opts.onFocusRoot === "function") this.opts.onFocusRoot(this.node);
@@ -1803,7 +1820,12 @@ export class Workbench {
     pop.querySelector("[data-sel-note]")?.addEventListener("click", async () => {
       if (!this.nodeId) { this._removeSelectionPopup(); return; }
       try {
-        await api.appendNote(this._scopeId(), this.nodeId, text);
+        const res = await api.appendNote(this._scopeId(), this.nodeId, text);
+        if (res && res.note) {
+          this.note = res.note;
+          if (this.activeTab === "note") this._renderNote();
+        }
+        if (typeof this.opts.onFlags === "function") this.opts.onFlags(this.nodeId, { _has_note: true });
         if (typeof this.opts.notify === "function") this.opts.notify("已摘录选中内容到笔记", "success");
       } catch (error) {
         if (typeof this.opts.notify === "function") this.opts.notify(error.message, "error");
@@ -2244,6 +2266,12 @@ export class Workbench {
     editor?.addEventListener("input", () => {
       this.note.content_md = editor.value;
       this._scheduleNoteSave();
+    });
+    editor?.addEventListener("keydown", event => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        this._saveNoteNow();
+      }
     });
     editor?.addEventListener("blur", () => this._saveNoteNow());
     panel.querySelector("#wb-note-tags")?.addEventListener("input", event => {

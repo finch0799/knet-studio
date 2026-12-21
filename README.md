@@ -36,12 +36,28 @@
 
 ## 快速开始
 
-```bash
-python tools/knet.py validate    # 只校验，打印错误与统计
-python tools/knet.py build       # 校验 + 生成 data/*.json、web/graph.html、docs/04
+### 方式一：运行交互式学习应用（推荐开发者）
+
+```powershell
+# Windows 一键启动（自动查找 Python 3.10+）
+.\start_app.ps1 -OpenBrowser
+
+# 或跨平台直接运行
+python server/app.py --host 127.0.0.1 --port 8765
 ```
 
-然后用浏览器打开 `web/graph.html`（无需服务器、无外部依赖）。
+浏览器打开 `http://127.0.0.1:8765` 即可使用学习路径、知识地图、进度追踪、学习笔记与 AI 提问。
+
+### 方式二：校验、编译数据与自动化测试
+
+```bash
+python tools/knet.py validate                      # 只校验源文件，打印错误与统计
+python tools/knet.py check                         # 校验源文件并核对 data/*.json、web/graph.html 同步
+python tools/knet.py build                         # 校验 + 生成 data/*.json、web/graph.html、docs/04
+python -m unittest discover -s tests -v            # 运行数据完整性与后端全量回归测试
+```
+
+如需单独查看零依赖静态图谱，可直接用浏览器打开 `web/graph.html`（无需服务器、无外部依赖）。
 
 > 任选一个 Python 3.10+ 解释器执行即可；DSH 环境里也可以直接用它的 runtime Python。
 
@@ -132,18 +148,19 @@ source=Idempotency-Key 规范|https://datatracker.ietf.org/doc/draft-ietf-httpap
 
 | 规则 | 错误码 |
 |---|---|
+| 同一节点块字段重复定义拦截 | P11 |
 | id 唯一、语义 ID 正则 | E01 / E02 |
-| kind / layer / domain / vol 枚举合法且相互匹配 | E03 / E04 |
-| 必填字段非空、`cando` 存在 | E05 / E20 |
+| kind / layer / domain / vol 枚举合法、`depth`/`level` 范围 `1..5` 且层级与 kind 匹配 | E03 / E04 |
+| 必填字段非空、`name` ≥ 2 字、`cando` 存在且每条 ≥ 4 字 | E05 / E20 |
 | 先修边两端存在、无自环、无重复、无层级倒挂 | E06–E09 |
 | **先修图无环**（DFS 三色） | E10 |
 | 每个节点有先修或有 `root` 说明 | E11 |
 | 无孤立节点 | E12 |
-| 关联边类型合法、端点存在 | E13 / E14 |
-| 锚点引用存在；每个阶段有节点 | E16 / E17 |
-| L3/L4 必须有 source | E19 |
+| 关联边类型合法、端点存在、无自环、无对称重复 | E13–E15 |
+| 锚点唯一、阶段编号合法且 ≥ 3 阶段、引用存在、每阶段有节点 | E16 / E17 |
+| L3/L4 必须有 source；`cando`/`anchors`/`aliases` 去重；source URL 仅允许 `http(s)://`；stack 字段完整 | E19 / E21–E23 |
 
-本仓当前：**VALIDATION PASSED**（0 error）。
+本仓当前：**VALIDATION PASSED**（0 error，0 warning）且 `knet.py check` 产物完全同步。
 
 ---
 
@@ -187,9 +204,10 @@ source=Idempotency-Key 规范|https://datatracker.ietf.org/doc/draft-ietf-httpap
 
 ## 已知限制
 
-- 全部节点 `status: draft`，未做逐条外部核验（RFC/论文类除外）。
+- 全部基座节点 `status: draft`，未做逐条外部核验（RFC/论文类除外）。
 - L2 能力节点大多没有 `sources`（只对 L3/L4 强制）。
 - 分类与软硬判定带有个人视角，需要你抽查校准。
-- 未做题库、学习进度、移动端适配、i18n。
+- 纯静态图谱 `web/graph.html` 不含学习进度与练习功能；学习进度、笔记、自测题与目标规划请在交互式应用（`server/app.py` 或桌面版）中使用。
+- 尚未做多语言（i18n）；移动端可浏览清单与提问面板，但图谱画布仍推荐桌面端体验。
 
 决策与下一步见 [05-待决策与假设](docs/05-待决策与假设.md)。

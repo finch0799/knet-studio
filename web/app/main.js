@@ -10,6 +10,32 @@ import { Workbench } from "./workbench.js";
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
+function storageGet(key, fallback = null) {
+  try {
+    const val = localStorage.getItem(key);
+    return val == null ? fallback : val;
+  } catch {
+    return fallback;
+  }
+}
+
+function storageSet(key, value) {
+  try {
+    localStorage.setItem(key, String(value));
+  } catch {
+    // 隐私模式或受限环境忽略存储失败
+  }
+}
+
+function storageRemove(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
+}
+
+const savedTreeView = storageGet("knet.treeView");
 const state = {
   goals: [],
   activeGoalId: null,
@@ -21,14 +47,14 @@ const state = {
   view: "tree",
   scope: "goal",
   treeDepthPref: 1,
-  treeView: ["list", "canvas"].includes(localStorage.getItem("knet.treeView"))
-    ? localStorage.getItem("knet.treeView") : "list",
-  theme: localStorage.getItem("knet.theme") || "dark",
+  treeView: ["list", "canvas"].includes(savedTreeView) ? savedTreeView : "list",
+  theme: storageGet("knet.theme", "dark") || "dark",
   newDepth: "standard",
   settingsService: "deepseek",
   demo: true,
   goalStreaming: false,
   goalRefreshTimer: null,
+  searchTimer: null,
   searchResults: [],
   searchIndex: 0,
 };
@@ -281,7 +307,7 @@ async function boot() {
   renderGoalSelect();
   renderAgentStatus();
   if (state.goals.length) {
-    const stored = localStorage.getItem("knet.activeGoal");
+    const stored = storageGet("knet.activeGoal");
     const goal = state.goals.find(item => item.id === stored) || state.goals[state.goals.length - 1];
     try {
       await loadGoal(goal.id);
@@ -334,6 +360,8 @@ function initCanvas() {
 const STATUS_TEXT = { unstarted: "未学", learning: "在学", mastered: "已会", skipped: "跳过" };
 
 function nodeFor(id) {
+  if (!id) return null;
+  if (canvas && canvas.byId && canvas.byId[id]) return canvas.byId[id];
   return (state.graph && state.graph.nodes || []).find(node => node.id === id) || null;
 }
 
@@ -723,7 +751,7 @@ function bindWorkbenchResizer() {
     // 清掉旧版本遗留的内联宽度，避免它覆盖 --wb-w 导致拖拽锁死
     if (panel.style.width) panel.style.width = "";
   };
-  const saved = Number(localStorage.getItem("knet.wbWidth"));
+  const saved = Number(storageGet("knet.wbWidth"));
   if (saved >= 320 && saved <= 760) applyWidth(saved);
   resizer.addEventListener("mousedown", event => {
     if (workbench && workbench.collapsed) return;
@@ -739,7 +767,7 @@ function bindWorkbenchResizer() {
       document.body.classList.remove("wb-resizing");
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
-      if (width >= 320 && width <= 760) localStorage.setItem("knet.wbWidth", String(width));
+      if (width >= 320 && width <= 760) storageSet("knet.wbWidth", String(width));
       if (canvas) canvas.resize();
     };
     window.addEventListener("mousemove", onMove);
@@ -759,10 +787,10 @@ async function loadGoal(goalId) {
   state.selectedNodeId = null;
   state.view = "tree";
   state.scope = "goal";
-  localStorage.setItem("knet.activeGoal", goalId);
+  storageSet("knet.activeGoal", goalId);
   workbench.setGoal(graph.goal, graph);
   workbench.setNode(null, graph);
-  workbench.setCollapsed(false);
+  workbench.setCollapsed(window.innerWidth <= 920);
   updatePanelButton();
   canvas.clearAll();
   canvas.setGraphData(graph, { initial: true, fit: false });
@@ -825,10 +853,10 @@ async function loadBaseGraph(options = {}) {
   state.goal = globalGoal(state.graph);
   state.activeGoalId = null;
   state.selectedNodeId = null;
-  localStorage.removeItem("knet.activeGoal");
+  storageRemove("knet.activeGoal");
   workbench.setGoal(state.goal, state.graph);
   workbench.setNode(null, state.graph);
-  workbench.setCollapsed(false);
+  workbench.setCollapsed(window.innerWidth <= 920);
   updatePanelButton();
   canvas.setGraphData(state.graph, { initial: true, fit: false });
   canvas.setExampleAnchor(exampleAnchorData());
@@ -1072,10 +1100,24 @@ function closeAllPopovers() {
   $("#workspace-btn")?.setAttribute("aria-expanded", "false");
 }
 
-function navigateToNode(id) {
+function navigateToNode(id, options = {}) {
   if (!id || !canvas) return;
-  if (canvas.state.mode === "tree") {
-    canvas.openTree(id, { depth: 2 });
+  state.selectedNodeId = id;
+  const inListMode = state.view === "tree" && state.treeView === "list";
+  if (inListMode) {
+    syncRouteListActive();
+    const card = $(`#route-list [data-route-node="${CSS.escape(id)}"]`);
+    if (card) {
+      card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } else if (options.revealCanvas !== false) {
+      // 目标清单里没有该节点（如跨库搜索的公共知识点）：自动切到图解树展示其依赖脉络
+      state.treeView = "canvas";
+      applyTreeViewMode();
+      canvas.openTree(id, { depth: 3 });
+      scheduleCanvasResize(true);
+    }
+  } else if (canvas.state.mode === "tree") {
+    canvas.openTree(id, { depth: options.depth || 2 });
   } else {
     canvas.selectNode(id, { center: true });
   }
@@ -1361,7 +1403,7 @@ function updateFromCanvas(viewState) {
 function applyTheme(theme) {
   state.theme = theme === "light" ? "light" : "dark";
   document.body.classList.toggle("light", state.theme === "light");
-  localStorage.setItem("knet.theme", state.theme);
+  storageSet("knet.theme", state.theme);
   const button = $("#btn-theme");
   if (button) button.textContent = state.theme === "light" ? "☾ 切换暗色模式" : "☀ 切换亮色模式";
   if (canvas) canvas.setTheme(state.theme === "light");
@@ -1394,6 +1436,20 @@ function bindStage() {
       else if ($(".popover.open") || $("#legend")?.classList.contains("open")) closeAllPopovers();
       else if (workbench && workbench.chatQuickOpen) workbench.closeTransient();
       else if ($("#search-drop")?.style.display === "block") hideSearch();
+      return;
+    }
+    if (event.target.closest("input, textarea, select, [contenteditable]")) return;
+    if ($(".modal-backdrop.open")) return;
+    if (event.altKey && event.key === "1") {
+      event.preventDefault();
+      $("#btn-view-tree")?.click();
+    } else if (event.altKey && event.key === "2") {
+      event.preventDefault();
+      $("#btn-view-graph")?.click();
+    } else if (!event.ctrlKey && !event.metaKey && !event.altKey && !(state.view === "tree" && state.treeView === "list")) {
+      if (event.key === "+" || event.key === "=") { event.preventDefault(); canvas.zoomIn(); }
+      else if (event.key === "-") { event.preventDefault(); canvas.zoomOut(); }
+      else if (event.key === "0") { event.preventDefault(); canvas.fit(); }
     }
   });
 }
@@ -1402,7 +1458,7 @@ function bindTreebar() {
   $$("#tree-view-seg [data-tree-view]").forEach(button => {
     button.addEventListener("click", () => {
       state.treeView = button.dataset.treeView === "canvas" ? "canvas" : "list";
-      localStorage.setItem("knet.treeView", state.treeView);
+      storageSet("knet.treeView", state.treeView);
       applyTreeViewMode();
       if (state.treeView === "canvas") scheduleCanvasResize(true);
     });
@@ -1496,11 +1552,19 @@ function renderRouteList() {
   } else {
     steps = state.goal.steps || [];
     const stats = state.goal.stats || {};
-    subtitle = `已掌握 ${stats.mastered_count || 0}/${stats.node_count || 0} · 共 ${steps.length} 个学习阶段`;
+    const pct = Math.round(stats.progress_pct || 0);
+    subtitle = `已掌握 ${stats.mastered_count || 0}/${stats.node_count || 0}（${pct}%） · 共 ${steps.length} 个学习阶段`;
     state.routeExample = null;
-    if (state.goal.done) {
-      note = `<div class="route-goal-done"><b>学完你能做到：</b>${escapeHtml(state.goal.done)}</div>`;
-    }
+    const nextId = stats.recommended_next_node_id;
+    const nextNode = nextId ? nodesById.get(nextId) : null;
+    note = `<div class="route-progress-bar" aria-label="目标学习进度 ${pct}%"><i style="width:${pct}%"></i></div>`
+      + (state.goal.done ? `<div class="route-goal-done"><b>学完你能做到：</b>${escapeHtml(state.goal.done)}</div>` : "")
+      + (nextNode ? `<button type="button" class="route-next-cta" data-route-node="${escapeHtml(nextNode.id)}">
+          <span class="route-next-badge">推荐下一步</span>
+          <b>${escapeHtml(nextNode.name)}</b>
+          <small>${escapeHtml(nextNode.summary || "点开继续学习")}</small>
+          <span class="route-next-go">开始学习 →</span>
+        </button>` : "");
   }
   const stepList = exampleSteps ? [] : steps.map((step, index) => ({
     code: step.code || `第${index + 1}步`,
@@ -1523,13 +1587,14 @@ function renderRouteList() {
         </div>
         <div class="route-step-nodes">`;
       step.items.forEach(item => {
-        html += `<div class="route-node-card example">
+        html += `<button type="button" class="route-node-card example" data-route-action="use-example">
           <span class="route-node-dot"></span>
           <span class="route-node-main">
             <b>${escapeHtml(item.name)}</b>
             <small>${escapeHtml(item.summary)}</small>
           </span>
-        </div>`;
+          <span class="route-node-state">试试示例 →</span>
+        </button>`;
       });
       html += `</div></section>`;
     });
@@ -1538,10 +1603,16 @@ function renderRouteList() {
     html += `<div class="route-list-empty"><b>还没有可以显示的知识点</b><p>点「＋ 新建目标」生成一条学习路径。</p></div></div>`;
   } else {
     stepList.forEach(step => {
-      html += `<section class="route-step">
+      const stepDone = step.nodes.filter(id => {
+        const st = (nodesById.get(id)?._progress || {}).status;
+        return st === "mastered" || st === "skipped";
+      }).length;
+      const stepComplete = step.nodes.length > 0 && stepDone === step.nodes.length;
+      html += `<section class="route-step${stepComplete ? " complete" : ""}">
         <div class="route-step-head">
           <span class="route-step-no">${escapeHtml(step.code)}</span>
-          <div><h3>${escapeHtml(step.label)}</h3>${step.goal ? `<p>${escapeHtml(step.goal)}</p>` : ""}</div>
+          <div class="route-step-copy"><h3>${escapeHtml(step.label)}</h3>${step.goal ? `<p>${escapeHtml(step.goal)}</p>` : ""}</div>
+          <span class="route-step-count${stepComplete ? " done" : ""}">${stepDone}/${step.nodes.length}${stepComplete ? " ✓" : ""}</span>
         </div>
         <div class="route-step-nodes">`;
       step.nodes.forEach(id => {
@@ -1549,10 +1620,11 @@ function renderRouteList() {
         if (!node) return;
         const status = (node._progress && node._progress.status) || "unstarted";
         const activeClass = state.selectedNodeId === id ? " active" : "";
+        const markers = `${node._origin === "agent" ? '<span class="route-node-mark" title="补充的知识点">✨</span>' : ""}${node._has_note ? '<span class="route-node-mark" title="已有学习笔记">📝</span>' : ""}`;
         html += `<button type="button" class="route-node-card status-${status}${activeClass}" data-route-node="${escapeHtml(id)}">
           <span class="route-node-dot"></span>
           <span class="route-node-main">
-            <b>${escapeHtml(node.name || id)}</b>
+            <b>${escapeHtml(node.name || id)}${markers}</b>
             <small>${escapeHtml(node.summary || "点开查看讲解")}</small>
           </span>
           <span class="route-node-state">${routeStatusText(status)}</span>
@@ -1692,13 +1764,31 @@ function bindSearch() {
   const input = $("#q");
   const drop = $("#search-drop");
   if (!input || !drop) return;
-  input.addEventListener("input", () => renderSearch(input.value));
-  input.addEventListener("focus", () => { if (input.value.trim()) renderSearch(input.value); });
-  input.addEventListener("keydown", event => {
-    if (drop.style.display !== "block" || !state.searchResults.length) {
-      if (event.key === "Escape") hideSearch();
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-controls", "search-drop");
+  input.setAttribute("aria-expanded", "false");
+  drop.setAttribute("role", "listbox");
+  input.addEventListener("input", () => {
+    if (state.searchTimer) clearTimeout(state.searchTimer);
+    const val = input.value;
+    if (!val.trim()) {
+      hideSearch();
       return;
     }
+    state.searchTimer = setTimeout(() => {
+      state.searchTimer = null;
+      renderSearch(val);
+    }, 120);
+  });
+  input.addEventListener("focus", () => { if (input.value.trim()) renderSearch(input.value); });
+  input.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      hideSearch();
+      input.blur();
+      return;
+    }
+    if (drop.style.display !== "block" || !state.searchResults.length) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       state.searchIndex = (state.searchIndex + 1) % state.searchResults.length;
@@ -1710,16 +1800,13 @@ function bindSearch() {
     } else if (event.key === "Enter") {
       event.preventDefault();
       chooseSearch(state.searchResults[state.searchIndex]);
-    } else if (event.key === "Escape") {
-      hideSearch();
-      input.blur();
     }
   });
   document.addEventListener("click", event => {
     if (!event.target.closest(".search-wrap")) hideSearch();
   });
   window.addEventListener("keydown", event => {
-    if (event.key === "/" && document.activeElement !== input && !event.target.closest("input, textarea")) {
+    if (event.key === "/" && document.activeElement !== input && !event.target.closest("input, textarea, select")) {
       event.preventDefault();
       input.focus();
     }
@@ -1728,19 +1815,20 @@ function bindSearch() {
 
 function renderSearch(query) {
   const drop = $("#search-drop");
+  const input = $("#q");
   const value = String(query || "").trim();
   if (!value) { hideSearch(); return; }
   state.searchResults = canvas.search(value, 14);
   state.searchIndex = 0;
   if (!state.searchResults.length) {
-    drop.innerHTML = '<div class="s-empty">无匹配节点</div>';
+    drop.innerHTML = `<div class="s-empty">未找到包含「${escapeHtml(value)}」的知识点，试试换个关键词或在右侧直接提问</div>`;
   } else {
     drop.innerHTML = state.searchResults.map((node, index) => `
-      <div class="s-item ${index === 0 ? "act" : ""}" data-id="${escapeHtml(node.id)}">
+      <div class="s-item ${index === 0 ? "act" : ""}" role="option" aria-selected="${index === 0 ? "true" : "false"}" data-id="${escapeHtml(node.id)}">
         <span class="s-dot" style="background:${DOMAIN_COLOR[node.domain] || "#60a5fa"}"></span>
         <div class="s-main">
-          <div class="s-name">${escapeHtml(node.name)}</div>
-          <div class="s-meta">${escapeHtml(node.domain_name || node.domain)} · 点开查看</div>
+          <div class="s-name">${escapeHtml(node.name)}${node._in_goal ? ' <span class="s-tag">当前目标</span>' : ""}</div>
+          <div class="s-meta">${escapeHtml(node.domain_name || node.domain)} · ${escapeHtml(node.id)}</div>
         </div>
       </div>`).join("");
     drop.querySelectorAll("[data-id]").forEach(element => {
@@ -1751,11 +1839,15 @@ function renderSearch(query) {
     });
   }
   drop.style.display = "block";
+  input?.setAttribute("aria-expanded", "true");
 }
 
 function highlightSearch() {
   $$("#search-drop .s-item").forEach((element, index) => {
-    element.classList.toggle("act", index === state.searchIndex);
+    const active = index === state.searchIndex;
+    element.classList.toggle("act", active);
+    element.setAttribute("aria-selected", active ? "true" : "false");
+    if (active) element.scrollIntoView({ block: "nearest" });
   });
 }
 
@@ -1764,16 +1856,17 @@ function chooseSearch(node) {
   hideSearch();
   const input = $("#q");
   if (input) { input.value = ""; input.blur(); }
-  showEmpty(false);
-  if (canvas.state.mode === "tree") canvas.openTree(node.id, { depth: 3 });
-  else canvas.selectNode(node.id, { center: true });
-  ensureWorkbenchOpen();
-  workbench.setNode(node.id, state.graph);
+  navigateToNode(node.id, { depth: 3 });
 }
 
 function hideSearch() {
+  if (state.searchTimer) {
+    clearTimeout(state.searchTimer);
+    state.searchTimer = null;
+  }
   const drop = $("#search-drop");
   if (drop) drop.style.display = "none";
+  $("#q")?.setAttribute("aria-expanded", "false");
 }
 
 // ===========================================================================
@@ -1783,6 +1876,9 @@ function bindGoalModal() {
   $("#goal-close")?.addEventListener("click", () => { if (!state.goalStreaming) closeGoalModal(); });
   $("#goal-cancel")?.addEventListener("click", () => { if (!state.goalStreaming) closeGoalModal(); });
   $("#goal-submit")?.addEventListener("click", submitGoal);
+  $("#goal-title")?.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); submitGoal(); }
+  });
   $("#goal-modal")?.addEventListener("click", event => {
     if (event.target.id === "goal-modal" && !state.goalStreaming) closeGoalModal();
   });
@@ -1942,12 +2038,18 @@ function bindEditModals() {
     if (event.target.id === "goal-edit-modal") closeGoalEdit();
   });
   $("#goal-edit-save")?.addEventListener("click", saveGoalEdit);
+  $("#edit-goal-title")?.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); saveGoalEdit(); }
+  });
   $("#node-edit-close")?.addEventListener("click", closeNodeEdit);
   $("#node-edit-cancel")?.addEventListener("click", closeNodeEdit);
   $("#node-edit-modal")?.addEventListener("click", event => {
     if (event.target.id === "node-edit-modal") closeNodeEdit();
   });
   $("#node-edit-save")?.addEventListener("click", saveNodeEdit);
+  $("#edit-node-name")?.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); saveNodeEdit(); }
+  });
 }
 
 function openGoalEdit(goal) {
@@ -2006,20 +2108,21 @@ function closeNodeEdit() {
 
 async function saveNodeEdit() {
   if (!editingNode || !state.activeGoalId) return;
+  const targetId = editingNode.id;
   const name = $("#edit-node-name").value.trim();
   if (!name) {
     $("#node-edit-error").textContent = "节点名称不能为空";
     return;
   }
   try {
-    const result = await api.patchGoalNode(state.activeGoalId, editingNode.id, {
+    const result = await api.patchGoalNode(state.activeGoalId, targetId, {
       name,
       summary: $("#edit-node-summary").value.trim(),
       why: $("#edit-node-why").value.trim(),
     });
     closeNodeEdit();
     applyWorkspaceGraph(state.activeGoalId, result.graph, {});
-    workbench.setNode(editingNode.id, result.graph);
+    workbench.setNode(targetId, result.graph);
     notify("节点信息已保存", "success");
   } catch (error) {
     $("#node-edit-error").textContent = error.message;
@@ -2105,6 +2208,9 @@ function bindSettingsModal() {
   $("#cfg-test-save")?.addEventListener("click", testAndSaveSettings);
   $("#cfg-copy-link")?.addEventListener("click", copyServiceLink);
   $("#cfg-clear-key")?.addEventListener("click", clearSavedKey);
+  $("#cfg-api-key")?.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); testAndSaveSettings(); }
+  });
 }
 
 function selectSettingsService(name, options = {}) {
@@ -2357,14 +2463,14 @@ let onboardingIndex = 0;
 
 function maybeShowOnboarding(force = false) {
   if (!force && window.innerWidth < 640) return;
-  if (localStorage.getItem("knet.onboarding.v1")) return;
+  if (storageGet("knet.onboarding.v1")) return;
   if (state.goals && state.goals.length) return; // 已有目标的老用户不打断，可从「更多 → 新手引导」重看
   openOnboarding();
 }
 
 function openOnboarding() {
   onboardingIndex = 0;
-  localStorage.setItem("knet.onboarding.v1", "1");
+  storageSet("knet.onboarding.v1", "1");
   renderOnboarding();
   $("#onboarding-modal")?.classList.add("open");
 }
@@ -2431,13 +2537,13 @@ function bindOnboarding() {
 
 function maybeShowMobileNotice() {
   if (window.innerWidth >= 640) return;
-  if (localStorage.getItem("knet.mobileContinue")) return;
+  if (storageGet("knet.mobileContinue")) return;
   $("#mobile-notice")?.classList.add("open");
 }
 
 function bindMobileNotice() {
   $("#mobile-continue")?.addEventListener("click", () => {
-    localStorage.setItem("knet.mobileContinue", "1");
+    storageSet("knet.mobileContinue", "1");
     $("#mobile-notice")?.classList.remove("open");
     maybeShowOnboarding(true);
   });

@@ -1119,13 +1119,20 @@ function requestDraw() {
 }
 
 function ensureLoop() {
-  if (rafId) return;
+  if (rafId || document.hidden) return;
   lastFrameTime = performance.now();
   rafId = requestAnimationFrame(tick);
 }
 
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && (dirty || animView || simAlpha > 0.008 || (state.mode === "graph" && state.hiNodes))) {
+    ensureLoop();
+  }
+});
+
 function tick(now) {
   rafId = null;
+  if (document.hidden) { dirty = true; return; }
   const dt = Math.min(50, Math.max(1, now - lastFrameTime));
   lastFrameTime = now;
   let more = false;
@@ -1159,8 +1166,10 @@ function tick(now) {
     }
   }
 
-  // Calm, unhurried light-bead flow ONLY when tracing a chain/tree or hovering an edge
-  const wantFlow = !!state.hiNodes || state.mode === "tree" || !!state.hoverEdge || now < state.treePulseUntil;
+  // Calm, unhurried light-bead flow ONLY when tracing a chain or hovering/pulsing
+  const wantFlow = state.mode === "tree"
+    ? (state.hoverFade > 0.01 || !!state.hoverEdge || now < state.treePulseUntil)
+    : (!!state.hiNodes || !!state.hoverEdge);
   if (wantFlow) {
     flowT = (now * 0.00036) % 1; // ~2.8 seconds per full smooth glide
     more = true;
@@ -2366,9 +2375,10 @@ function renderInspector(id) {
     h += `<div class="sec"><h3>技术栈落点</h3><dl class="kv">${n.stack.map(s => `<dt>${esc(s.stack)}</dt><dd>${esc(s.landing)}</dd>`).join("")}</dl></div>`;
   }
   if ((n.sources || []).length) {
-    h += `<div class="sec"><h3>来源</h3><ul style="margin:0;padding-left:16px;font-size:12px">${n.sources.map(s =>
-      `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>` : esc(s.title)}</li>`
-    ).join("")}</ul></div>`;
+    h += `<div class="sec"><h3>来源</h3><ul style="margin:0;padding-left:16px;font-size:12px">${n.sources.map(s => {
+      const safeUrl = s.url && /^https?:\/\//i.test(String(s.url).trim()) ? String(s.url).trim() : "";
+      return `<li>${safeUrl ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>` : esc(s.title)}</li>`;
+    }).join("")}</ul></div>`;
   }
 
   p.innerHTML = h;
@@ -2561,14 +2571,34 @@ function updateUI() {
 
 // ==================== Search ====================
 const qInput = document.getElementById("q"), sDrop = document.getElementById("search-drop");
-let sResults = [], sIdx = 0;
+let sResults = [], sIdx = 0, sTimer = null;
+const SEARCH_INDEX = NODES.map(n => ({
+  n,
+  id: n.id.toLowerCase(),
+  name: n.name.toLowerCase(),
+  aliases: (n.aliases || []).map(a => a.toLowerCase()),
+  dom: (n.domain_name || "").toLowerCase(),
+  hay: `${n.id} ${n.name} ${(n.aliases || []).join(" ")} ${n.domain_name || ""} ${n.summary || ""}`.toLowerCase(),
+}));
 
 function updateSearch() {
   const q = qInput.value.trim().toLowerCase();
   if (!q) { sDrop.style.display = "none"; return; }
-  sResults = NODES.filter(n =>
-    (n.id + " " + n.name + " " + (n.aliases || []).join(" ") + " " + n.domain_name).toLowerCase().includes(q)
-  ).sort((a, b) => b.hub - a.hub).slice(0, 14);
+  const tokens = q.split(/\s+/).filter(Boolean);
+  sResults = SEARCH_INDEX
+    .filter(e => tokens.every(tok => e.hay.includes(tok)))
+    .map(e => {
+      let score = 0;
+      if (e.id === q || e.name === q) score = 1000;
+      else if (e.name.startsWith(q) || e.aliases.some(a => a === q || a.startsWith(q))) score = 520;
+      else if (e.name.includes(q) || e.aliases.some(a => a.includes(q))) score = 260;
+      else if (e.id.includes(q) || e.dom.includes(q)) score = 120;
+      else score = 40;
+      return { n: e.n, score: score + Math.min(60, (e.n.hub || 0) * 1.5) };
+    })
+    .sort((a, b) => b.score - a.score || b.n.hub - a.n.hub)
+    .slice(0, 14)
+    .map(x => x.n);
   sIdx = 0;
   sDrop.innerHTML = sResults.length
     ? sResults.map((n, i) => `<div class="s-item ${i === 0 ? "act" : ""}" data-sid="${n.id}">
@@ -2584,12 +2614,26 @@ function updateSearch() {
     };
   });
 }
-qInput.addEventListener("input", updateSearch);
+qInput.addEventListener("input", () => {
+  if (sTimer) clearTimeout(sTimer);
+  if (!qInput.value.trim()) { sDrop.style.display = "none"; return; }
+  sTimer = setTimeout(() => { sTimer = null; updateSearch(); }, 120);
+});
 qInput.addEventListener("keydown", e => {
   if (sDrop.style.display === "none" || !sResults.length) return;
-  if (e.key === "ArrowDown") { e.preventDefault(); sIdx = (sIdx + 1) % sResults.length; sDrop.querySelectorAll(".s-item").forEach((el, i) => el.classList.toggle("act", i === sIdx)); }
-  else if (e.key === "ArrowUp") { e.preventDefault(); sIdx = (sIdx - 1 + sResults.length) % sResults.length; sDrop.querySelectorAll(".s-item").forEach((el, i) => el.classList.toggle("act", i === sIdx)); }
-  else if (e.key === "Enter") {
+  if (e.key === "ArrowDown") {
+    e.preventDefault(); sIdx = (sIdx + 1) % sResults.length;
+    sDrop.querySelectorAll(".s-item").forEach((el, i) => {
+      el.classList.toggle("act", i === sIdx);
+      if (i === sIdx) el.scrollIntoView({ block: "nearest" });
+    });
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault(); sIdx = (sIdx - 1 + sResults.length) % sResults.length;
+    sDrop.querySelectorAll(".s-item").forEach((el, i) => {
+      el.classList.toggle("act", i === sIdx);
+      if (i === sIdx) el.scrollIntoView({ block: "nearest" });
+    });
+  } else if (e.key === "Enter") {
     e.preventDefault(); const t = sResults[sIdx];
     sDrop.style.display = "none"; qInput.value = "";
     if (state.mode === "tree") openTreeFor(t.id, true, 3);

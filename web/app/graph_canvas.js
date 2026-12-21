@@ -64,6 +64,10 @@ export class GraphCanvas {
     this.gNodes = [];
     this.gById = {};
     this.gEdges = [];
+    this._domainGroups = {};
+    this._gAdj = {};
+    this._searchIndex = [];
+    this._hasVisibleLearning = false;
     this._seed = 20261212;
     this.simAlpha = 0;
     this.view = { x: 0, y: 0, k: 0.65 };
@@ -180,6 +184,9 @@ export class GraphCanvas {
     this.gNodes = [];
     this.gById = {};
     this.gEdges = [];
+    this._domainGroups = {};
+    this._gAdj = {};
+    this._searchIndex = [];
 
     const goalAnchorId = this.graph.goal ? this.graph.goal.id : null;
     this.anchors.forEach((anchor, index) => {
@@ -258,6 +265,35 @@ export class GraphCanvas {
         }
       }
     });
+
+    this.nodes.forEach(node => {
+      const name = String(node.name || "").toLowerCase();
+      const id = String(node.id || "").toLowerCase();
+      const aliases = (node.aliases || []).map(a => String(a || "").toLowerCase()).filter(Boolean);
+      const domainName = String(node.domain_name || node.domain || "").toLowerCase();
+      const summary = String(node.summary || "").toLowerCase();
+      this._searchIndex.push({
+        node,
+        id,
+        name,
+        aliases,
+        domainName,
+        summary,
+        haystack: `${id} ${name} ${aliases.join(" ")} ${domainName} ${summary}`,
+      });
+    });
+
+    for (const gn of this.gNodes) {
+      this._gAdj[gn.id] = [];
+      if (!gn.isAnchor && gn.domain) {
+        (this._domainGroups[gn.domain] = this._domainGroups[gn.domain] || []).push(gn);
+      }
+    }
+    for (const edge of this.gEdges) {
+      this._gAdj[edge.source.id]?.push(edge);
+      if (edge.target.id !== edge.source.id) this._gAdj[edge.target.id]?.push(edge);
+    }
+    this._recomputeLearningCache();
 
     if (opts.settle !== false) {
       const ticks = opts.initial === false ? 26 : 200;
@@ -411,19 +447,39 @@ export class GraphCanvas {
     else { this.view = target; this.draw(); }
   }
 
+  _isCanvasHidden() {
+    return (typeof document !== "undefined" && document.hidden)
+      || this.W <= 1 || this.H <= 1
+      || (this.cv && this.cv.offsetParent === null);
+  }
+
+  _recomputeLearningCache() {
+    this._hasVisibleLearning = false;
+    for (const gn of this.gNodes) {
+      if (!gn.isAnchor && statusOf(gn.node) === "learning" && this.nodeVisible(gn)) {
+        this._hasVisibleLearning = true;
+        return;
+      }
+    }
+  }
+
   requestDraw() {
     this.dirty = true;
-    this.ensureLoop();
+    if (!this._isCanvasHidden()) this.ensureLoop();
   }
 
   ensureLoop() {
-    if (this.rafId) return;
+    if (this.rafId || this._isCanvasHidden()) return;
     this.lastFrameTime = performance.now();
     this.rafId = requestAnimationFrame(now => this.tick(now));
   }
 
   tick(now) {
     this.rafId = null;
+    if (this._isCanvasHidden()) {
+      this.dirty = true;
+      return;
+    }
     const dt = Math.min(50, Math.max(1, now - this.lastFrameTime));
     this.lastFrameTime = now;
     let more = false;
@@ -452,9 +508,9 @@ export class GraphCanvas {
         this.state.lastHoverEdge = null;
       }
     }
-    const wantFlow = !!this.state.hiNodes || this.state.mode === "tree"
-      || !!this.state.hoverEdge || now < this.state.treePulseUntil
-      || this._hasLearningNode();
+    const wantFlow = this.state.mode === "tree"
+      ? (this.state.hoverFade > 0.01 || !!this.state.hoverEdge || now < this.state.treePulseUntil)
+      : (!!this.activeHighlight() || !!this.state.hoverEdge || this._hasVisibleLearning);
     if (wantFlow) {
       this.flowT = (now * 0.00036) % 1;
       more = true;
@@ -462,13 +518,6 @@ export class GraphCanvas {
     this.dirty = false;
     this.draw();
     if (more || this.dirty) this.rafId = requestAnimationFrame(next => this.tick(next));
-  }
-
-  _hasLearningNode() {
-    for (const node of this.nodes) {
-      if (statusOf(node) === "learning") return true;
-    }
-    return false;
   }
 
   // ======================================================================
@@ -650,6 +699,7 @@ export class GraphCanvas {
 
   setScope(scope) {
     this.state.scope = scope === "all" ? "all" : "goal";
+    this._recomputeLearningCache();
     this.recomputeGraphTrace();
     this.fitCurrent(true);
     this.emitChange();
@@ -662,6 +712,7 @@ export class GraphCanvas {
 
   setDomains(domains) {
     this.state.domains = new Set(domains);
+    this._recomputeLearningCache();
     this.fitCurrent(true);
   }
 
@@ -1347,14 +1398,16 @@ export class GraphCanvas {
     if (this.state.colorBy === "domain") {
       for (const domain of Object.keys(CLUSTER_CENTERS)) {
         if (!this.state.domains.has(domain)) continue;
-        const members = this.gNodes.filter(gn => !gn.isAnchor && gn.domain === domain);
+        const group = this._domainGroups[domain];
+        if (!group || !group.length) continue;
+        const members = this.state.scope === "goal" ? group.filter(gn => this.nodeVisible(gn)) : group;
         if (!members.length) continue;
         let cx = 0, cy = 0;
-        members.forEach(gn => { cx += gn.x; cy += gn.y; });
+        for (const gn of members) { cx += gn.x; cy += gn.y; }
         cx /= members.length;
         cy /= members.length;
         let radius = 60;
-        members.forEach(gn => { radius = Math.max(radius, Math.hypot(gn.x - cx, gn.y - cy) + 34); });
+        for (const gn of members) { radius = Math.max(radius, Math.hypot(gn.x - cx, gn.y - cy) + 34); }
         const screenX = this.sx(cx), screenY = this.sy(cy);
         const screenR = Math.max(1, radius * Math.max(0.01, this.view.k));
         const color = DOMAIN_COLOR[domain];
@@ -1367,7 +1420,7 @@ export class GraphCanvas {
         this.ctx.arc(screenX, screenY, screenR, 0, Math.PI * 2);
         this.ctx.fill();
         this.ctx.globalAlpha = highlighted ? 0.25 : 0.72;
-        const name = (this.nodes.find(n => n.domain === domain) || {}).domain_name || domain;
+        const name = this.domainNames[domain] || (members[0]?.node?.domain_name) || domain;
         this.ctx.font = `700 ${Math.max(11, Math.min(16, 15 * this.view.k))}px -apple-system, 'PingFang SC', sans-serif`;
         this.ctx.fillStyle = color;
         this.ctx.textAlign = "center";
@@ -1386,10 +1439,9 @@ export class GraphCanvas {
         hoverSet = new Set([hoverEdge.source.id, hoverEdge.target.id]);
       } else if (hoverNodeId && this.gById[hoverNodeId]) {
         hoverSet = new Set([hoverNodeId]);
-        for (const edge of this.gEdges) {
+        for (const edge of this._gAdj[hoverNodeId] || []) {
           if (!this.edgeEnabled(edge)) continue;
-          if (edge.source.id === hoverNodeId) hoverSet.add(edge.target.id);
-          if (edge.target.id === hoverNodeId) hoverSet.add(edge.source.id);
+          hoverSet.add(edge.source.id === hoverNodeId ? edge.target.id : edge.source.id);
         }
       }
     }
@@ -1498,9 +1550,8 @@ export class GraphCanvas {
     const focusSeed = (hoverNodeId && hoverAmount > 0.1) ? hoverNodeId : this.state.sel;
     if (focusSeed && !focusSeed.startsWith("ANCHOR:") && this.byId[focusSeed]) {
       focusIds.add(focusSeed);
-      for (const edge of this.gEdges) {
-        if (edge.source.id === focusSeed) focusIds.add(edge.target.id);
-        if (edge.target.id === focusSeed) focusIds.add(edge.source.id);
+      for (const edge of this._gAdj[focusSeed] || []) {
+        focusIds.add(edge.source.id === focusSeed ? edge.target.id : edge.source.id);
       }
     }
     const labelVisible = (gn, important) => {
@@ -2079,6 +2130,11 @@ export class GraphCanvas {
 
   _bindEvents() {
     const cv = this.cv;
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && (this.dirty || this._hasVisibleLearning || this.animView || this.simAlpha > 0.008)) {
+        this.ensureLoop();
+      }
+    });
     cv.addEventListener("mouseleave", () => {
       if (!this.dragNode && !this.pan) {
         if (this.state.hoverLeaveTimer) {
@@ -2330,12 +2386,22 @@ export class GraphCanvas {
   search(query, limit = 14) {
     const q = String(query || "").trim().toLowerCase();
     if (!q) return [];
-    return this.nodes
-      .filter(node => (
-        `${node.id} ${node.name} ${(node.aliases || []).join(" ")} ${node.domain_name || ""} ${node.summary || ""}`
-      ).toLowerCase().includes(q))
-      .sort((a, b) => (Number(b.hub) || 0) - (Number(a.hub) || 0))
-      .slice(0, limit);
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const scored = [];
+    for (const entry of this._searchIndex) {
+      if (!tokens.every(tok => entry.haystack.includes(tok))) continue;
+      let score = 0;
+      if (entry.id === q || entry.name === q) score += 1000;
+      else if (entry.name.startsWith(q) || entry.aliases.some(a => a === q || a.startsWith(q))) score += 520;
+      else if (entry.name.includes(q) || entry.aliases.some(a => a.includes(q))) score += 260;
+      else if (entry.id.includes(q) || entry.domainName.includes(q)) score += 120;
+      else score += 40;
+      if (entry.node._in_goal) score += 90;
+      score += Math.min(60, (Number(entry.node.hub) || 0) * 1.5);
+      scored.push({ node: entry.node, score });
+    }
+    scored.sort((a, b) => b.score - a.score || (Number(b.node.hub) || 0) - (Number(a.node.hub) || 0));
+    return scored.slice(0, limit).map(item => item.node);
   }
 
   zoomIn() {
@@ -2362,6 +2428,7 @@ export class GraphCanvas {
     const node = this.byId[nodeId];
     if (!node) return;
     node._progress = progress;
+    this._recomputeLearningCache();
     this.requestDraw();
   }
 
