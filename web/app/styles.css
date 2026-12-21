@@ -1604,4 +1604,11 @@ body.light .scroll-bottom-btn { background: rgba(255, 255, 255, .95); }
   .overview-grid { grid-template-columns: 1fr; }
   .shortcuts-grid { grid-template-columns: 1fr; }
   .overview-tip { display: none; }
+  /* 窄屏时「按分类显示 / 显示设置」按钮靠右，弹出层还按按钮左边缘定位就会跑出屏幕右侧
+     （390px 下 9 个域胶囊被切掉）。改成相对整条 bar 铺满。 */
+  #graphbar .menu-wrap.align-left, #treebar .menu-wrap.align-left { position: static; }
+  #graph-filter-pop, #tree-filter-pop {
+    left: 8px; right: 8px; width: auto; max-width: none;
+    top: calc(100% + 4px);
+  }
 }

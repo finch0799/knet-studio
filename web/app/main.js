@@ -1428,6 +1428,10 @@ function applyTheme(theme) {
   const button = $("#btn-theme");
   if (button) button.textContent = state.theme === "light" ? "☾ 切换暗色模式" : "☀ 切换亮色模式";
   if (canvas) canvas.setTheme(state.theme === "light");
+  // 域配色随主题切换：已渲染的分类胶囊 / 搜索下拉 / 总览卡片需要跟着重绘，否则仍是旧主题的低对比度颜色
+  if (state.graph) renderGraphBar();
+  if ($("#search-drop")?.style.display === "block") renderSearch($("#q")?.value || "");
+  if ($("#overview-modal")?.classList.contains("open")) renderOverviewGrid();
 }
 
 // ===========================================================================
@@ -1719,6 +1723,15 @@ const DOMAIN_COLOR = {
   data: "#14b8a6", "ai-app": "#a78bfa", "ai-core": "#818cf8", "ai-agent": "#06b6d4",
   arch: "#eab308", ops: "#94a3b8", security: "#ef4444", cs: "#60a5fa", math: "#c084fc", craft: "#fb923c",
 };
+// 亮色主题专用：原霓虹色在浅色背景上对比度只有 1.8–2.8:1，搜索下拉与分类胶囊里的域圆点/文字会看不清
+const DOMAIN_COLOR_LIGHT = {
+  product: "#9f6607", design: "#b05284", frontend: "#247aa1", backend: "#17833f",
+  data: "#0e8074", "ai-app": "#7a65b7", "ai-core": "#636bbe", "ai-agent": "#047d92",
+  arch: "#8f6d05", ops: "#697382", security: "#d03b3b", cs: "#4474b1", math: "#a154ad", craft: "#a76128",
+};
+const domainColor = domain =>
+  (state.theme === "light" ? DOMAIN_COLOR_LIGHT : DOMAIN_COLOR)[domain]
+  || (state.theme === "light" ? "#4474b1" : "#60a5fa");
 
 function renderGraphBar() {
   const bar = $("#graphbar");
@@ -1763,8 +1776,8 @@ function renderGraphBar() {
     <div class="filter-grid">
       <span class="l-pill" data-domain-all style="color:var(--accent)">全部分类</span>
       ${domains.map(domain => `
-        <span class="l-pill ${activeDomains.has(domain) ? "on" : "off"}" data-domain="${domain}" style="color:${DOMAIN_COLOR[domain] || "#94a3b8"}">
-          <span class="dot" style="background:${DOMAIN_COLOR[domain] || "#94a3b8"}"></span>
+        <span class="l-pill ${activeDomains.has(domain) ? "on" : "off"}" data-domain="${domain}" style="color:${domainColor(domain)}">
+          <span class="dot" style="background:${domainColor(domain)}"></span>
           ${escapeHtml(domainNames[domain] || domain)}<em>${counts[domain]}</em>
         </span>`).join("")}
     </div>`;
@@ -1867,7 +1880,7 @@ function renderSearch(query) {
   } else {
     drop.innerHTML = state.searchResults.map((node, index) => `
       <div class="s-item ${index === 0 ? "act" : ""}" role="option" aria-selected="${index === 0 ? "true" : "false"}" data-id="${escapeHtml(node.id)}">
-        <span class="s-dot" style="background:${DOMAIN_COLOR[node.domain] || "#60a5fa"}"></span>
+        <span class="s-dot" style="background:${domainColor(node.domain)}"></span>
         <div class="s-main">
           <div class="s-name">${escapeHtml(node.name)}${node._in_goal ? ' <span class="s-tag">当前目标</span>' : ""}</div>
           <div class="s-meta">${escapeHtml(node.domain_name || node.domain)} · ${escapeHtml(node.id)}</div>
@@ -2715,7 +2728,7 @@ async function openOverviewModal() {
       domainMap.set(dom, {
         domain: dom,
         name: node.domain_name || dom,
-        color: DOMAIN_COLOR[dom] || "#38bdf8",
+        color: domainColor(dom),
         total: 0,
         mastered: 0,
         learning: 0,
@@ -2741,6 +2754,7 @@ async function openOverviewModal() {
     return b.total - a.total;
   });
 
+  state.overviewDomains = ordered;
   const masteredPct = totalAll ? Math.round((totalMastered * 1000) / totalAll) / 10 : 0;
   const learningPct = totalAll ? Math.round((totalLearning * 1000) / totalAll) / 10 : 0;
 
@@ -2761,35 +2775,38 @@ async function openOverviewModal() {
       </div>`;
   }
 
-  const grid = $("#overview-grid");
-  if (grid) {
-    grid.innerHTML = ordered.map(item => {
-      const mPct = item.total ? Math.round((item.mastered * 1000) / item.total) / 10 : 0;
-      const lPct = item.total ? Math.round((item.learning * 1000) / item.total) / 10 : 0;
-      return `
-        <button type="button" class="overview-domain-card"
-          data-overview-domain="${escapeHtml(item.domain)}"
-          data-overview-name="${escapeHtml(item.name)}"
-          data-overview-count="${item.total}"
-          style="--dom-color:${item.color}">
-          <div class="ov-dom-head">
-            <span class="ov-dom-dot"></span>
-            <span class="ov-dom-name">${escapeHtml(item.name)}</span>
-            <span class="ov-dom-pct">${Math.round(mPct)}%</span>
-          </div>
-          <div class="ov-dom-bar">
-            <span class="ov-dom-bar-m" style="width:${mPct}%"></span>
-            <span class="ov-dom-bar-l" style="width:${lPct}%"></span>
-          </div>
-          <div class="ov-dom-meta">
-            <span>已掌握 <b>${item.mastered}</b> · 学习中 <b>${item.learning}</b> · 未开始 <b>${item.unstarted}</b></span>
-            <span>共 ${item.total}</span>
-          </div>
-        </button>`;
-    }).join("");
-  }
-
+  renderOverviewGrid();
   modal.classList.add("open");
+}
+
+function renderOverviewGrid() {
+  const grid = $("#overview-grid");
+  const ordered = state.overviewDomains || [];
+  if (!grid) return;
+  grid.innerHTML = ordered.map(item => {
+    const mPct = item.total ? Math.round((item.mastered * 1000) / item.total) / 10 : 0;
+    const lPct = item.total ? Math.round((item.learning * 1000) / item.total) / 10 : 0;
+    return `
+      <button type="button" class="overview-domain-card"
+        data-overview-domain="${escapeHtml(item.domain)}"
+        data-overview-name="${escapeHtml(item.name)}"
+        data-overview-count="${item.total}"
+        style="--dom-color:${domainColor(item.domain)}">
+        <div class="ov-dom-head">
+          <span class="ov-dom-dot"></span>
+          <span class="ov-dom-name">${escapeHtml(item.name)}</span>
+          <span class="ov-dom-pct">${Math.round(mPct)}%</span>
+        </div>
+        <div class="ov-dom-bar">
+          <span class="ov-dom-bar-m" style="width:${mPct}%"></span>
+          <span class="ov-dom-bar-l" style="width:${lPct}%"></span>
+        </div>
+        <div class="ov-dom-meta">
+          <span>已掌握 <b>${item.mastered}</b> · 学习中 <b>${item.learning}</b> · 未开始 <b>${item.unstarted}</b></span>
+          <span>共 ${item.total}</span>
+        </div>
+      </button>`;
+  }).join("");
 }
 
 function bindShortcutsModal() {

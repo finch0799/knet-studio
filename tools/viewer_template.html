@@ -160,6 +160,21 @@
     overflow-x: auto; scrollbar-width: none; z-index: 25;
   }
   #labelbar::-webkit-scrollbar { display: none; }
+  /* 窄屏时胶囊会横向溢出；滚动条被隐藏后没有任何「右边还有内容」的提示，
+     最右侧的域（例如 AI Agent 与 LLM 工程）看起来像是被截断了。用渐隐遮罩给出可滚动提示。 */
+  #labelbar.can-scroll-right {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent 100%);
+  }
+  #labelbar.can-scroll-left.can-scroll-right {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 26px, #000 calc(100% - 34px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 26px, #000 calc(100% - 34px), transparent 100%);
+  }
+  #labelbar.can-scroll-left:not(.can-scroll-right) {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 26px);
+    mask-image: linear-gradient(to right, transparent 0, #000 26px);
+  }
+  #labelbar { scroll-behavior: smooth; }
   .l-pill {
     flex: none; display: inline-flex; align-items: center; gap: 4px;
     padding: 2px 7px; border-radius: 99px; font-size: 10.5px; cursor: pointer;
@@ -324,6 +339,21 @@
   .empty { color: var(--muted); font-size: 12px; }
   ::-webkit-scrollbar { width: 7px; height: 7px; }
   ::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 4px; }
+
+  /* ---------- 窄屏适配（手机竖屏） ----------
+     原本顶栏是单行不换行，390px 下会横向溢出到 1250px，搜索框 / 模式切换 / 主题按钮
+     全被挤出屏幕且无法访问。这里让它换行，并把侧边检查器改成全宽覆盖。 */
+  @media (max-width: 760px) {
+    #topbar { height: auto; min-height: 52px; flex-wrap: wrap; padding: 6px 10px; gap: 6px; }
+    .brand { flex: 1 1 100%; }
+    .brand small { font-size: 10px; }
+    .vdiv { display: none; }
+    .search-wrap { order: 5; flex: 1 1 100%; max-width: none; min-width: 0; }
+    #anchor-btns { order: 6; flex: 1 1 100%; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+    #anchor-btns::-webkit-scrollbar { display: none; }
+    #panel { position: fixed; inset: 0; width: 100vw; max-width: 100vw; z-index: 90; }
+    #treebar { flex-wrap: wrap; }
+  }
 </style>
 </head>
 <body>
@@ -438,6 +468,16 @@ const DOMAIN_COLOR = {
   data: "#14b8a6", "ai-app": "#a78bfa", "ai-core": "#818cf8", "ai-agent": "#06b6d4", cs: "#60a5fa", math: "#e879f9"
 };
 const LAYER_COLOR = { 0: "#fbbf24", 1: "#f59e0b", 2: "#38bdf8", 3: "#a78bfa", 4: "#34d399" };
+// 亮色主题专用：上面的霓虹色在 #f6f8fc 背景上只有 1.8–2.8:1 对比度，域标签和胶囊几乎看不清
+const DOMAIN_COLOR_LIGHT = {
+  design: "#b05284", product: "#9f6607", frontend: "#247aa1", security: "#d03b3b",
+  craft: "#a76128", ops: "#697382", arch: "#8f6d05", backend: "#17833f",
+  data: "#0e8074", "ai-app": "#7a65b7", "ai-core": "#636bbe", "ai-agent": "#047d92",
+  cs: "#4474b1", math: "#a154ad"
+};
+const LAYER_COLOR_LIGHT = { 0: "#9a6d05", 1: "#9f6607", 2: "#247aa1", 3: "#7a65b7", 4: "#17833f" };
+const domColor = d => (state.light ? DOMAIN_COLOR_LIGHT : DOMAIN_COLOR)[d] || (state.light ? "#4474b1" : "#60a5fa");
+const layerColor = l => (state.light ? LAYER_COLOR_LIGHT : LAYER_COLOR)[l] || (state.light ? "#247aa1" : "#38bdf8");
 const LAYER_NAME = { 0: "交付锚点", 1: "场景闭环", 2: "功能/操作", 3: "机制/原理", 4: "理论/基石" };
 const REL_ZH = {
   implements: "实现", alternative: "替代", "part-of": "属于", uses: "使用",
@@ -1365,8 +1405,8 @@ function pal() {
 
 function nodeColor(gn) {
   if (gn.isAnchor) return "#fbbf24";
-  if (state.colorBy === "layer") return LAYER_COLOR[gn.layer] || "#38bdf8";
-  return DOMAIN_COLOR[gn.domain] || "#60a5fa";
+  if (state.colorBy === "layer") return layerColor(gn.layer);
+  return domColor(gn.domain);
 }
 
 function roundRect(c, x, y, w, h, r) {
@@ -1432,7 +1472,7 @@ function drawGraph(P) {
       let rad = 60;
       members.forEach(m => { rad = Math.max(rad, Math.hypot(m.x - cx, m.y - cy) + 34); });
       const scx = sx(cx), scy = sy(cy), sr = rad * view.k;
-      const col = DOMAIN_COLOR[d];
+      const col = domColor(d);
 
       ctx.save();
       const grad = ctx.createRadialGradient(scx, scy, sr * 0.1, scx, scy, sr);
@@ -1883,7 +1923,7 @@ function drawTree(P) {
     if (x + w < -40 || x > W + 40 || y + h < -40 || y > H + 40) continue;
 
     const col = it.isAnchor || it.isStep ? P.gold
-      : (state.colorBy === "layer" ? (LAYER_COLOR[it.layer] || "#38bdf8") : (DOMAIN_COLOR[it.domain] || "#60a5fa"));
+      : (state.colorBy === "layer" ? layerColor(it.layer) : domColor(it.domain));
     const isRoot = it.depth === 0;
     const isSel = it.id === state.sel;
     const isHov = state.hover === it.key;
@@ -2305,7 +2345,7 @@ function renderInspector(id) {
   const n = byId[id], p = document.getElementById("panel");
   if (!n) return;
   p.classList.add("open");
-  const col = DOMAIN_COLOR[n.domain] || "#60a5fa";
+  const col = domColor(n.domain);
   const volMap = { stable: "稳定 5y+", slow: "较慢 2–5y", fast: "快变 <2y" };
   const pathFromRoot = longestChainTo(id);
   const pre = prereqOf[id] || [], deps = depOf[id] || [], rel = relOf[id] || [];
@@ -2459,7 +2499,7 @@ function renderLabelBar() {
     ALL_DOMAINS.map(d => {
       const c = NODES.filter(n => n.domain === d).length;
       const on = state.domains.has(d);
-      return `<span class="l-pill ${on ? "on" : "off"}" data-dom="${d}" style="color:${DOMAIN_COLOR[d]}"><span class="dot" style="background:${DOMAIN_COLOR[d]}"></span>${esc(DOMAIN_NAME[d])}<em>${c}</em></span>`;
+      return `<span class="l-pill ${on ? "on" : "off"}" data-dom="${d}" style="color:${domColor(d)}"><span class="dot" style="background:${domColor(d)}"></span>${esc(DOMAIN_NAME[d])}<em>${c}</em></span>`;
     }).join("");
 
   bar.querySelector("#e-hard").onclick = () => { state.showHard = !state.showHard; renderLabelBar(); draw(); };
@@ -2480,7 +2520,27 @@ function renderLabelBar() {
       renderLabelBar(); draw();
     };
   });
+  syncLabelBarScrollHints();
 }
+
+// 滚动条被隐藏后，用渐隐遮罩提示「左右还有更多胶囊」，并在竖向滚轮时横向滚动这条带子
+function syncLabelBarScrollHints() {
+  const bar = document.getElementById("labelbar");
+  if (!bar) return;
+  const maxScroll = bar.scrollWidth - bar.clientWidth;
+  bar.classList.toggle("can-scroll-left", bar.scrollLeft > 1);
+  bar.classList.toggle("can-scroll-right", maxScroll > 1 && bar.scrollLeft < maxScroll - 1);
+}
+
+document.getElementById("labelbar")?.addEventListener("scroll", syncLabelBarScrollHints, { passive: true });
+document.getElementById("labelbar")?.addEventListener("wheel", e => {
+  const bar = e.currentTarget;
+  if (bar.scrollWidth <= bar.clientWidth) return;
+  if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+  e.preventDefault();
+  bar.scrollLeft += e.deltaY;
+}, { passive: false });
+window.addEventListener("resize", syncLabelBarScrollHints);
 
 function updateUI() {
   document.getElementById("mode-graph").classList.toggle("active", state.mode === "graph");
@@ -2604,7 +2664,7 @@ function updateSearch() {
   sIdx = 0;
   sDrop.innerHTML = sResults.length
     ? sResults.map((n, i) => `<div class="s-item ${i === 0 ? "act" : ""}" data-sid="${n.id}">
-        <span class="s-dot" style="background:${DOMAIN_COLOR[n.domain]}"></span>
+        <span class="s-dot" style="background:${domColor(n.domain)}"></span>
         <div class="s-main"><div class="s-name">${esc(n.name)}</div><div class="s-meta">${n.id} · L${n.layer} · ${esc(n.domain_name)}</div></div></div>`).join("")
     : `<div class="empty" style="padding:10px">无匹配节点</div>`;
   sDrop.style.display = "block";
@@ -2721,6 +2781,10 @@ function setup() {
     state.light = !state.light;
     document.body.classList.toggle("light", state.light);
     e.target.textContent = state.light ? "☾" : "☀";
+    // 域胶囊 / 搜索下拉的颜色是内联写死的，主题切换后必须重绘，否则仍是旧主题的低对比度颜色
+    renderLabelBar();
+    if (sDrop.style.display !== "none" && qInput.value.trim()) updateSearch();
+    if (state.sel) renderInspector(state.sel);
     draw();
   };
 

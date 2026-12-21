@@ -13,7 +13,16 @@ const DOMAIN_COLOR = {
   data: "#14b8a6", "ai-app": "#a78bfa", "ai-core": "#818cf8", "ai-agent": "#06b6d4",
   cs: "#60a5fa", math: "#e879f9",
 };
+// 亮色主题专用：上面的霓虹色在 #f6f8fc 背景上对比度只有 1.8–2.8:1（远低于 WCAG AA 的 4.5:1），
+// 会让域标签、节点和域云几乎看不见。这里换成同色相但压暗到 ≥4.5:1 的版本。
+const DOMAIN_COLOR_LIGHT = {
+  design: "#b05284", product: "#9f6607", frontend: "#247aa1", security: "#d03b3b",
+  craft: "#a76128", ops: "#697382", arch: "#8f6d05", backend: "#17833f",
+  data: "#0e8074", "ai-app": "#7a65b7", "ai-core": "#636bbe", "ai-agent": "#047d92",
+  cs: "#4474b1", math: "#a154ad",
+};
 const LAYER_COLOR = { 0: "#fbbf24", 1: "#f59e0b", 2: "#38bdf8", 3: "#a78bfa", 4: "#34d399" };
+const LAYER_COLOR_LIGHT = { 0: "#9a6d05", 1: "#9f6607", 2: "#247aa1", 3: "#7a65b7", 4: "#17833f" };
 const LAYER_NAME = { 0: "目标起点", 1: "做什么", 2: "具体做法", 3: "为什么", 4: "基础原理" };
 const REL_ZH = {
   implements: "实现", alternative: "替代", "part-of": "属于", uses: "使用",
@@ -752,8 +761,12 @@ export class GraphCanvas {
 
   nodeColor(gn) {
     if (gn.isAnchor) return "#fbbf24";
-    if (this.state.colorBy === "layer") return LAYER_COLOR[gn.layer] || "#38bdf8";
-    return DOMAIN_COLOR[gn.domain] || "#60a5fa";
+    if (this.state.colorBy === "layer") {
+      return (this.state.light ? LAYER_COLOR_LIGHT : LAYER_COLOR)[gn.layer]
+        || (this.state.light ? "#247aa1" : "#38bdf8");
+    }
+    return (this.state.light ? DOMAIN_COLOR_LIGHT : DOMAIN_COLOR)[gn.domain]
+      || (this.state.light ? "#4474b1" : "#60a5fa");
   }
 
   edgeEnabled(edge) {
@@ -1429,7 +1442,8 @@ export class GraphCanvas {
         for (const gn of members) { radius = Math.max(radius, Math.hypot(gn.x - cx, gn.y - cy) + 34); }
         const screenX = this.sx(cx), screenY = this.sy(cy);
         const screenR = Math.max(1, radius * Math.max(0.01, this.view.k));
-        const color = DOMAIN_COLOR[domain];
+        const color = (this.state.light ? DOMAIN_COLOR_LIGHT : DOMAIN_COLOR)[domain]
+          || (this.state.light ? "#4474b1" : "#60a5fa");
         this.ctx.save();
         const gradient = this.ctx.createRadialGradient(screenX, screenY, screenR * 0.1, screenX, screenY, screenR);
         gradient.addColorStop(0, color + (highlighted ? "08" : "18"));
@@ -1438,7 +1452,7 @@ export class GraphCanvas {
         this.ctx.beginPath();
         this.ctx.arc(screenX, screenY, screenR, 0, Math.PI * 2);
         this.ctx.fill();
-        this.ctx.globalAlpha = highlighted ? 0.25 : 0.72;
+        this.ctx.globalAlpha = highlighted ? 0.25 : (this.state.light ? 0.92 : 0.72);
         const name = this.domainNames[domain] || (members[0]?.node?.domain_name) || domain;
         this.ctx.font = `700 ${Math.max(11, Math.min(16, 15 * this.view.k))}px -apple-system, 'PingFang SC', sans-serif`;
         this.ctx.fillStyle = color;
@@ -1759,6 +1773,8 @@ export class GraphCanvas {
   drawTree(palette) {
     this.drawDotGrid(palette);
     const CARD_W = 214, COL_GAP = this.state.treeStyle === "dag" ? 68 : 66;
+    // 缩放到很小（或手机竖屏）时列间距只有几十像素，完整列标题会互相压字，因此按实际间距逐级缩短
+    const colScreenGap = (CARD_W + COL_GAP) * this.view.k;
     for (let depth = 0; depth <= this.treeLayout.maxDepth; depth++) {
       const x = this.sx(depth * (CARD_W + COL_GAP));
       this.ctx.save();
@@ -1774,9 +1790,12 @@ export class GraphCanvas {
       this.ctx.font = "700 12px -apple-system, 'PingFang SC', sans-serif";
       this.ctx.fillStyle = depth === 0 ? palette.selRing : palette.sub;
       this.ctx.textAlign = "center";
-      const label = depth === 0
+      let label = depth === 0
         ? (this.state.treeDir === "back" ? "目标（起点）" : "最基础的起点")
         : (this.state.treeDir === "back" ? `往前第 ${depth} 层：先学什么` : `往后第 ${depth} 层：学完能学什么`);
+      if (this.ctx.measureText(label).width > colScreenGap - 8) {
+        label = depth === 0 ? "起点" : `第 ${depth} 层`;
+      }
       this.ctx.fillText(label, x, 18);
       this.ctx.restore();
     }
@@ -1847,8 +1866,9 @@ export class GraphCanvas {
         && this.graph.stats.recommended_next_node_id === item.id);
       const color = item.isStep && item.stepComplete ? "#34d399"
         : (item.isAnchor || item.isStep ? palette.gold
-          : (this.state.colorBy === "layer" ? (LAYER_COLOR[item.layer] || "#38bdf8")
-            : (DOMAIN_COLOR[item.domain] || "#60a5fa")));
+          : (this.state.colorBy === "layer"
+            ? ((this.state.light ? LAYER_COLOR_LIGHT : LAYER_COLOR)[item.layer] || (this.state.light ? "#247aa1" : "#38bdf8"))
+            : ((this.state.light ? DOMAIN_COLOR_LIGHT : DOMAIN_COLOR)[item.domain] || (this.state.light ? "#4474b1" : "#60a5fa"))));
       const isRoot = item.depth === 0;
       const selected = item.id === this.state.sel;
       const hovered = this.state.hover === item.key;
