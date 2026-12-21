@@ -24,7 +24,7 @@ SYSTEM_PROMPT = """你是「knet · 学习地图」的结构化知识助手。
    不要让低层反过来成为高层的先修（如 L3 依赖 L2），也不要让普通节点依赖交付锚点。
 6. 每个新节点必须给出 summary（是什么）、why（缺它会怎样）、cando（可验收动作，至少 2 条）。
 7. 只使用允许的枚举：
-   domain = product/design/frontend/backend/data/ai-app/ai-core/arch/ops/security/cs/math/craft
+   domain = product/design/frontend/backend/data/ai-app/ai-core/ai-agent/arch/ops/security/cs/math/craft
    kind = capability/foundation（Agent 新节点不要用 anchor）
    layer = 1 场景 / 2 功能 / 3 机制 / 4 理论
    vol = stable/slow/fast
@@ -66,7 +66,7 @@ JSON_CONTRACT = """{
 }"""
 
 
-def catalog_text(nodes: Iterable[dict], limit: int = 280) -> str:
+def catalog_text(nodes: Iterable[dict], limit: int = 400) -> str:
     """把基座压缩成 `id | 名称 | 域 | 层 | 一句话` 的目录，供 LLM 复用。"""
     lines = []
     for index, node in enumerate(nodes):
@@ -108,7 +108,7 @@ def goal_generation_messages(
   不要出现「交付边界」「端到端链路」「上线监控」这类离新手很远的词，也不要生成需要工作经验的验收动作。
 - 即使偏交付型，也要保证零基础读者能看懂每个节点的 summary/why/cando。
 
-## 基座知识库（280 节点中可复用的候选；ID 必须逐字一致）
+## 基座知识库（可复用的候选；ID 必须逐字一致）
 {catalog}
 
 ## 任务
@@ -262,7 +262,7 @@ INTENT_CONTRACT = """{
   "target_goal_id": "G1 或空",
   "target_node_id": "节点 ID 或空",
   "operator": "why|how|alt_fail|custom",
-  "highlight_domain": "product/design/frontend/backend/data/ai-app/ai-core/arch/ops/security/cs/math/craft 或空",
+  "highlight_domain": "product/design/frontend/backend/data/ai-app/ai-core/ai-agent/arch/ops/security/cs/math/craft 或空",
   "clarify_options": [{"title": "具体目标（至少 1 个零基础学习型）", "prompt": "一句话说明", "domain": "ai-app"}],
   "confirm_actions": [{"action": "switch|new|answer_only", "label": "人话按钮"}],
   "fallback_actions": [{"action": "expand_why|new_goal|locate", "label": "人话按钮"}]

@@ -10,7 +10,8 @@
 const DOMAIN_COLOR = {
   design: "#f472b6", product: "#f59e0b", frontend: "#38bdf8", security: "#ef4444",
   craft: "#fb923c", ops: "#94a3b8", arch: "#eab308", backend: "#22c55e",
-  data: "#14b8a6", "ai-app": "#a78bfa", "ai-core": "#818cf8", cs: "#60a5fa", math: "#e879f9",
+  data: "#14b8a6", "ai-app": "#a78bfa", "ai-core": "#818cf8", "ai-agent": "#06b6d4",
+  cs: "#60a5fa", math: "#e879f9",
 };
 const LAYER_COLOR = { 0: "#fbbf24", 1: "#f59e0b", 2: "#38bdf8", 3: "#a78bfa", 4: "#34d399" };
 const LAYER_NAME = { 0: "目标起点", 1: "做什么", 2: "具体做法", 3: "为什么", 4: "基础原理" };
@@ -30,11 +31,11 @@ const CLUSTER_CENTERS = {
   craft: { x: -240, y: -260 }, ops: { x: 30, y: -310 },
   arch: { x: 250, y: -230 }, backend: { x: 30, y: -50 },
   data: { x: 260, y: 60 }, "ai-app": { x: 490, y: -120 },
-  "ai-core": { x: 520, y: 210 }, math: { x: 320, y: 410 },
-  cs: { x: -130, y: 340 },
+  "ai-core": { x: 520, y: 210 }, "ai-agent": { x: 700, y: 20 },
+  math: { x: 320, y: 410 }, cs: { x: -130, y: 340 },
 };
 const ANCHOR_CENTERS = {
-  A1: { x: -410, y: -560 }, A2: { x: 560, y: -420 }, A3: { x: 190, y: -480 },
+  A1: { x: -410, y: -560 }, A2: { x: 560, y: -420 }, A3: { x: 190, y: -480 }, A4: { x: 740, y: -330 },
 };
 
 function esc(value) {

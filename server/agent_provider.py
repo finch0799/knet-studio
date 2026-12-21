@@ -978,10 +978,15 @@ class DemoProvider:
                 "domain": "frontend",
             }
             domain_options = {
+                "ai-agent": [
+                    {"title": "从零做出自己的 AI Agent", "prompt": "搭建一个能自主检索知识库、调用 MCP 工具并在沙箱验证结果的 AI Agent，支持 ReAct 循环、记忆管理与轨迹评测", "domain": "ai-agent"},
+                    {"title": "搭建自主编程 Coding Agent", "prompt": "在独立容器沙箱与 Git worktree 中实现读代码、局部编辑、跑测试自修的编程 Agent 闭环", "domain": "ai-agent"},
+                    {"title": "做一个多 Agent 调研协作系统", "prompt": "用协调者—子 Agent 委派与上下文隔离完成并行调研并汇总可溯源报告", "domain": "ai-agent"},
+                ],
                 "ai-app": [
+                    {"title": "从零做出自己的 AI Agent", "prompt": "搭建一个能自主检索知识库、调用 MCP 工具并在沙箱验证结果的 AI Agent，支持 ReAct 循环、记忆管理与轨迹评测", "domain": "ai-agent"},
                     {"title": "做一个 RAG 客服助手", "prompt": "用产品文档和 FAQ 做知识库，回答引用来源，2 周内上线", "domain": "ai-app"},
                     {"title": "AI 拍照识菜小程序", "prompt": "拍照识别菜品并给出热量与做法，先支持 50 道菜", "domain": "ai-app"},
-                    {"title": "搭建 AI 文档问答机器人", "prompt": "把内部文档变成可追溯的问答助手，支持权限过滤", "domain": "ai-app"},
                 ],
                 "backend": [
                     {"title": "订单服务拆分", "prompt": "把单体订单模块拆成独立服务，保证幂等与可回滚", "domain": "backend"},
@@ -1433,7 +1438,7 @@ class DemoProvider:
         self._delta(on_delta, f"目标域推断：{domain}（{DOMAINS.get(domain, domain)}）\n")
         time.sleep(self.chunk_delay * 4)
 
-        self._stage(on_stage, "match", "匹配基座 280 节点，优先复用已有语义 ID…")
+        self._stage(on_stage, "match", f"匹配基座 {len(self.catalog)} 节点，优先复用已有语义 ID…")
         reuse_nodes = self._reuse_pool(text, reuse_count)
         reused_ids = [n["id"] for n in reuse_nodes]
         self._delta(on_delta, f"匹配到 {len(reused_ids)} 个基座节点：" + "、".join(reused_ids[:6]) + "\n")

@@ -35,6 +35,13 @@ const QUICK_PROMPTS = {
 
 const WELCOME_EXAMPLES = [
   {
+    key: "agent",
+    title: "从零做出自己的 AI Agent",
+    prompt: "搭建一个能自主检索知识库、调用 MCP 工具并在沙箱执行验证的 AI Agent，掌握 ReAct 循环、记忆、人工审批、轨迹评测与越权防护。",
+    domain: "ai-agent",
+    badge: "AI Agent 新域",
+  },
+  {
     key: "web",
     title: "零基础做第一个网页",
     prompt: "从完全零基础开始，学会做一个能展示自我介绍的小网页，并发布到网上。",
@@ -425,7 +432,7 @@ export class Workbench {
         <p>用大白话直接说。完全不知道从哪开始，就先点一个示例；不确定方向时，我会先给你几个具体选项。</p>
         <div class="welcome-examples">
           ${WELCOME_EXAMPLES.map((item, index) => `
-            <button class="welcome-example" data-example-index="${index}">
+            <button class="welcome-example" data-example-index="${index}" data-domain="${escapeHtml(item.domain)}">
               <span class="welcome-example-title">${escapeHtml(item.title)}</span>
               <em>${escapeHtml(item.badge)}</em>
               <small>${escapeHtml(item.prompt.slice(0, 36))}…</small>
@@ -1177,8 +1184,8 @@ export class Workbench {
     const status = (this.progress && this.progress.status) || "unstarted";
     const domainColor = {
       product: "#f59e0b", design: "#f472b6", frontend: "#38bdf8", backend: "#22c55e",
-      data: "#14b8a6", "ai-app": "#a78bfa", "ai-core": "#818cf8", arch: "#eab308",
-      ops: "#94a3b8", security: "#ef4444", cs: "#60a5fa", math: "#c084fc", craft: "#fb923c",
+      data: "#14b8a6", "ai-app": "#a78bfa", "ai-core": "#818cf8", "ai-agent": "#06b6d4",
+      arch: "#eab308", ops: "#94a3b8", security: "#ef4444", cs: "#60a5fa", math: "#c084fc", craft: "#fb923c",
     }[node.domain] || "#38bdf8";
     const origin = node._origin === "agent" ? "Agent 新节点" : "基座复用";
     this.container.innerHTML = `

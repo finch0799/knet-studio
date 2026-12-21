@@ -40,6 +40,7 @@ DOMAINS = {
     "data": "数据与存储",
     "ai-app": "AI 应用工程",
     "ai-core": "模型与算法",
+    "ai-agent": "AI Agent 与 LLM 工程",
     "arch": "架构与系统",
     "ops": "交付与运维",
     "security": "安全与合规",
@@ -50,7 +51,7 @@ DOMAINS = {
 DOMAIN_COLOR = {
     "product": "#f59e0b", "design": "#f472b6", "frontend": "#38bdf8",
     "backend": "#22c55e", "data": "#14b8a6", "ai-app": "#a78bfa",
-    "ai-core": "#818cf8", "arch": "#eab308", "ops": "#94a3b8",
+    "ai-core": "#818cf8", "ai-agent": "#06b6d4", "arch": "#eab308", "ops": "#94a3b8",
     "security": "#ef4444", "cs": "#60a5fa", "math": "#c084fc", "craft": "#fb923c",
 }
 LAYERS = {
@@ -69,7 +70,11 @@ ID_RE = re.compile(r"^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$")
 ANCHOR_REF_RE = re.compile(r"^(A\d+|G\d+):(S\d+)$")
 
 DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
-    "ai-app": ("ai", "大模型", "llm", "rag", "agent", "提示词", "prompt", "智能", "问答",
+    "ai-agent": ("agent", "ai agent", "智能体", "react", "mcp", "tool calling", "工具调用",
+                 "多智能体", "multi-agent", "handoff", "委派", "沙箱", "sandbox", "harness",
+                 "coding agent", "长期记忆", "短期记忆", "memory", "上下文压缩", "状态机",
+                 "hitl", "人工审批", "轨迹评测", "trajectory", "vllm", "llama.cpp", "llm 工程"),
+    "ai-app": ("ai", "大模型", "llm", "rag", "提示词", "prompt", "智能", "问答",
                "知识库", "向量", "检索", "embedding", "生成", "模型应用", "客服"),
     "ai-core": ("神经网络", "transformer", "微调", "训练", "推理", "算法", "模型结构", "注意力",
                 "梯度", "tokenizer", "量化"),
@@ -269,12 +274,13 @@ class GraphEngine:
 
     def global_goal(self) -> dict:
         """全库模式的虚拟目标，用于工作台上下文与 `__global__` 作用域读写。"""
+        total = len(self.base.get("nodes") or [])
         return {
             "id": GLOBAL_SCOPE,
             "title": "全库知识网",
-            "prompt": "浏览并学习共享基座中的 280 个知识节点",
+            "prompt": f"浏览并学习共享基座中的 {total} 个知识节点",
             "user_background": "",
-            "story": "以全库 280 节点作为共享知识基座，先建立全局认知，再把单个节点挂到自己的目标树上。",
+            "story": f"以全库 {total} 节点作为共享知识基座，先建立全局认知，再把单个节点挂到自己的目标树上。",
             "done": "能解释所选节点的核心机制、先修与可验收动作，并决定是否把它纳入一个具体目标。",
             "non_goals": [
                 "公共知识库不直接补充新知识点，请先新建或选择一个学习目标",

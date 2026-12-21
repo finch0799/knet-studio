@@ -69,6 +69,12 @@ const EXAMPLES = {
     background: "完全零基础，没写过代码。",
     depth: "quick",
   },
+  agent: {
+    title: "从零做出自己的 AI Agent",
+    prompt: "搭建一个能自主检索知识库、调用 MCP 工具并在沙箱执行验证的 AI Agent，涵盖 ReAct 循环、状态机编排、短期/长期记忆、人工审批、轨迹评测与越权防护。",
+    background: "会 Python 和基础 HTTP 接口，想系统掌握 AI Agent 与 LLM 应用工程。",
+    depth: "standard",
+  },
   rag: {
     title: "上线一个带 RAG 的客服助手",
     prompt: "用公司产品文档和 FAQ 做知识库，回答必须引用来源，不能编造；先支持网页端，2 周内上线，日活 500 以内。",
@@ -810,12 +816,13 @@ async function loadGoal(goalId) {
 
 function globalGoal(graph = null) {
   const stats = graph && graph.stats ? graph.stats : {};
+  const total = stats.nodes || (graph && graph.nodes ? graph.nodes.length : 316);
   return {
     id: "__global__",
     title: "全库知识网",
     isGlobal: true,
-    prompt: "浏览并学习共享基座中的 280 个知识节点",
-    story: "以全库 280 节点作为共享知识基座，先建立全局认知，再把单个节点挂到自己的目标树上。",
+    prompt: `浏览并学习共享基座中的 ${total} 个知识节点`,
+    story: `以全库 ${total} 节点作为共享知识基座，先建立全局认知，再把单个节点挂到自己的目标树上。`,
     done: "能用自己的话说清所选知识点是什么、为什么重要、要先学什么，以及接下来怎么练。",
     non_goals: [
       "公共知识库不直接补充新知识点，需要先新建或选择一个学习目标",
@@ -1191,7 +1198,7 @@ function updateTopStats() {
   if (!element) return;
   if (state.goal && state.goal.isGlobal) {
     const stats = state.goal.stats || (state.graph && state.graph.stats) || {};
-    const total = stats.node_count || (state.graph ? state.graph.nodes.length : 280);
+    const total = stats.node_count || (state.graph ? state.graph.nodes.length : 316);
     element.textContent = `全库 ${total} 节点 · 已掌握 ${stats.mastered_count || 0}/${total} (${Math.round(stats.progress_pct || 0)}%)`;
   } else if (state.goal) {
     const stats = state.goal.stats || (state.graph && state.graph.stats) || {};
@@ -1232,7 +1239,7 @@ function renderGoalSelect() {
     <div class="workspace-section-title">公共知识库</div>
     <button class="workspace-item ${currentId ? "" : "active"}" data-workspace-id="">
       <span class="ws-icon">✨</span>
-      <span class="ws-copy"><b>全部 ${state.baseGraph ? state.baseGraph.nodes.length : 280} 个基础知识</b><small>可自由浏览、搜索与提问</small></span>
+      <span class="ws-copy"><b>全部 ${state.baseGraph ? state.baseGraph.nodes.length : 316} 个基础知识</b><small>可自由浏览、搜索与提问</small></span>
       ${currentId ? "" : '<span class="ws-check">✓</span>'}
     </button>
     <div class="pop-sep"></div>
@@ -1547,6 +1554,7 @@ function renderRouteList() {
     };
     note = `<div class="route-list-actions">
       <button class="btn primary sm" data-route-action="use-example">用这个示例开始</button>
+      <button class="btn sm" data-route-action="use-agent-example">🤖 从零做出自己的 AI Agent</button>
       <button class="btn sm" data-route-action="new-goal">＋ 新建我自己的目标</button>
     </div>`;
   } else {
@@ -1669,6 +1677,9 @@ function bindRouteList() {
     const action = actionButton.dataset.routeAction;
     if (action === "new-goal") openGoalModal();
     if (action === "use-example" && state.routeExample) openGoalModal(state.routeExample);
+    if (action === "use-agent-example") {
+      workbench.createGoal(EXAMPLES.agent.title, EXAMPLES.agent.prompt);
+    }
   });
 }
 
@@ -1677,8 +1688,8 @@ function bindRouteList() {
 // ===========================================================================
 const DOMAIN_COLOR = {
   product: "#f59e0b", design: "#f472b6", frontend: "#38bdf8", backend: "#22c55e",
-  data: "#14b8a6", "ai-app": "#a78bfa", "ai-core": "#818cf8", arch: "#eab308",
-  ops: "#94a3b8", security: "#ef4444", cs: "#60a5fa", math: "#c084fc", craft: "#fb923c",
+  data: "#14b8a6", "ai-app": "#a78bfa", "ai-core": "#818cf8", "ai-agent": "#06b6d4",
+  arch: "#eab308", ops: "#94a3b8", security: "#ef4444", cs: "#60a5fa", math: "#c084fc", craft: "#fb923c",
 };
 
 function renderGraphBar() {
