@@ -534,7 +534,7 @@ class HttpLLMProvider:
             self._payload(messages, stream, max_tokens, include_thinking),
             ensure_ascii=False,
         ).encode("utf-8")
-        request = urllib.request.Request(self._url(), data=body, headers=self._headers(), method="POST")
+        request = urllib.request.Request(self._url(), data=body, headers=self._headers(stream=stream), method="POST")
         try:
             return urllib.request.urlopen(request, timeout=self.timeout)
         except urllib.error.HTTPError as exc:

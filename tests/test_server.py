@@ -1548,6 +1548,50 @@ class ServerLifecycleTest(unittest.TestCase):
             status, _, _ = self.http("GET", "/api/health", headers={"Host": good_host})
             self.assertEqual(status, 200, good_host)
 
+    # ------------------------------------------------------------------ 28
+    def test_28_inherited_mastery_patch_guards_and_open_headers(self):
+        # 在全库把 be.http 标为已掌握后，新建目标的 node/state 也应同步继承 mastered 状态
+        status, _, _ = self.http("PUT", "/api/goals/__global__/nodes/be.http/progress", {
+            "status": "mastered",
+        })
+        self.assertEqual(status, 200)
+
+        done = self.create_goal("检验继承进度与编辑边界")
+        goal_id = done["goal_id"]
+        status, _, node_state = self.http("GET", f"/api/goals/{goal_id}/nodes/be.http/state")
+        self.assertEqual(status, 200)
+        self.assertEqual(node_state["progress"]["status"], "mastered")
+
+        # 空标题 / 纯空白节点名应被 400 拒绝，且不覆盖原有值
+        status, _, err_goal = self.http("PATCH", f"/api/goals/{goal_id}", {"title": "   "})
+        self.assertEqual(status, 400)
+        self.assertIn("目标标题不能为空", err_goal.get("error", ""))
+
+        node_id = done["added_nodes"][0]["id"]
+        status, _, err_node = self.http("PATCH", f"/api/goals/{goal_id}/nodes/{node_id}", {"name": "   "})
+        self.assertEqual(status, 400)
+        self.assertIn("节点名称不能为空", err_node.get("error", ""))
+
+        # HttpLLMProvider._open(stream=False) 应传递 Accept: application/json
+        provider = ap.HttpLLMProvider({
+            "provider": "openai",
+            "api_key": "test-key",
+            "base_url": "https://example.invalid/v1",
+            "model": "test-model",
+        })
+        captured = {}
+
+        def fake_urlopen(request, timeout=None):
+            captured["headers"] = {k.lower(): v for k, v in request.header_items()}
+            return io.BytesIO(b"{}")
+
+        with mock.patch("urllib.request.urlopen", fake_urlopen):
+            provider._open([{"role": "user", "content": "hi"}], stream=False)
+        self.assertEqual(captured["headers"].get("accept"), "application/json")
+
+        # 清理全局状态以免影响其他测试
+        self.http("PUT", "/api/goals/__global__/nodes/be.http/progress", {"status": "unstarted"})
+
 
 def engine_catalog() -> list[dict]:
     database = Database(Path(tempfile.mkdtemp(prefix="knet-catalog-")) / "catalog.db")

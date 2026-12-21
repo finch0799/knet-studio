@@ -315,9 +315,16 @@ class GraphEngine:
         effective_total = max(1, total - skipped)
         return round(100.0 * mastered / effective_total, 1)
 
-    def _goal_status_map(self, goal_id: str, ids: Iterable[str]) -> tuple[dict[str, str], dict[str, bool]]:
-        progress = self.db.progress_map(goal_id)
-        global_progress = self.db.progress_map(GLOBAL_SCOPE)
+    def _goal_status_map(
+        self,
+        goal_id: str,
+        ids: Iterable[str],
+        *,
+        progress: dict[str, dict] | None = None,
+        global_progress: dict[str, dict] | None = None,
+    ) -> tuple[dict[str, str], dict[str, bool]]:
+        progress = progress if progress is not None else self.db.progress_map(goal_id)
+        global_progress = global_progress if global_progress is not None else self.db.progress_map(GLOBAL_SCOPE)
         statuses: dict[str, str] = {}
         inherited: dict[str, bool] = {}
         for nid in ids:
@@ -352,12 +359,15 @@ class GraphEngine:
         ids: list[str],
         statuses: dict[str, str],
         prereq_map: dict[str, set[str]],
+        *,
+        goal_nodes_list: list[dict] | None = None,
     ) -> tuple[str | None, list[str], list[dict]]:
         id_set = set(ids)
         node_map: dict[str, dict] = {}
         for nid in ids:
             node_map[nid] = self._base_by_id.get(nid) or {}
-        for rec in self.db.list_goal_nodes(goal["id"]):
+        recs = goal_nodes_list if goal_nodes_list is not None else self.db.list_goal_nodes(goal["id"])
+        for rec in recs:
             node_map[rec["node_id"]] = rec["data"]
         dependents: dict[str, int] = defaultdict(int)
         for topic, pres in prereq_map.items():
@@ -407,14 +417,21 @@ class GraphEngine:
         goal: dict,
         node_ids: Iterable[str] | None = None,
         prereq_edges: list[dict] | None = None,
+        *,
+        progress: dict[str, dict] | None = None,
+        global_progress: dict[str, dict] | None = None,
+        notes: dict[str, dict] | None = None,
+        goal_nodes_list: list[dict] | None = None,
     ) -> dict:
         self._load_base()
         ids = list(node_ids) if node_ids is not None else self._goal_node_ids(goal)
         id_set = set(ids)
         base_ids = set(self._base_by_id)
-        statuses_map, inherited = self._goal_status_map(goal["id"], ids)
+        statuses_map, inherited = self._goal_status_map(
+            goal["id"], ids, progress=progress, global_progress=global_progress
+        )
         statuses = [statuses_map[nid] for nid in ids]
-        agent_count = self.db.count_goal_nodes(goal["id"])
+        agent_count = len(goal_nodes_list) if goal_nodes_list is not None else self.db.count_goal_nodes(goal["id"])
         mastered = statuses.count("mastered")
         skipped = statuses.count("skipped")
         if prereq_edges is not None:
@@ -426,8 +443,9 @@ class GraphEngine:
         else:
             prereq_map = self._goal_prereq_map(goal["id"], id_set)
         recommended, recommended_nodes, recommended_details = self._recommend_next(
-            goal, ids, statuses_map, prereq_map
+            goal, ids, statuses_map, prereq_map, goal_nodes_list=goal_nodes_list
         )
+        notes_map = notes if notes is not None else self.db.note_map(goal["id"])
         step_stats = []
         for index, step in enumerate(goal.get("steps") or []):
             step_ids = [nid for nid in (step.get("nodes") or []) if nid in id_set]
@@ -452,7 +470,7 @@ class GraphEngine:
             "learning_count": statuses.count("learning"),
             "skipped_count": skipped,
             "unstarted_count": statuses.count("unstarted"),
-            "note_count": sum(1 for n in (self.db.note_map(goal["id"]).values()) if n.get("content_md")),
+            "note_count": sum(1 for n in notes_map.values() if n.get("content_md")),
             "progress_pct": self.progress_pct(mastered, skipped, len(ids)),
             "step_count": len(goal.get("steps") or []),
             "step_stats": step_stats,
@@ -477,7 +495,23 @@ class GraphEngine:
         global_progress = self.db.progress_map(GLOBAL_SCOPE)
         notes = self.db.note_map(goal_id)
         messages = self.db.message_counts(goal_id)
-        goal_ids = self._goal_node_ids(goal)
+        goal_nodes_list = self.db.list_goal_nodes(goal_id)
+        goal_edges_list = self.db.list_goal_edges(goal_id)
+        goal_ids: list[str] = []
+        seen_goal_ids: set[str] = set()
+        for step in goal.get("steps") or []:
+            for nid in step.get("nodes") or []:
+                if isinstance(nid, str) and nid not in seen_goal_ids:
+                    seen_goal_ids.add(nid)
+                    goal_ids.append(nid)
+        for nid in goal.get("root_node_ids") or []:
+            if isinstance(nid, str) and nid not in seen_goal_ids:
+                seen_goal_ids.add(nid)
+                goal_ids.append(nid)
+        for rec in goal_nodes_list:
+            if rec["node_id"] not in seen_goal_ids:
+                seen_goal_ids.add(rec["node_id"])
+                goal_ids.append(rec["node_id"])
         goal_set = set(goal_ids)
 
         def effective_progress(nid: str) -> tuple[dict, bool]:
@@ -501,7 +535,7 @@ class GraphEngine:
                 context_set.add(edge["to"])
             if edge.get("to") in goal_set and edge.get("from") in self._base_by_id:
                 context_set.add(edge["from"])
-        for edge in self.db.list_goal_edges(goal_id):
+        for edge in goal_edges_list:
             if edge["edge_kind"] not in ("prereq", "rel"):
                 continue
             if edge["from_id"] in goal_set and edge["to_id"] in self._base_by_id:
@@ -525,7 +559,7 @@ class GraphEngine:
             base_nodes_by_id[node["id"]] = node
 
         agent_nodes: dict[str, dict] = {}
-        for rec in self.db.list_goal_nodes(goal_id):
+        for rec in goal_nodes_list:
             node = copy.deepcopy(rec["data"])
             node["id"] = rec["node_id"]
             node.setdefault("name", rec["node_id"])
@@ -606,7 +640,7 @@ class GraphEngine:
             add_prereq(edge, "base")
         for edge in base["rel"]:
             add_rel(edge, "base")
-        for edge in self.db.list_goal_edges(goal_id):
+        for edge in goal_edges_list:
             if edge["edge_kind"] == "prereq":
                 add_prereq(
                     {
@@ -623,7 +657,15 @@ class GraphEngine:
                     "agent",
                 )
 
-        stats = self.goal_stats(goal, goal_ids, prereq_edges=prereq)
+        stats = self.goal_stats(
+            goal,
+            goal_ids,
+            prereq_edges=prereq,
+            progress=progress,
+            global_progress=global_progress,
+            notes=notes,
+            goal_nodes_list=goal_nodes_list,
+        )
         # 为 Agent 新节点补齐度数，使画布半径/枢纽排序与基座一致
         in_degree: dict[str, int] = defaultdict(int)
         out_degree: dict[str, int] = defaultdict(int)
@@ -1518,6 +1560,7 @@ class GraphEngine:
         goal = graph["goal"]
         stats = graph["stats"]
         by_id = {n["id"]: n for n in graph["nodes"]}
+        notes_by_node = self.db.note_map(goal_id)
         in_goal = {n["id"] for n in graph["nodes"] if n.get("_in_goal")}
         status_zh = {
             "unstarted": "未开始",
@@ -1587,7 +1630,7 @@ class GraphEngine:
                     for item in custom:
                         mark = "x" if item in checked else " "
                         add(f"  - [{mark}] {item}（自定义）")
-                note = self.db.get_note(goal_id, nid)
+                note = notes_by_node.get(nid)
                 if note and note.get("content_md"):
                     add("- **学习笔记**：")
                     add("")

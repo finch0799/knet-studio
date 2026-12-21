@@ -239,8 +239,14 @@ class KnetHandler(BaseHTTPRequestHandler):
         self.send_json({"ok": False, "error": message, "code": code}, status=status)
 
     def read_json(self) -> dict:
-        length = int(self.headers.get("Content-Length") or 0)
-        if length <= 0:
+        raw_length = self.headers.get("Content-Length")
+        try:
+            length = int(raw_length or 0)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Content-Length 非法") from exc
+        if length < 0:
+            raise ValueError("Content-Length 不能为负数")
+        if length == 0:
             return {}
         if length > MAX_BODY:
             raise ValueError("请求体过大")
@@ -1106,11 +1112,16 @@ class KnetHandler(BaseHTTPRequestHandler):
         goal = self.server.db.get_goal(goal_id)
         if not goal:
             raise KeyError(f"目标不存在：{goal_id}")
+        title = body.get("title")
+        if "title" in body:
+            title = clean_str(title)
+            if not title:
+                raise ValueError("目标标题不能为空")
         non_goals = body.get("non_goals")
         if non_goals is not None and not isinstance(non_goals, list):
             raise ValueError("non_goals 必须是数组")
         updated = self.server.db.update_goal_meta(
-            goal_id, title=body.get("title"), done=body.get("done"),
+            goal_id, title=title, done=body.get("done"),
             story=body.get("story"), non_goals=non_goals,
         )
         updated["stats"] = self.server.engine.goal_stats(updated)
@@ -1131,6 +1142,10 @@ class KnetHandler(BaseHTTPRequestHandler):
         patch = {key: body.get(key) for key in ("name", "summary", "why") if key in body}
         if not patch:
             raise ValueError("至少提供 name / summary / why 之一")
+        if "name" in patch:
+            patch["name"] = clean_str(patch["name"])
+            if not patch["name"]:
+                raise ValueError("节点名称不能为空")
         result = self.server.engine.patch_goal_node(goal_id, node_id, patch)
         if not result:
             raise KeyError(f"目标或节点不存在：{node_id}")
@@ -1314,7 +1329,11 @@ class KnetHandler(BaseHTTPRequestHandler):
         node = next((n for n in graph["nodes"] if n["id"] == node_id), None)
         if not node:
             raise KeyError(f"节点不存在：{node_id}")
-        progress = self.server.db.get_progress(goal_id, node_id) or self.server.db.default_progress(goal_id, node_id)
+        progress = (
+            self.server.db.get_progress(goal_id, node_id)
+            or node.get("_progress")
+            or self.server.db.default_progress(goal_id, node_id)
+        )
         note = self.server.db.get_note(goal_id, node_id) or self.server.db.default_note(goal_id, node_id)
         messages = self.server.db.list_messages(goal_id, node_id)
         self.send_json({
@@ -1342,7 +1361,11 @@ class KnetHandler(BaseHTTPRequestHandler):
 
         self._auto_learning(goal_id, node_id)
         history = self.server.db.list_messages(goal_id, node_id)
-        progress = self.server.db.get_progress(goal_id, node_id) or self.server.db.default_progress(goal_id, node_id)
+        progress = (
+            self.server.db.get_progress(goal_id, node_id)
+            or node.get("_progress")
+            or self.server.db.default_progress(goal_id, node_id)
+        )
         note = self.server.db.get_note(goal_id, node_id) or self.server.db.default_note(goal_id, node_id)
         messages = prompts.chat_messages(
             context["node"], goal, context, history, message, quick_action,
@@ -1439,7 +1462,11 @@ class KnetHandler(BaseHTTPRequestHandler):
         if not context:
             raise KeyError(f"节点不存在：{node_id}")
         self._auto_learning(goal_id, node_id)
-        progress = self.server.db.get_progress(goal_id, node_id) or self.server.db.default_progress(goal_id, node_id)
+        progress = (
+            self.server.db.get_progress(goal_id, node_id)
+            or node.get("_progress")
+            or self.server.db.default_progress(goal_id, node_id)
+        )
         note = self.server.db.get_note(goal_id, node_id) or self.server.db.default_note(goal_id, node_id)
 
         self.sse_start()
