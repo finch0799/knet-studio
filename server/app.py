@@ -47,7 +47,12 @@ DEFAULT_DB_PATH = ROOT / "workspace" / "knet_agent.db"
 DEFAULT_CONFIG_PATH = ROOT / "workspace" / "config.json"
 DEFAULT_WEB_DIR = ROOT / "web" / "app"
 MAX_BODY = 4 * 1024 * 1024
+MAX_BACKUP_BODY = MAX_BODY
 LOOPBACK_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+class PayloadTooLargeError(Exception):
+    """HTTP 请求体超过服务端允许的最大字节数（返回 413）。"""
 
 
 def _host_header_is_loopback(value: str | None) -> bool:
@@ -238,7 +243,32 @@ class KnetHandler(BaseHTTPRequestHandler):
     def send_error_json(self, status: int, message: str, code: str = "error") -> None:
         self.send_json({"ok": False, "error": message, "code": code}, status=status)
 
-    def read_json(self) -> dict:
+    def _drain_unread_body(self, cap_bytes: int = 8 * 1024 * 1024) -> None:
+        """返回 413 后按块丢弃残留请求体（O(1) 内存），避免 Windows 关闭带未读缓冲的套接字触发 TCP RST。"""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            return
+        if length <= 0 or length > cap_bytes:
+            return
+        remaining = length
+        prev_timeout = self.connection.gettimeout()
+        try:
+            self.connection.settimeout(0.5)
+            while remaining > 0:
+                chunk = self.rfile.read(min(remaining, 65536))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+        except OSError:
+            pass
+        finally:
+            try:
+                self.connection.settimeout(prev_timeout)
+            except OSError:
+                pass
+
+    def read_json(self, *, max_bytes: int = MAX_BODY) -> dict:
         raw_length = self.headers.get("Content-Length")
         try:
             length = int(raw_length or 0)
@@ -248,9 +278,16 @@ class KnetHandler(BaseHTTPRequestHandler):
             raise ValueError("Content-Length 不能为负数")
         if length == 0:
             return {}
-        if length > MAX_BODY:
-            raise ValueError("请求体过大")
+        if length > max_bytes:
+            limit_label = (
+                f"{max_bytes / (1024 * 1024):.1f} MB"
+                if max_bytes >= 1024 * 1024
+                else f"{max_bytes} 字节"
+            )
+            raise PayloadTooLargeError(f"请求体过大，单次上限为 {limit_label}")
         raw = self.rfile.read(length)
+        if len(raw) > max_bytes:
+            raise PayloadTooLargeError("请求体超过允许大小上限")
         try:
             data = json.loads(raw.decode("utf-8"))
         except (ValueError, UnicodeDecodeError) as exc:
@@ -321,6 +358,14 @@ class KnetHandler(BaseHTTPRequestHandler):
                 self._serve_static(path)
             else:
                 self.send_error_json(405, "静态资源只支持 GET", "method_not_allowed")
+        except PayloadTooLargeError as exc:
+            self.close_connection = True
+            self.send_json(
+                {"ok": False, "error": str(exc), "code": "payload_too_large"},
+                status=413,
+                extra_headers={"Connection": "close"},
+            )
+            self._drain_unread_body()
         except ValueError as exc:
             self.send_error_json(400, str(exc), "bad_request")
         except KeyError as exc:
@@ -451,15 +496,29 @@ class KnetHandler(BaseHTTPRequestHandler):
             pass
 
     def _import_backup(self) -> None:
-        body = self.read_json()
-        mode = clean_str(body.get("mode"), "merge")
-        snapshot = body.get("backup") if isinstance(body.get("backup"), dict) else body
+        body = self.read_json(max_bytes=MAX_BACKUP_BODY)
+        if not body:
+            raise ValueError("备份请求体不能为空")
+        raw_mode = body.get("mode")
+        if raw_mode is None or raw_mode == "":
+            mode = "merge"
+        else:
+            mode = clean_str(raw_mode)
+            if mode not in ("merge", "replace"):
+                raise ValueError("无效的导入模式，仅支持 merge 或 replace")
+        if "backup" in body:
+            if not isinstance(body["backup"], dict):
+                raise ValueError("备份数据格式无效：backup 必须是 JSON 对象")
+            snapshot = body["backup"]
+        else:
+            snapshot = body
+        self.server.db.validate_backup(snapshot)
         if mode == "replace":
             auto_backup_database(self.server.db, force=True)
         imported = self.server.db.import_backup(snapshot, mode=mode)
         self.send_json({
             "ok": True,
-            "mode": "replace" if mode == "replace" else "merge",
+            "mode": mode,
             "imported": imported,
             "db": self.server.db.counts(),
         })

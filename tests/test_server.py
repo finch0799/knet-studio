@@ -1613,6 +1613,133 @@ class ServerLifecycleTest(unittest.TestCase):
         self.assertTrue(goal_graph["stats"].get("recommended_next_node_id"))
         assert_dag(self, goal_graph)
 
+    # ------------------------------------------------------------------ 30
+    def test_30_backup_import_guards_and_atomic_rollback(self):
+        # 构造隔离服务，便于精确验证整库不变性与事务回滚
+        tempdir = Path(tempfile.mkdtemp(prefix="knet-backup-guard-"))
+        server = create_server(
+            "127.0.0.1", 0,
+            db_path=tempdir / "guard.db",
+            config_path=tempdir / "config.json",
+            root=ROOT,
+        )
+        port = server.server_address[1]
+        base = f"http://127.0.0.1:{port}"
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def raw_request(method: str, path: str, raw_body: bytes | None = None):
+            headers = {"Content-Type": "application/json"} if raw_body is not None else {}
+            req = urllib.request.Request(base + path, data=raw_body, headers=headers, method=method)
+            try:
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    return resp.status, json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as exc:
+                raw = exc.read()
+                try:
+                    return exc.code, json.loads(raw.decode("utf-8"))
+                except (ValueError, UnicodeDecodeError):
+                    return exc.code, {"raw": raw.decode("utf-8", errors="replace")}
+
+        try:
+            # 1) 建立基线数据并导出合法备份
+            server.db.create_goal("基线保护目标", goal_id="G1")
+            server.db.upsert_note("G1", "be.http", "原始笔记绝不能丢失", ["safe"])
+            server.db.upsert_progress("G1", "be.http", status="mastered")
+            st_exp, snapshot = raw_request("GET", "/api/backup/export")
+            self.assertEqual(st_exp, 200)
+            self.assertEqual(snapshot["format"], "knet-backup")
+            baseline_counts = server.db.counts()
+
+            # 2) 畸形 JSON -> 400 中文错误，原数据完好
+            st_bad_json, err_json = raw_request("POST", "/api/backup/import", b"{not valid json")
+            self.assertEqual(st_bad_json, 400)
+            self.assertIn("JSON", err_json.get("error", ""))
+            self.assertEqual(server.db.counts(), baseline_counts)
+
+            # 3) 各类结构缺失/非法模式/缺必填字段 -> 400 中文错误，原数据完好
+            invalid_payloads = [
+                b"[]",
+                b"{}",
+                json.dumps({"backup": "not-a-dict"}).encode("utf-8"),
+                json.dumps({"mode": "truncate", "backup": snapshot}).encode("utf-8"),
+                json.dumps({"format": "wrong-format", "version": 1, "tables": {"goals": []}}).encode("utf-8"),
+                json.dumps({"format": "knet-backup", "version": 99, "tables": {"goals": []}}).encode("utf-8"),
+                json.dumps({"format": "knet-backup", "version": 1, "tables": {}}).encode("utf-8"),
+                json.dumps({"format": "knet-backup", "version": 1, "tables": {"goals": "bad"}}).encode("utf-8"),
+                json.dumps({
+                    "mode": "replace",
+                    "backup": {
+                        "format": "knet-backup",
+                        "version": 1,
+                        "tables": {"goals": [{"id": "G2", "created_at": "2026-01-01T00:00:00", "updated_at": "2026-01-01T00:00:00"}]},
+                    },
+                }).encode("utf-8"),
+            ]
+            for payload in invalid_payloads:
+                code, err = raw_request("POST", "/api/backup/import", payload)
+                self.assertEqual(code, 400, f"应返回 400，实际 {code}: {err}")
+                self.assertTrue(err.get("error"), f"应返回明确中文错误：{err}")
+                self.assertEqual(server.db.counts(), baseline_counts)
+                self.assertEqual(server.db.get_note("G1", "be.http")["content_md"], "原始笔记绝不能丢失")
+
+            # 4) 事务中途异常（模拟 replace 清表并写入新目标后，后续表触发 SQLite 约束失败）-> 必须整体原子回滚，原数据完好
+            bad_mid_tx = json.loads(json.dumps(snapshot))
+            bad_mid_tx["tables"]["goals"].append({
+                "id": "G2",
+                "title": "事务中途不应落盘的目标",
+                "created_at": "2026-01-01T00:00:00",
+                "updated_at": "2026-01-01T00:00:00",
+            })
+            # goal_messages.id 为 INTEGER PRIMARY KEY，写入非整数触发 sqlite3.IntegrityError (datatype mismatch)
+            bad_mid_tx["tables"]["goal_messages"].append({
+                "id": "not-an-integer",
+                "goal_id": "G2",
+                "focus_node_id": "",
+                "role": "user",
+                "content": "触发中途回滚",
+                "meta_json": "{}",
+                "created_at": "2026-01-01T00:00:00",
+            })
+            code_tx, err_tx = raw_request(
+                "POST",
+                "/api/backup/import",
+                json.dumps({"mode": "replace", "backup": bad_mid_tx}, ensure_ascii=False).encode("utf-8"),
+            )
+            self.assertEqual(code_tx, 400, err_tx)
+            self.assertIn("回滚", err_tx.get("error", ""))
+            self.assertEqual(server.db.counts(), baseline_counts)
+            self.assertIsNotNone(server.db.get_goal("G1"))
+            self.assertIsNone(server.db.get_goal("G2"))
+            self.assertEqual(server.db.get_note("G1", "be.http")["content_md"], "原始笔记绝不能丢失")
+
+            # 5) 超大包 (> MAX_BACKUP_BODY) -> 413 中文错误，原数据完好
+            oversized = b"{" + b" " * (app_module.MAX_BACKUP_BODY + 128) + b"}"
+            code_413, err_413 = raw_request("POST", "/api/backup/import", oversized)
+            self.assertEqual(code_413, 413, err_413)
+            self.assertEqual(err_413.get("code"), "payload_too_large")
+            self.assertIn("过大", err_413.get("error", ""))
+            self.assertEqual(server.db.counts(), baseline_counts)
+
+            # 6) 合法备份导出 + 恢复闭环（删除后 replace 完整恢复）
+            self.assertTrue(server.db.delete_goal("G1"))
+            self.assertIsNone(server.db.get_goal("G1"))
+            code_ok, res_ok = raw_request(
+                "POST",
+                "/api/backup/import",
+                json.dumps({"mode": "replace", "backup": snapshot}, ensure_ascii=False).encode("utf-8"),
+            )
+            self.assertEqual(code_ok, 200, res_ok)
+            self.assertTrue(res_ok.get("ok"))
+            self.assertEqual(server.db.get_goal("G1")["title"], "基线保护目标")
+            self.assertEqual(server.db.get_note("G1", "be.http")["content_md"], "原始笔记绝不能丢失")
+            self.assertEqual(server.db.get_progress("G1", "be.http")["status"], "mastered")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+            shutil.rmtree(tempdir, ignore_errors=True)
+
 
 def engine_catalog() -> list[dict]:
     database = Database(Path(tempfile.mkdtemp(prefix="knet-catalog-")) / "catalog.db")

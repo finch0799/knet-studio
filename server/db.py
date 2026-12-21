@@ -939,66 +939,134 @@ class Database:
         "node_messages": ("goal_id", "node_id", "role", "content", "created_at"),
         "goal_messages": ("goal_id", "focus_node_id", "role", "content", "created_at"),
     }
+    BACKUP_REQUIRED_COLS: dict[str, tuple[str, ...]] = {
+        "goals": ("id", "title", "created_at", "updated_at"),
+        "goal_nodes": ("goal_id", "node_id", "data_json", "created_at"),
+        "goal_edges": ("goal_id", "edge_kind", "from_id", "to_id", "strength_or_type", "created_at"),
+        "node_progress": ("goal_id", "node_id", "updated_at"),
+        "node_notes": ("goal_id", "node_id", "updated_at"),
+        "node_messages": ("goal_id", "node_id", "role", "content", "created_at"),
+        "goal_messages": ("goal_id", "role", "content", "created_at"),
+        "goal_batches": ("batch_id", "goal_id", "op_type", "created_at"),
+    }
+    BACKUP_NONEMPTY_COLS = frozenset({
+        "id", "title", "goal_id", "node_id", "batch_id", "op_type",
+        "edge_kind", "from_id", "to_id", "strength_or_type", "role",
+    })
+
+    def validate_backup(self, payload: Any) -> dict[str, list[dict]]:
+        """校验备份 JSON 顶层结构、版本、表结构与必填字段，非法时抛出明确中文 ValueError。"""
+        if not isinstance(payload, dict):
+            raise ValueError("备份文件格式无效：顶层必须是 JSON 对象")
+        if "format" in payload and payload.get("format") != "knet-backup":
+            raise ValueError("备份文件格式无效：format 必须为 knet-backup")
+        if "version" in payload:
+            ver = payload.get("version")
+            if isinstance(ver, bool) or ver != 1:
+                raise ValueError("不支持的备份文件版本，仅支持 version=1")
+        tables_data = payload.get("tables")
+        if not isinstance(tables_data, dict):
+            raise ValueError("备份文件格式无效：缺少 tables 字段或类型错误")
+        known_present = [t for t in self.BACKUP_TABLES if t in tables_data]
+        if not known_present:
+            raise ValueError("备份文件结构缺失：tables 中不包含任何已知数据表")
+
+        validated: dict[str, list[dict]] = {}
+        for table in self.BACKUP_TABLES:
+            if table not in tables_data:
+                continue
+            rows = tables_data[table]
+            if not isinstance(rows, list):
+                raise ValueError(f"备份数据结构无效：tables.{table} 必须是数组")
+            required_cols = self.BACKUP_REQUIRED_COLS.get(table, ())
+            for idx, row in enumerate(rows):
+                if not isinstance(row, dict):
+                    raise ValueError(f"备份数据结构无效：tables.{table}[{idx}] 必须是对象")
+                for col in required_cols:
+                    val = row.get(col)
+                    if val is None or (col in self.BACKUP_NONEMPTY_COLS and isinstance(val, str) and not val.strip()):
+                        raise ValueError(f"备份数据缺少必填字段：tables.{table}[{idx}].{col}")
+                for key, val in row.items():
+                    if val is not None and not isinstance(val, (str, int, float, bool)):
+                        raise ValueError(f"备份数据字段类型非法：tables.{table}[{idx}].{key}")
+            validated[table] = rows
+        return validated
 
     def import_backup(self, payload: dict, *, mode: str = "merge") -> dict[str, int]:
-        if not isinstance(payload, dict) or not isinstance(payload.get("tables"), dict):
-            raise ValueError("备份文件格式无效：缺少 tables 字段")
-        tables_data = payload["tables"]
-        mode = "replace" if mode == "replace" else "merge"
-        conn = self._connect()
+        if mode not in ("merge", "replace"):
+            raise ValueError("无效的导入模式，仅支持 merge 或 replace")
+        tables_data = self.validate_backup(payload)
+        conn = sqlite3.connect(str(self.path), timeout=15.0, isolation_level=None)
+        conn.row_factory = sqlite3.Row
         imported: dict[str, int] = {}
+        in_tx = False
         try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA synchronous=NORMAL")
+            conn.execute("PRAGMA busy_timeout=15000")
             conn.execute("PRAGMA foreign_keys = OFF")
-            with conn:
-                if mode == "replace":
-                    # 整库覆盖恢复：先清空全表，再按原主键完整还原
-                    for table in reversed(self.BACKUP_TABLES):
-                        conn.execute(f"DELETE FROM {table}")
-                for table in self.BACKUP_TABLES:
-                    rows = tables_data.get(table)
-                    if not isinstance(rows, list):
-                        imported[table] = 0
-                        continue
-                    valid_cols = {
-                        r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()
-                    }
-                    strip_id = mode == "merge" and table in self.MERGE_STRIP_ID_TABLES
-                    dedupe_keys = self.MESSAGE_DEDUPE_KEYS.get(table) if mode == "merge" else None
-                    count = 0
-                    for row in rows:
-                        if not isinstance(row, dict):
+            valid_cols_map = {
+                table: {r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+                for table in self.BACKUP_TABLES
+            }
+            conn.execute("BEGIN IMMEDIATE")
+            in_tx = True
+            if mode == "replace":
+                # 整库覆盖恢复：先清空全表，再按原主键完整还原（任一步失败则整体回滚）
+                for table in reversed(self.BACKUP_TABLES):
+                    conn.execute(f"DELETE FROM {table}")
+            for table in self.BACKUP_TABLES:
+                rows = tables_data.get(table)
+                if rows is None:
+                    imported[table] = 0
+                    continue
+                valid_cols = valid_cols_map[table]
+                strip_id = mode == "merge" and table in self.MERGE_STRIP_ID_TABLES
+                dedupe_keys = self.MESSAGE_DEDUPE_KEYS.get(table) if mode == "merge" else None
+                count = 0
+                for idx, row in enumerate(rows):
+                    cols = [c for c in row.keys() if c in valid_cols]
+                    if strip_id:
+                        # 安全合并：丢弃跨库自增 id，交给本地 AUTOINCREMENT 重新分配
+                        cols = [c for c in cols if c != "id"]
+                    if not cols:
+                        raise ValueError(f"备份数据结构无效：tables.{table}[{idx}] 无有效字段")
+                    if dedupe_keys and all(key in row for key in dedupe_keys):
+                        # 同库重复 merge 时按业务键去重，避免消息无限堆叠
+                        where = " AND ".join(f"{key} = ?" for key in dedupe_keys)
+                        exists = conn.execute(
+                            f"SELECT 1 FROM {table} WHERE {where} LIMIT 1",
+                            [row[key] for key in dedupe_keys],
+                        ).fetchone()
+                        if exists:
                             continue
-                        cols = [c for c in row.keys() if c in valid_cols]
-                        if not cols:
-                            continue
-                        if strip_id:
-                            # 安全合并：丢弃跨库自增 id，交给本地 AUTOINCREMENT 重新分配
-                            cols = [c for c in cols if c != "id"]
-                            if not cols:
-                                continue
-                        if dedupe_keys and all(key in row for key in dedupe_keys):
-                            # 同库重复 merge 时按业务键去重，避免消息无限堆叠
-                            where = " AND ".join(f"{key} = ?" for key in dedupe_keys)
-                            exists = conn.execute(
-                                f"SELECT 1 FROM {table} WHERE {where} LIMIT 1",
-                                [row[key] for key in dedupe_keys],
-                            ).fetchone()
-                            if exists:
-                                continue
-                        placeholders = ",".join("?" for _ in cols)
-                        col_sql = ",".join(cols)
-                        values = [row[c] for c in cols]
-                        verb = "INSERT OR IGNORE" if strip_id else "INSERT OR REPLACE"
-                        cur = conn.execute(
-                            f"{verb} INTO {table} ({col_sql}) VALUES ({placeholders})",
-                            values,
-                        )
-                        if cur.rowcount > 0:
-                            count += 1
-                    imported[table] = count
-            conn.execute("PRAGMA foreign_keys = ON")
+                    placeholders = ",".join("?" for _ in cols)
+                    col_sql = ",".join(cols)
+                    values = [row[c] for c in cols]
+                    verb = "INSERT OR IGNORE" if strip_id else "INSERT OR REPLACE"
+                    cur = conn.execute(
+                        f"{verb} INTO {table} ({col_sql}) VALUES ({placeholders})",
+                        values,
+                    )
+                    if cur.rowcount > 0:
+                        count += 1
+                imported[table] = count
+            conn.execute("COMMIT")
+            in_tx = False
             return imported
+        except ValueError:
+            if in_tx:
+                conn.execute("ROLLBACK")
+            raise
+        except sqlite3.Error as exc:
+            if in_tx:
+                conn.execute("ROLLBACK")
+            raise ValueError(f"备份数据写入失败，已回滚原有数据：{exc}") from exc
         finally:
+            try:
+                conn.execute("PRAGMA foreign_keys = ON")
+            except sqlite3.Error:
+                pass
             conn.close()
 
     # ------------------------------------------------------------------ misc
