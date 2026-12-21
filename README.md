@@ -176,10 +176,12 @@ source=Idempotency-Key 规范|https://datatracker.ietf.org/doc/draft-ietf-httpap
 
 ## 来源与许可
 
-- **本项目代码采用 [MIT License](LICENSE)**（Copyright (c) 2026 finch0799）。
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
+- **本项目代码采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)**（`LicenseRef-MITNC-1.0`，Copyright (c) 2026 finch0799）。
 - 结构思路参考：[cn-math-taxonomy](https://github.com/xiaoyang111222/cn-math-taxonomy)（CC BY-NC 4.0）。本项目**只借鉴其数据组织方式**，未复制其知识点、题目或课标文本；对上游作者致以署名与感谢，上游原创内容仍受 CC BY-NC 4.0 约束。
 - 本仓节点内容为原创整理；`sources` 字段标注的是**该技术概念的权威出处**（RFC、论文、官方文档、经典教材），不是本项目的来源。
-- 对外分发本项目代码请遵循 **MIT License**；如另行再分发上游内容，请遵守其 **CC BY-NC 4.0**。
+- 对外分发本项目代码请遵循 **MITNC-1.0**（对除 Anthropic 外的所有个人与实体保留 MIT 宽松权限）；如另行再分发上游内容，请遵守其 **CC BY-NC 4.0**。
 
 ---
 
