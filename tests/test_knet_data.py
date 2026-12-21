@@ -217,6 +217,53 @@ class KnetDataIntegrityTest(unittest.TestCase):
                 rel_external_domains.add(by_id[a]["domain"])
         self.assertGreaterEqual(len(rel_external_domains), 6, f"ai-agent 跨域关联域数量过少：{sorted(rel_external_domains)}")
 
+    def test_06_bilingual_readme_links_license_and_consistency(self):
+        stats = self.compiled_graph["stats"]
+        readme_zh = ROOT / "README.md"
+        readme_en = ROOT / "README.en.md"
+        self.assertTrue(readme_zh.is_file(), "缺少中文 README.md")
+        self.assertTrue(readme_en.is_file(), "缺少英文 README.en.md")
+
+        link_re = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+        conflict_markers = ("<<<<<<<", "=======", ">>>>>>>")
+
+        texts = {
+            "README.md": readme_zh.read_text(encoding="utf-8"),
+            "README.en.md": readme_en.read_text(encoding="utf-8"),
+        }
+        for name, text in texts.items():
+            for marker in conflict_markers:
+                self.assertNotIn(marker, text, f"{name} 包含未解决的 git 冲突标记 {marker}")
+            self.assertIn("MITNC-1.0", text, f"{name} 缺少 MITNC-1.0 协议声明")
+            self.assertIn("LICENSE", text, f"{name} 缺少 LICENSE 链接")
+            self.assertIn("cn-math-taxonomy", text, f"{name} 缺少上游骨架致谢")
+            self.assertIn("ai-agent", text, f"{name} 缺少 ai-agent 域说明")
+            for num in (
+                str(stats["nodes"]),
+                str(stats["prereq_edges"]),
+                str(stats["rel_edges"]),
+                str(stats["anchors"]),
+                str(len(stats["by_domain"])),
+            ):
+                self.assertIn(num, text, f"{name} 缺少最新统计数字 {num}")
+
+            for raw_target in link_re.findall(text):
+                target = raw_target.strip().split()[0].strip("<>")
+                if not target or target.startswith(("http://", "https://", "mailto:", "#")):
+                    continue
+                rel_path = target.split("#", 1)[0].split("?", 1)[0]
+                if not rel_path:
+                    continue
+                resolved = (ROOT / rel_path).resolve()
+                self.assertTrue(
+                    resolved.exists(),
+                    f"{name} 中的本地相对链接目标不存在：{raw_target!r} -> {resolved}",
+                )
+
+        # 双语 README 顶部互链校验
+        self.assertIn("README.en.md", texts["README.md"], "README.md 应链接到 README.en.md")
+        self.assertIn("README.md", texts["README.en.md"], "README.en.md 应链接到 README.md")
+
 
 class KnetValidatorNegativeTest(unittest.TestCase):
     """负向合成用例：确保 knet.py 校验器能秒级拦住各类坏数据。"""

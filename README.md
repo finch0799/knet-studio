@@ -1,5 +1,9 @@
 # knet · 执行锚点反推式知识网络
 
+**简体中文** | [English](README.en.md)
+
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 > 从「做一个小程序上线」这样的交付物出发，反推链路上的技术，长成一棵**有层次、有关系、可校验**的知识树，再通过关联边扩展成网络。
 >
 > 骨架移植自 [cn-math-taxonomy](https://github.com/xiaoyang111222/cn-math-taxonomy)（只借结构，未复制其内容）。
