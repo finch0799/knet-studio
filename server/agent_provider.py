@@ -1622,9 +1622,11 @@ class DemoProvider:
             target = 1 if layer >= 3 else (4 if node.get("domain") in ("ops", "security") else 2)
             if node["id"] not in stage_plan[target][3]:
                 stage_plan[target][3].append(node["id"])
+        # 按深度裁剪后可能整段没有节点：丢掉空阶段并重排 S0..Sn，避免前端出现阶段编号断档
+        planned = [(label, goal, list(dict.fromkeys(nodes))) for _, label, goal, nodes in stage_plan if nodes]
         steps = [
-            {"code": code, "label": label, "goal": goal, "nodes": list(dict.fromkeys(nodes))}
-            for code, label, goal, nodes in stage_plan
+            {"code": f"S{index}", "label": label, "goal": goal, "nodes": nodes}
+            for index, (label, goal, nodes) in enumerate(planned)
         ]
 
         self._stage(on_stage, "validate", "执行 knet 无环校验、层级单调性检查与基座去重…")

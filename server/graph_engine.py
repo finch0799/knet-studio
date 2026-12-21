@@ -1341,7 +1341,20 @@ class GraphEngine:
                 if final and final not in nodes:
                     nodes.append(final)
             steps.append({"code": code, "label": label, "goal": goal, "nodes": nodes})
-        return steps
+        return self._drop_empty_steps(steps)
+
+    @staticmethod
+    def _drop_empty_steps(steps: list[dict]) -> list[dict]:
+        """丢掉没有任何节点的空阶段，并把剩余阶段重编号为连续的 S0..Sn。
+
+        Agent 生成的阶段计划会按深度裁剪节点，某些阶段（例如「基础准备」在标准深度下）
+        可能一个节点都分不到。这些空阶段既不渲染、又会让阶段编号出现 S0→S2 的断档，
+        因此统一在落库前剔除并重排编号。
+        """
+        kept = [step for step in steps if step.get("nodes")]
+        for index, step in enumerate(kept):
+            step["code"] = f"S{index}"
+        return kept
 
     @staticmethod
     def _attach_unplaced_nodes(steps: list[dict], node_ids: Iterable[str]) -> None:
@@ -1548,7 +1561,7 @@ class GraphEngine:
             steps.append({"code": code, "label": label, "goal": goal, "nodes": []})
         for index, nid in enumerate(node_ids):
             steps[index % len(steps)]["nodes"].append(nid)
-        return steps
+        return GraphEngine._drop_empty_steps(steps)
 
     @staticmethod
     def _default_story(title: str, prompt: str) -> str:

@@ -1613,6 +1613,23 @@ class ServerLifecycleTest(unittest.TestCase):
         self.assertTrue(goal_graph["stats"].get("recommended_next_node_id"))
         assert_dag(self, goal_graph)
 
+    # ------------------------------------------------------------------ 29b
+    def test_29b_goal_steps_are_contiguous_and_never_empty(self):
+        """生成的学习阶段不能有空阶段，阶段编号必须连续（S0..Sn），否则前端列表会出现编号断档。"""
+        for depth in ("quick", "standard", "deep"):
+            done = self.create_goal("从零做出自己的 AI Agent", depth=depth)
+            steps = done["graph"]["goal"]["steps"]
+            self.assertTrue(steps, f"{depth} 深度应至少生成一个学习阶段")
+            codes = [step["code"] for step in steps]
+            self.assertEqual(codes, [f"S{i}" for i in range(len(steps))],
+                             f"{depth} 深度的阶段编号应连续，实际：{codes}")
+            for step in steps:
+                self.assertTrue(step.get("nodes"), f"{depth} 深度的阶段 {step['code']} 不应为空")
+            stats = done["graph"]["stats"]
+            self.assertEqual(stats["step_count"], len(steps))
+            self.assertTrue(all(item["total"] > 0 for item in stats["step_stats"]),
+                            f"{depth} 深度的 step_stats 不应出现 0 节点阶段：{stats['step_stats']}")
+
     # ------------------------------------------------------------------ 30
     def test_30_backup_import_guards_and_atomic_rollback(self):
         # 构造隔离服务，便于精确验证整库不变性与事务回滚
