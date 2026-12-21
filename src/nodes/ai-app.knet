@@ -28,6 +28,7 @@ why=上下文塞满会挤掉关键指令，也会让成本和延迟一起上升�
 cando=为一个多轮对话设计上下文预算表; 说明截断历史与摘要历史的取舍
 prereq=ml.tokenizer(soft); ai.llm.api(soft)
 anchor=A1:S6
+source=OpenAI Tokenizer 与上下文长度说明|https://platform.openai.com/docs/guides/text|exact
 
 ### ai.prompt | 提示词设计与迭代
 kind=capability layer=2 domain=ai-app depth=3 level=4 vol=fast
@@ -63,6 +64,7 @@ why=它让模型从「会说」变成「会做」，也是 Agent 的最小单元
 cando=定义两个工具并处理参数校验失败; 说明为什么工具描述比函数名更重要
 prereq=ai.structured-output(hard); ai.prompt(soft)
 anchor=A1:S6
+source=OpenAI Function Calling 文档|https://platform.openai.com/docs/guides/function-calling|exact
 
 ### ai.agent | 智能体循环与终止条件
 kind=capability layer=2 domain=ai-app depth=4 level=4 vol=fast
@@ -71,6 +73,7 @@ why=没有终止与预算约束的 Agent 会无限调用工具，账单和事故
 cando=画出一个含终止条件的 Agent 状态机; 指出一次死循环的触发路径
 prereq=ai.function-calling(hard); ai.context(soft)
 anchor=A2:S7
+source=ReAct 论文|https://arxiv.org/abs/2210.03629|exact
 
 ### ai.mcp | MCP 与工具协议
 kind=capability layer=2 domain=ai-app depth=3 level=3 vol=fast
@@ -88,6 +91,7 @@ why=切得太碎丢上下文，切得太大召回不准，这是 RAG 效果最�
 cando=为一份长文档设计三种切分并比较召回; 说明为什么按标题切通常优于定长
 prereq=ai.rag(hard)
 anchor=A2:S2
+source=Anthropic Contextual Retrieval|https://www.anthropic.com/news/contextual-retrieval|exact
 
 ### ai.rag.embedding | 向量化与嵌入模型选择
 kind=capability layer=2 domain=ai-app depth=3 level=3 vol=fast
@@ -104,6 +108,7 @@ why=纯向量检索对编号、专有名词经常失灵，纯关键词又抓不�
 cando=实现一次混合检索并给出融合权重; 说明为什么编号类问题要用关键词兜底
 prereq=ai.rag(hard); db.vector(hard)
 anchor=A2:S3
+source=Elastic Hybrid Search 文档|https://www.elastic.co/guide/en/elasticsearch/reference/current/rrf.html|exact
 
 ### ai.rag.rerank | 重排与相关性校准
 kind=capability layer=2 domain=ai-app depth=4 level=4 vol=fast
@@ -112,6 +117,7 @@ why=召回多但排序差，模型会被无关材料带偏，答案看起来「�
 cando=跑一次重排并量化精度提升; 说明重排的延迟预算怎么定
 prereq=ai.rag.retrieval(hard)
 anchor=A2:S3
+source=Passage Re-ranking with BERT|https://arxiv.org/abs/1901.04085|exact
 
 ### ai.rag.query | 查询改写与多跳
 kind=capability layer=2 domain=ai-app depth=4 level=4 vol=fast
@@ -136,6 +142,7 @@ why=没有评测集的 AI 功能只能靠感觉迭代，改一个提示不知道
 cando=构建 50 题含三类难度的评测集; 说明如何避免评测集被「调参调穿」
 prereq=ml.metric(hard); ai.prompt(soft)
 anchor=A2:S5
+source=OpenAI Evals 指南|https://platform.openai.com/docs/guides/evals|exact
 
 ### ai.eval.metric | 忠实度、召回与拒答准确率
 kind=capability layer=2 domain=ai-app depth=4 level=4 vol=slow
@@ -243,6 +250,7 @@ why=AI 功能的线上问题大多无法复现，没有 trace 就只能靠用户
 cando=为一次问答链路埋出完整 trace; 说明如何定位一次「答非所问」
 prereq=be.logging(hard); ai.cost(soft)
 anchor=A1:S9
+source=OpenTelemetry GenAI 观测约定|https://opentelemetry.io/docs/specs/semconv/gen-ai/|exact
 
 ### ai.fallback | 降级、兜底与人工接管
 kind=capability layer=2 domain=ai-app depth=3 level=4 vol=fast

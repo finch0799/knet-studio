@@ -70,10 +70,11 @@ anchor=A1:S4
 ### be.retry | 重试、退避与抖动
 kind=capability layer=2 domain=backend depth=3 level=3 vol=stable
 summary=只对可重试错误重试，指数退避加随机抖动，设最大次数与总预算。
-why=无脑重试会把一次故障放大成雪崩。
+why=下游抖动时无脑同步重试会瞬间放大流量，把局部超时演变成全站级联雪崩。
 cando=为一次下游调用设置重试策略; 说明重试与幂等的配套关系
 prereq=be.error(hard); cs.net.tcp(soft)
 anchor=A1:S4
+source=AWS Builders Library Timeouts Retries and Backoff with Jitter|https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/|exact
 
 ### be.timeout | 超时预算与级联
 kind=capability layer=2 domain=backend depth=3 level=4 vol=stable

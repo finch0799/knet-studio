@@ -6,7 +6,7 @@
   "$defs": {
     "domain": {
       "type": "string",
-      "enum": ["product", "design", "frontend", "backend", "data", "ai-app", "ai-core", "arch", "ops", "security", "cs", "math", "craft"]
+      "enum": ["product", "design", "frontend", "backend", "data", "ai-app", "ai-core", "ai-agent", "arch", "ops", "security", "cs", "math", "craft"]
     },
     "layer": { "type": "integer", "minimum": 0, "maximum": 4 },
     "kind": { "type": "string", "enum": ["anchor", "capability", "foundation"] },

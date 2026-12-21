@@ -30,7 +30,7 @@ summary=定义标注规范、一致性检验与抽样复核，训练分布要覆
 why=标注口径不一致时，模型学到的是一半人一半人的平均，谁都不满意。
 cando=写出一份标注规范与一致性指标; 指出一次训练与线上分布不一致
 prereq=math.sampling(hard); ml.metric(soft)
-source=Labeling best practices|https://www.lightly.ai/|inferred
+source=Snorkel Rapid Training Data Creation|https://arxiv.org/abs/1711.10160|exact; Google ML Data Preparation Guide|https://developers.google.com/machine-learning/data-prep|exact
 
 ### ml.tokenizer | 分词与 BPE
 kind=foundation layer=3 domain=ai-core depth=3 level=3 vol=slow

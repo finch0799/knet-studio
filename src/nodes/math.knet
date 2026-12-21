@@ -22,7 +22,7 @@ summary=输入到输出的确定对应，极限刻画「无限逼近时趋向什
 why=复杂度分析、损失收敛、采样温度、缓存命中率曲线，都要用函数与极限的语言描述。
 cando=画出常见函数的增长曲线并比较阶; 说清「趋近」与「等于」的区别
 prereq=math.set(soft)
-source=普林斯顿微积分读本 第 2 章|https://www.amazon.com/dp/0691177311|inferred
+source=MIT OCW Single Variable Calculus|https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/|exact
 
 ### math.linear | 向量、矩阵与线性变换
 kind=foundation layer=4 domain=math depth=3 level=3 vol=stable
@@ -102,7 +102,7 @@ summary=用样本推断总体，前提是样本对总体有代表性。
 why=用户调研、日志分析、模型评测集，样本一歪，后面全错，而且错得很自信。
 cando=指出一个用户调研样本的选择偏差; 设计一个分层抽样方案
 prereq=math.stat(soft)
-source=统计推断 第 7 章 抽样分布|https://www.pearson.com/|inferred
+source=OpenStax Introductory Statistics 抽样与偏差|https://openstax.org/books/introductory-statistics-2e/pages/1-2-data-sampling-and-variation-in-data-and-sampling|exact
 
 ### math.info | 信息熵与交叉熵
 kind=foundation layer=4 domain=math depth=4 level=3 vol=stable
@@ -118,7 +118,7 @@ summary=用点与边刻画关系，度、连通性、路径、环是最基本的
 why=依赖图、知识图谱、社交网络、任务编排，都是图论对象的工程投影。
 cando=判断一张有向图是否有环; 说出度分布对系统瓶颈的含义
 prereq=math.set(hard)
-source=图论导引 第 1 章|https://www.pearson.com/|inferred
+source=Diestel Graph Theory|https://diestel-graph-theory.com/|exact
 
 ### math.numeric | 浮点数与数值稳定性
 kind=foundation layer=4 domain=math depth=3 level=3 vol=stable

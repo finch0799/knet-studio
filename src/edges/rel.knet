@@ -185,3 +185,76 @@ craft.estimate | bridges | arch.capacity
 db.warehouse | bridges | p.metric
 sec.audit | bridges | ops.audit
 ml.classic | bridges | db.warehouse
+
+# ---- 第三轮补充：AI Agent 与 LLM 工程域跨域成网 ----
+# implements：工程实现底层机制与理论
+agent.react.loop | implements | agent.theory.mdp-pomdp
+agent.guardrail.defense | implements | agent.theory.trust-boundary
+agent.sandbox | implements | agent.theory.trust-boundary
+agent.rag.hybrid-index | implements | agent.mech.embedding-space
+agent.router.cascade | implements | agent.mech.kv-prefix-cache
+agent.local.serving | implements | agent.mech.quant-gguf
+agent.mcp.server | implements | ai.mcp
+agent.output.schema-repair | implements | ai.structured-output
+
+# evolves：能力演进脉络
+agent.react.loop | evolves | ai.agent
+agent.state-machine | evolves | agent.react.loop
+agent.multi.orchestration | evolves | agent.state-machine
+agent.rag.pipeline | evolves | ai.rag
+agent.eval.trajectory | evolves | ai.eval
+agent.trace.otel | evolves | ai.obs
+agent.guardrail.defense | evolves | ai.guardrail
+
+# alternative：同一工程问题的替代选型
+agent.local.serving | alternative | ai.llm.api
+agent.state-machine | alternative | agent.react.loop
+agent.context.compaction | alternative | ml.long-context
+agent.memory.long | alternative | ai.rag
+
+# contrast：极易混淆的概念对照
+agent.memory.short | contrast | agent.memory.long
+agent.multi.orchestration | contrast | agent.react.loop
+agent.mech.kv-prefix-cache | contrast | ai.cache
+agent.rag.pipeline | contrast | scene.rag.qa
+agent.coding.harness | contrast | craft.unit-test
+
+# part-of：场景闭环的组成能力
+agent.coding.harness | part-of | scene.agent.coding-loop
+agent.sandbox | part-of | scene.agent.coding-loop
+agent.context.compaction | part-of | scene.agent.coding-loop
+agent.react.loop | part-of | scene.agent.coding-loop
+agent.state-machine | part-of | scene.agent.assistant
+agent.mcp.governance | part-of | scene.agent.assistant
+agent.rag.pipeline | part-of | scene.agent.assistant
+agent.hitl | part-of | scene.agent.assistant
+agent.guardrail.defense | part-of | scene.agent.assistant
+agent.router.cascade | part-of | scene.agent.assistant
+agent.trace.otel | part-of | scene.agent.assistant
+
+# uses：跨后端/前端/数据/运维/安全的运行时依赖
+agent.tool.execution | uses | be.idempotency
+agent.tool.execution | uses | be.timeout
+agent.mcp.server | uses | fe.web.stream
+agent.mcp.governance | uses | sec.oauth2
+agent.rag.hybrid-index | uses | db.vector
+agent.rag.hybrid-index | uses | db.search
+agent.memory.short | uses | db.redis
+agent.memory.long | uses | db.vector
+agent.sandbox | uses | ops.container
+agent.coding.harness | uses | craft.git
+agent.trace.otel | uses | ops.trace
+agent.router.cascade | uses | arch.gateway
+agent.local.serving | uses | ml.gpu
+
+# diagnoses：排障与定位手段
+agent.trace.otel | diagnoses | agent.react.loop
+agent.eval.trajectory | diagnoses | agent.planning
+agent.eval.trajectory | diagnoses | agent.rag.pipeline
+
+# bridges：跨域同构概念桥接
+agent.state-machine | bridges | arch.saga
+agent.multi.handoff | bridges | arch.boundary
+agent.hitl | bridges | ui.state
+agent.token-budget | bridges | arch.capacity
+agent.mcp.governance | bridges | sec.audit

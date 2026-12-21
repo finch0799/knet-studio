@@ -53,6 +53,7 @@ DOMAINS = {
     "data": "数据与存储",
     "ai-app": "AI 应用工程",
     "ai-core": "模型与算法",
+    "ai-agent": "AI Agent 与 LLM 工程",
     "arch": "架构与系统",
     "ops": "交付与运维",
     "security": "安全与合规",
@@ -63,7 +64,7 @@ DOMAINS = {
 DOMAIN_COLOR = {
     "product": "#f59e0b", "design": "#f472b6", "frontend": "#38bdf8",
     "backend": "#22c55e", "data": "#14b8a6", "ai-app": "#a78bfa",
-    "ai-core": "#818cf8", "arch": "#eab308", "ops": "#94a3b8",
+    "ai-core": "#818cf8", "ai-agent": "#06b6d4", "arch": "#eab308", "ops": "#94a3b8",
     "security": "#ef4444", "cs": "#60a5fa", "math": "#c084fc", "craft": "#fb923c",
 }
 LAYERS = {
