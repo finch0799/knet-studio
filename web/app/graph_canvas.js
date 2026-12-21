@@ -764,15 +764,33 @@ export class GraphCanvas {
     return true;
   }
 
-  highlightDomain(domain) {
+  highlightDomain(domain, opts = {}) {
     if (!domain) return;
     const ids = new Set(this.nodes.filter(node => node.domain === domain).map(node => node.id));
     if (!ids.size) return;
+    if (!this.state.domains.has(domain)) {
+      this.state.domains.add(domain);
+      this._recomputeLearningCache();
+    }
+    this.state.sel = null;
     this.state.traceKind = "domain";
     this.state.hiNodes = ids;
     this.state.hiCore = new Set();
     this.state.hiDist = new Map([...ids].map(id => [id, 0]));
+    if (opts.fit) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const id of ids) {
+        const gn = this.gById[id];
+        if (!gn) continue;
+        x0 = Math.min(x0, gn.x - gn.r - 48);
+        x1 = Math.max(x1, gn.x + gn.r + 48);
+        y0 = Math.min(y0, gn.y - gn.r - 48);
+        y1 = Math.max(y1, gn.y + gn.r + 48);
+      }
+      if (x0 <= x1) this.fitBounds({ x0, y0, x1, y1 }, 64, 64, opts.animate !== false);
+    }
     this.requestDraw();
+    this.emitChange();
   }
 
   activeHighlight() {

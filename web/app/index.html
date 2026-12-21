@@ -36,6 +36,7 @@
       <div id="search-drop"></div>
     </div>
 
+    <button class="btn top-overview" id="btn-overview" title="查看 14 个知识域掌握度总览 (O)">📊 <span class="overview-label">学习总览</span></button>
     <button class="model-pill" id="model-pill" title="查看或接入真实 AI">
       <span class="agent-dot" id="agent-dot"></span>
       <span id="model-label">示例模式 · 接入真 AI</span><span class="model-gear">⚙</span>
@@ -44,6 +45,8 @@
     <div class="menu-wrap">
       <button class="btn top-more" id="btn-more" title="更多操作">更多 ▾</button>
       <div class="popover top-more" id="more-menu">
+        <button class="pop-item" id="btn-menu-overview"><span>📊 14 域学习总览</span><kbd class="pop-kbd">O</kbd></button>
+        <button class="pop-item" id="btn-shortcuts"><span>⌨ 快捷键速查</span><kbd class="pop-kbd">?</kbd></button>
         <button class="pop-item" id="btn-onboarding">🧭 新手引导</button>
         <button class="pop-item" id="btn-theme">☀ 切换亮色模式</button>
         <button class="pop-item" id="btn-edit-goal">✎ 编辑当前目标信息</button>
@@ -400,6 +403,63 @@
     <footer class="modal-foot">
       <button class="btn" id="data-loc-backup">💾 立即备份 (.json)</button>
       <button class="btn primary" id="data-loc-ok">知道了</button>
+    </footer>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="overview-modal">
+  <div class="modal overview-modal" role="dialog" aria-modal="true" aria-labelledby="overview-title">
+    <header class="modal-head">
+      <div>
+        <h2 id="overview-title">📊 14 域学习总览</h2>
+        <p id="overview-sub">按 14 个知识域统计全库掌握度；点击任意域可一键切到知识地图并聚焦高亮。</p>
+      </div>
+      <button class="modal-close" id="overview-close" title="关闭 (Esc)">✕</button>
+    </header>
+    <div class="modal-body">
+      <div class="overview-summary" id="overview-summary"></div>
+      <div class="overview-grid" id="overview-grid"></div>
+    </div>
+    <footer class="modal-foot">
+      <span class="overview-tip">点击任意知识域卡片 → 切回知识地图并聚焦该域</span>
+      <button class="btn primary" id="overview-ok">关闭</button>
+    </footer>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="shortcuts-modal">
+  <div class="modal shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+    <header class="modal-head">
+      <div>
+        <h2 id="shortcuts-title">⌨ 快捷键速查</h2>
+        <p>输入框聚焦或中文输入法组合输入时不会误触发单键快捷键。</p>
+      </div>
+      <button class="modal-close" id="shortcuts-close" title="关闭 (Esc)">✕</button>
+    </header>
+    <div class="modal-body">
+      <div class="shortcuts-grid">
+        <section class="shortcuts-group">
+          <h3>导航与弹窗</h3>
+          <div class="shortcut-row"><span>搜索知识点</span><span class="shortcut-keys"><kbd>/</kbd></span></div>
+          <div class="shortcut-row"><span>切换到「学习路径」</span><span class="shortcut-keys"><kbd>Alt</kbd>+<kbd>1</kbd></span></div>
+          <div class="shortcut-row"><span>切换到「知识地图」</span><span class="shortcut-keys"><kbd>Alt</kbd>+<kbd>2</kbd></span></div>
+          <div class="shortcut-row"><span>打开 14 域学习总览</span><span class="shortcut-keys"><kbd>O</kbd></span></div>
+          <div class="shortcut-row"><span>打开快捷键速查</span><span class="shortcut-keys"><kbd>?</kbd></span></div>
+          <div class="shortcut-row"><span>关闭弹窗 / 菜单 / 取消高亮</span><span class="shortcut-keys"><kbd>Esc</kbd></span></div>
+        </section>
+        <section class="shortcuts-group">
+          <h3>地图画布与笔记</h3>
+          <div class="shortcut-row"><span>放大画布</span><span class="shortcut-keys"><kbd>+</kbd> / <kbd>=</kbd></span></div>
+          <div class="shortcut-row"><span>缩小画布</span><span class="shortcut-keys"><kbd>-</kbd></span></div>
+          <div class="shortcut-row"><span>居中适配全图</span><span class="shortcut-keys"><kbd>0</kbd></span></div>
+          <div class="shortcut-row"><span>两点寻路（查看关联）</span><span class="shortcut-keys"><kbd>Shift</kbd>+单击</span></div>
+          <div class="shortcut-row"><span>保存当前节点笔记</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>S</kbd></span></div>
+          <div class="shortcut-row"><span>提问发送 / 换行</span><span class="shortcut-keys"><kbd>Enter</kbd> / <kbd>Shift</kbd>+<kbd>Enter</kbd></span></div>
+        </section>
+      </div>
+    </div>
+    <footer class="modal-foot">
+      <button class="btn primary" id="shortcuts-ok">知道了 (Esc)</button>
     </footer>
   </div>
 </div>

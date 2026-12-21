@@ -1163,9 +1163,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .new-goal-btn { padding: 5px 8px; font-size: 12px; }
   #view-seg { order: 3; }
   .search-wrap { order: 4; flex: 1 1 100%; max-width: none; min-width: 0; }
-  .model-pill { order: 5; flex: 1 1 auto; max-width: none; justify-content: center; padding: 4px 8px; }
-  .top-export { order: 6; }
-  #btn-more { order: 7; }
+  .top-overview { order: 5; }
+  .model-pill { order: 6; flex: 1 1 auto; max-width: none; justify-content: center; padding: 4px 8px; }
+  .top-export { order: 7; }
+  #btn-more { order: 8; }
   #treebar { flex-wrap: wrap; padding: 5px 8px; gap: 6px; }
   #work { min-height: calc(100vh - 132px); }
   #stage { min-height: calc(100vh - 132px); }
@@ -1496,3 +1497,111 @@ body.light .scroll-bottom-btn { background: rgba(255, 255, 255, .95); }
 .welcome-example[data-domain="ai-agent"] { border-color: color-mix(in srgb, var(--ai-agent) 48%, var(--line)); }
 .welcome-example[data-domain="ai-agent"] em { color: var(--ai-agent); }
 .code-copy:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ================= 14 域学习总览 & 快捷键速查 ================= */
+.top-overview { flex: none; padding: 5px 9px; }
+.pop-kbd {
+  display: inline-block; min-width: 20px; text-align: center;
+  padding: 1px 5px; border-radius: 5px; font-size: 11px; font-family: ui-monospace, Consolas, monospace;
+  color: var(--muted); background: var(--bg); border: 1px solid var(--line);
+}
+
+.modal.overview-modal { width: min(820px, 100%); max-height: calc(100vh - 24px); }
+.overview-summary {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 12px 14px; margin-bottom: 14px; border-radius: 12px;
+  background: var(--bg); border: 1px solid var(--line);
+}
+.overview-summary-top {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 14px;
+}
+.overview-summary-pct { font-size: 20px; font-weight: 800; color: var(--text); }
+.overview-summary-pct small { font-size: 12.5px; font-weight: 500; color: var(--muted); margin-left: 6px; }
+.overview-stat-pills { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+.ov-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line);
+  background: var(--bg2); color: var(--text2);
+}
+.ov-pill i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.ov-pill.mastered i { background: var(--down); }
+.ov-pill.learning i { background: var(--accent); }
+.ov-pill.unstarted i { background: var(--muted); opacity: .6; }
+.overview-total-bar {
+  display: flex; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden;
+}
+.overview-total-bar .seg-mastered { background: var(--down); height: 100%; transition: width .25s ease; }
+.overview-total-bar .seg-learning { background: var(--accent); height: 100%; transition: width .25s ease; }
+
+.overview-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px;
+}
+.overview-domain-card {
+  display: flex; flex-direction: column; gap: 7px; text-align: left; width: 100%;
+  padding: 11px 12px; border-radius: 11px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--text2);
+  transition: border-color .15s ease, transform .12s ease, background .15s ease;
+}
+.overview-domain-card:hover {
+  border-color: var(--dom-color, var(--accent));
+  background: var(--bg3);
+  transform: translateY(-1px);
+}
+.ov-dom-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ov-dom-dot {
+  width: 10px; height: 10px; border-radius: 50%; flex: none;
+  background: var(--dom-color, var(--accent));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--dom-color, var(--accent)) 55%, transparent);
+}
+.ov-dom-name {
+  flex: 1; min-width: 0; font-size: 13.5px; font-weight: 700; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ov-dom-pct { font-size: 12.5px; font-weight: 700; color: var(--dom-color, var(--accent)); flex: none; }
+.ov-dom-bar {
+  display: flex; height: 6px; border-radius: 99px; background: var(--line); overflow: hidden;
+}
+.ov-dom-bar-m { height: 100%; background: var(--dom-color, var(--accent)); transition: width .25s ease; }
+.ov-dom-bar-l {
+  height: 100%;
+  background: color-mix(in srgb, var(--dom-color, var(--accent)) 42%, transparent);
+  transition: width .25s ease;
+}
+.ov-dom-meta {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 4px 8px; font-size: 12px; color: var(--muted);
+}
+.ov-dom-meta b { color: var(--text2); font-weight: 600; }
+.overview-tip { margin-right: auto; font-size: 12px; color: var(--muted); }
+
+.modal.shortcuts-modal { width: min(680px, 100%); max-height: calc(100vh - 24px); }
+.shortcuts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.shortcuts-group {
+  background: var(--bg); border: 1px solid var(--line); border-radius: 11px; padding: 11px 13px;
+}
+.shortcuts-group h3 {
+  margin: 0 0 8px; font-size: 12.5px; font-weight: 700; color: var(--accent); letter-spacing: .3px;
+}
+.shortcut-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 6px 0; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--text2);
+}
+.shortcut-row:first-of-type { border-top: 0; padding-top: 2px; }
+.shortcut-keys { display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; }
+.shortcut-keys kbd {
+  display: inline-block; min-width: 22px; text-align: center;
+  padding: 2px 6px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--text); background: var(--bg2); border: 1px solid var(--line2);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+@media (max-width: 1180px) {
+  .top-overview .overview-label { display: none; }
+}
+@media (max-width: 640px) {
+  .top-overview .overview-label { display: inline; }
+  .overview-grid { grid-template-columns: 1fr; }
+  .shortcuts-grid { grid-template-columns: 1fr; }
+  .overview-tip { display: none; }
+}

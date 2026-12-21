@@ -290,6 +290,8 @@ async function boot() {
   bindOnboarding();
   bindMobileNotice();
   bindDataLocationModal();
+  bindOverviewModal();
+  bindShortcutsModal();
   bindRouteList();
   applyTheme(state.theme);
   window.addEventListener("resize", () => canvas.resize());
@@ -1006,6 +1008,18 @@ function bindTopbar() {
     closeAllPopovers();
     openOnboarding();
   });
+  $("#btn-overview")?.addEventListener("click", () => {
+    closeAllPopovers();
+    openOverviewModal();
+  });
+  $("#btn-menu-overview")?.addEventListener("click", () => {
+    closeAllPopovers();
+    openOverviewModal();
+  });
+  $("#btn-shortcuts")?.addEventListener("click", () => {
+    closeAllPopovers();
+    openShortcutsModal();
+  });
   $("#btn-data-location")?.addEventListener("click", () => {
     closeAllPopovers();
     showDataLocation();
@@ -1434,7 +1448,9 @@ function bindStage() {
   });
   window.addEventListener("keydown", event => {
     if (event.key === "Escape") {
-      if ($("#onboarding-modal")?.classList.contains("open")) closeOnboarding();
+      if ($("#shortcuts-modal")?.classList.contains("open")) closeShortcutsModal();
+      else if ($("#overview-modal")?.classList.contains("open")) closeOverviewModal();
+      else if ($("#onboarding-modal")?.classList.contains("open")) closeOnboarding();
       else if ($("#data-location-modal")?.classList.contains("open")) closeDataLocationModal();
       else if ($("#goal-modal")?.classList.contains("open")) closeGoalModal();
       else if ($("#goal-edit-modal")?.classList.contains("open")) closeGoalEdit();
@@ -1443,10 +1459,22 @@ function bindStage() {
       else if ($(".popover.open") || $("#legend")?.classList.contains("open")) closeAllPopovers();
       else if (workbench && workbench.chatQuickOpen) workbench.closeTransient();
       else if ($("#search-drop")?.style.display === "block") hideSearch();
+      else if (canvas && canvas.state.traceKind === "domain") canvas.clearAll();
       return;
     }
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.target.closest("input, textarea, select, [contenteditable]")) return;
     if ($(".modal-backdrop.open")) return;
+    if (!event.ctrlKey && !event.metaKey && !event.altKey && (event.key === "?" || (event.key === "/" && event.shiftKey))) {
+      event.preventDefault();
+      openShortcutsModal();
+      return;
+    }
+    if (!event.ctrlKey && !event.metaKey && !event.altKey && (event.key === "o" || event.key === "O")) {
+      event.preventDefault();
+      openOverviewModal();
+      return;
+    }
     if (event.altKey && event.key === "1") {
       event.preventDefault();
       $("#btn-view-tree")?.click();
@@ -1817,7 +1845,10 @@ function bindSearch() {
     if (!event.target.closest(".search-wrap")) hideSearch();
   });
   window.addEventListener("keydown", event => {
-    if (event.key === "/" && document.activeElement !== input && !event.target.closest("input, textarea, select")) {
+    if (event.isComposing || event.keyCode === 229) return;
+    if ($(".modal-backdrop.open")) return;
+    if (event.key === "/" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey
+      && document.activeElement !== input && !event.target.closest("input, textarea, select, [contenteditable]")) {
       event.preventDefault();
       input.focus();
     }
@@ -2599,6 +2630,182 @@ async function showDataLocation() {
   const pathEl = $("#data-loc-path");
   if (pathEl) pathEl.textContent = dir;
   $("#data-location-modal")?.classList.add("open");
+}
+
+// ===========================================================================
+// 14 域学习总览 & 快捷键速查弹窗
+// ===========================================================================
+const DOMAIN_ORDER = [
+  "ai-agent", "ai-app", "ai-core", "frontend", "backend", "data",
+  "arch", "ops", "security", "cs", "math", "product", "design", "craft",
+];
+const PROGRESS_RANK = { unstarted: 0, skipped: 1, learning: 2, mastered: 3 };
+
+function bindOverviewModal() {
+  $("#overview-close")?.addEventListener("click", closeOverviewModal);
+  $("#overview-ok")?.addEventListener("click", closeOverviewModal);
+  $("#overview-modal")?.addEventListener("click", event => {
+    if (event.target.id === "overview-modal") closeOverviewModal();
+  });
+  $("#overview-grid")?.addEventListener("click", event => {
+    const card = event.target.closest("[data-overview-domain]");
+    if (!card) return;
+    const domain = card.dataset.overviewDomain;
+    const domainName = card.dataset.overviewName || domain;
+    const count = card.dataset.overviewCount || "";
+    focusDomainOnMap(domain, domainName, count);
+  });
+}
+
+function closeOverviewModal() {
+  $("#overview-modal")?.classList.remove("open");
+}
+
+function focusDomainOnMap(domain, domainName = "", count = "") {
+  if (!domain || !canvas) return;
+  closeOverviewModal();
+  state.view = "graph";
+  updateViewButtons();
+  applyTreeViewMode();
+  canvas.resize();
+  canvas.setMode("graph");
+  if (state.goal && !state.goal.isGlobal && state.scope !== "all") {
+    state.scope = "all";
+    canvas.setScope("all");
+  }
+  const allDomains = [...new Set((state.graph && state.graph.nodes || []).map(n => n.domain).filter(Boolean))];
+  if (allDomains.length) canvas.setDomains(allDomains);
+  updateScopeButtons();
+  renderGraphBar();
+  canvas.resize();
+  canvas.highlightDomain(domain, { fit: true, animate: true });
+  notify(`已聚焦「${domainName || domain}」域${count ? `（${count} 个知识点）` : ""}，按 Esc 或点空白处恢复全景`, "info");
+}
+
+async function openOverviewModal() {
+  const modal = $("#overview-modal");
+  if (!modal) return;
+  let baseGraph = state.baseGraph;
+  try {
+    baseGraph = await api.getGraph();
+    state.baseGraph = baseGraph;
+  } catch {
+    baseGraph = baseGraph || state.graph;
+  }
+  const baseNodes = (baseGraph && baseGraph.nodes) || [];
+  const activeMap = new Map();
+  for (const node of (state.graph && state.graph.nodes) || []) {
+    if (node._origin === "base" || !node._origin) activeMap.set(node.id, node);
+  }
+  const domainMap = new Map();
+  let totalAll = 0;
+  let totalMastered = 0;
+  let totalLearning = 0;
+  let totalUnstarted = 0;
+  let totalSkipped = 0;
+
+  for (const node of baseNodes) {
+    const dom = node.domain;
+    if (!dom) continue;
+    const globalStatus = (node._progress && node._progress.status) || "unstarted";
+    const activeNode = activeMap.get(node.id);
+    const activeStatus = (activeNode && activeNode._progress && activeNode._progress.status) || "unstarted";
+    const status = (PROGRESS_RANK[activeStatus] || 0) > (PROGRESS_RANK[globalStatus] || 0) ? activeStatus : globalStatus;
+    if (!domainMap.has(dom)) {
+      domainMap.set(dom, {
+        domain: dom,
+        name: node.domain_name || dom,
+        color: DOMAIN_COLOR[dom] || "#38bdf8",
+        total: 0,
+        mastered: 0,
+        learning: 0,
+        skipped: 0,
+        unstarted: 0,
+      });
+    }
+    const bucket = domainMap.get(dom);
+    bucket.total += 1;
+    totalAll += 1;
+    if (status === "mastered") { bucket.mastered += 1; totalMastered += 1; }
+    else if (status === "learning") { bucket.learning += 1; totalLearning += 1; }
+    else if (status === "skipped") { bucket.skipped += 1; totalSkipped += 1; }
+    else { bucket.unstarted += 1; totalUnstarted += 1; }
+  }
+
+  const ordered = [...domainMap.values()].sort((a, b) => {
+    const ia = DOMAIN_ORDER.indexOf(a.domain);
+    const ib = DOMAIN_ORDER.indexOf(b.domain);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return b.total - a.total;
+  });
+
+  const masteredPct = totalAll ? Math.round((totalMastered * 1000) / totalAll) / 10 : 0;
+  const learningPct = totalAll ? Math.round((totalLearning * 1000) / totalAll) / 10 : 0;
+
+  const summary = $("#overview-summary");
+  if (summary) {
+    summary.innerHTML = `
+      <div class="overview-summary-top">
+        <div class="overview-summary-pct">${masteredPct}% <small>全库 ${ordered.length} 域 · ${totalAll} 个知识节点</small></div>
+        <div class="overview-stat-pills">
+          <span class="ov-pill mastered"><i></i>已掌握 ${totalMastered}</span>
+          <span class="ov-pill learning"><i></i>学习中 ${totalLearning}</span>
+          <span class="ov-pill unstarted"><i></i>未开始 ${totalUnstarted}${totalSkipped ? ` · 跳过 ${totalSkipped}` : ""}</span>
+        </div>
+      </div>
+      <div class="overview-total-bar" aria-label="全库掌握进度 ${masteredPct}%">
+        <span class="seg-mastered" style="width:${masteredPct}%"></span>
+        <span class="seg-learning" style="width:${learningPct}%"></span>
+      </div>`;
+  }
+
+  const grid = $("#overview-grid");
+  if (grid) {
+    grid.innerHTML = ordered.map(item => {
+      const mPct = item.total ? Math.round((item.mastered * 1000) / item.total) / 10 : 0;
+      const lPct = item.total ? Math.round((item.learning * 1000) / item.total) / 10 : 0;
+      return `
+        <button type="button" class="overview-domain-card"
+          data-overview-domain="${escapeHtml(item.domain)}"
+          data-overview-name="${escapeHtml(item.name)}"
+          data-overview-count="${item.total}"
+          style="--dom-color:${item.color}">
+          <div class="ov-dom-head">
+            <span class="ov-dom-dot"></span>
+            <span class="ov-dom-name">${escapeHtml(item.name)}</span>
+            <span class="ov-dom-pct">${Math.round(mPct)}%</span>
+          </div>
+          <div class="ov-dom-bar">
+            <span class="ov-dom-bar-m" style="width:${mPct}%"></span>
+            <span class="ov-dom-bar-l" style="width:${lPct}%"></span>
+          </div>
+          <div class="ov-dom-meta">
+            <span>已掌握 <b>${item.mastered}</b> · 学习中 <b>${item.learning}</b> · 未开始 <b>${item.unstarted}</b></span>
+            <span>共 ${item.total}</span>
+          </div>
+        </button>`;
+    }).join("");
+  }
+
+  modal.classList.add("open");
+}
+
+function bindShortcutsModal() {
+  $("#shortcuts-close")?.addEventListener("click", closeShortcutsModal);
+  $("#shortcuts-ok")?.addEventListener("click", closeShortcutsModal);
+  $("#shortcuts-modal")?.addEventListener("click", event => {
+    if (event.target.id === "shortcuts-modal") closeShortcutsModal();
+  });
+}
+
+function openShortcutsModal() {
+  $("#shortcuts-modal")?.classList.add("open");
+}
+
+function closeShortcutsModal() {
+  $("#shortcuts-modal")?.classList.remove("open");
 }
 
 // ===========================================================================
