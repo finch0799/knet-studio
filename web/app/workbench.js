@@ -8,10 +8,10 @@
 import { api, escapeHtml } from "./api.js";
 
 const STATUS_META = {
-  unstarted: { label: "未开始", short: "未学", color: "#748aa2", icon: "○" },
-  learning: { label: "学习中", short: "在学", color: "#38bdf8", icon: "◐" },
-  mastered: { label: "已掌握", short: "已会", color: "#34d399", icon: "✓" },
-  skipped: { label: "已跳过", short: "跳过", color: "#94a3b8", icon: "—" },
+  unstarted: { label: "未开始", short: "未学", color: "var(--muted)", icon: "○" },
+  learning: { label: "学习中", short: "在学", color: "var(--accent)", icon: "◐" },
+  mastered: { label: "已掌握", short: "已会", color: "var(--down)", icon: "✓" },
+  skipped: { label: "已跳过", short: "跳过", color: "var(--skip)", icon: "—" },
 };
 const VOL_LABEL = { stable: "稳定 5y+", slow: "较慢 2–5y", fast: "快变 <2y" };
 const LAYER_NAME = { 0: "目标起点", 1: "做什么", 2: "具体做法", 3: "为什么", 4: "基础原理" };

@@ -760,7 +760,7 @@ export class GraphCanvas {
   }
 
   nodeColor(gn) {
-    if (gn.isAnchor) return "#fbbf24";
+    if (gn.isAnchor) return this.pal().gold;
     if (this.state.colorBy === "layer") {
       return (this.state.light ? LAYER_COLOR_LIGHT : LAYER_COLOR)[gn.layer]
         || (this.state.light ? "#247aa1" : "#38bdf8");
@@ -1299,9 +1299,9 @@ export class GraphCanvas {
   pal() {
     return this.state.light ? {
       bg: "#f6f8fc", grid: "rgba(100,116,139,0.16)", edgeIdle: "rgba(100,116,139,0.18)",
-      hard: "#ea580c", soft: "#2563eb", rel: "#9333ea", down: "#059669", gold: "#d97706",
+      hard: "#ea580c", soft: "#2563eb", rel: "#9333ea", down: "#047857", gold: "#b45309",
       text: "#0f172a", sub: "#64748b", cardBg: "#ffffff", cardBorder: "#cbd5e1",
-      labelBg: "rgba(255,255,255,0.92)", selRing: "#0284c7", clusterAlpha: 0.08,
+      labelBg: "rgba(255,255,255,0.92)", selRing: "#0369a1", clusterAlpha: 0.08,
     } : {
       bg: "#080c12", grid: "rgba(148,163,184,0.10)", edgeIdle: "rgba(148,163,184,0.13)",
       hard: "#fb923c", soft: "#60a5fa", rel: "#c084fc", down: "#34d399", gold: "#fbbf24",
@@ -1668,7 +1668,8 @@ export class GraphCanvas {
       const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 320);
       this.ctx.beginPath();
       this.ctx.arc(x, y, radius + 3 + pulse * 3.2, 0, Math.PI * 2);
-      this.ctx.strokeStyle = `rgba(56,189,248,${0.25 + pulse * 0.5})`;
+      const pulseRgb = this.state.light ? "3,105,161" : "56,189,248";
+      this.ctx.strokeStyle = `rgba(${pulseRgb},${0.25 + pulse * 0.5})`;
       this.ctx.lineWidth = 2;
       this.ctx.stroke();
     }
@@ -1688,10 +1689,10 @@ export class GraphCanvas {
     this.ctx.fill();
     this.ctx.shadowBlur = 0;
     if (status === "mastered" && !gn.isAnchor) {
-      this.ctx.strokeStyle = "#34d399";
+      this.ctx.strokeStyle = palette.down;
       this.ctx.lineWidth = 3;
     } else if (status === "learning" && !gn.isAnchor) {
-      this.ctx.strokeStyle = "#38bdf8";
+      this.ctx.strokeStyle = palette.selRing;
       this.ctx.lineWidth = 2.2;
     } else {
       this.ctx.strokeStyle = selected ? "#fff" : (gn.isAnchor ? palette.gold
@@ -1714,7 +1715,7 @@ export class GraphCanvas {
         this.ctx.stroke();
         this.ctx.beginPath();
         this.ctx.arc(x, y, radius + 4, start, end);
-        this.ctx.strokeStyle = "#34d399";
+        this.ctx.strokeStyle = palette.down;
         this.ctx.lineWidth = 3.5;
         this.ctx.stroke();
         this.ctx.fillStyle = palette.gold;
@@ -1738,11 +1739,11 @@ export class GraphCanvas {
       this.ctx.fillText("根", x, y + 0.5);
     }
     if (status === "mastered" && !gn.isAnchor) {
-      this.ctx.fillStyle = "#34d399";
+      this.ctx.fillStyle = palette.down;
       this.ctx.beginPath();
       this.ctx.arc(x + radius * 0.72, y + radius * 0.72, Math.max(4.5, radius * 0.34), 0, Math.PI * 2);
       this.ctx.fill();
-      this.ctx.fillStyle = "#04130d";
+      this.ctx.fillStyle = this.state.light ? "#ffffff" : "#04130d";
       this.ctx.font = `800 ${Math.max(6.5, radius * 0.36)}px sans-serif`;
       this.ctx.fillText("✓", x + radius * 0.72, y + radius * 0.74);
     }
@@ -1864,7 +1865,7 @@ export class GraphCanvas {
       const status = node ? statusOf(node) : "unstarted";
       const recommended = !!(this.graph && this.graph.stats
         && this.graph.stats.recommended_next_node_id === item.id);
-      const color = item.isStep && item.stepComplete ? "#34d399"
+      const color = item.isStep && item.stepComplete ? palette.down
         : (item.isAnchor || item.isStep ? palette.gold
           : (this.state.colorBy === "layer"
             ? ((this.state.light ? LAYER_COLOR_LIGHT : LAYER_COLOR)[item.layer] || (this.state.light ? "#247aa1" : "#38bdf8"))
@@ -1884,8 +1885,8 @@ export class GraphCanvas {
       this.ctx.fill();
       this.ctx.shadowBlur = 0;
       if (item.isRef) this.ctx.setLineDash([4, 3]);
-      if (status === "mastered" && !item.isRef) this.ctx.strokeStyle = "#34d399";
-      else if (status === "learning" && !item.isRef) this.ctx.strokeStyle = "#38bdf8";
+      if (status === "mastered" && !item.isRef) this.ctx.strokeStyle = palette.down;
+      else if (status === "learning" && !item.isRef) this.ctx.strokeStyle = palette.selRing;
       else this.ctx.strokeStyle = pulsing ? palette.gold : (isRoot ? palette.selRing : (selected || hovered ? color : palette.cardBorder));
       this.ctx.lineWidth = (isRoot || selected || pulsing) ? 2.2 : (hovered ? 1.7 : (status === "mastered" ? 2 : 1.1));
       this.ctx.stroke();
@@ -1895,7 +1896,7 @@ export class GraphCanvas {
       const orbX = x + Math.max(10, 14 * this.view.k);
       this.ctx.beginPath();
       this.ctx.arc(orbX, y + h / 2, orbRadius, 0, Math.PI * 2);
-      this.ctx.fillStyle = status === "mastered" ? "#34d399" : (status === "learning" ? "#38bdf8" : color);
+      this.ctx.fillStyle = status === "mastered" ? palette.down : (status === "learning" ? palette.selRing : color);
       this.ctx.fill();
 
       const textX = orbX + orbRadius + Math.max(6, 8 * this.view.k);
@@ -1925,7 +1926,7 @@ export class GraphCanvas {
       if (item.isStep && item.stepComplete) {
         this.ctx.font = `700 ${Math.max(9, h * 0.2)}px sans-serif`;
         this.ctx.textAlign = "right";
-        this.ctx.fillStyle = "#34d399";
+        this.ctx.fillStyle = palette.down;
         this.ctx.fillText("✓", x + w - 9, y + h * 0.3);
       }
       if (node && node._origin === "agent" && !item.isRef) {
@@ -1953,7 +1954,7 @@ export class GraphCanvas {
         this.ctx.strokeStyle = item.collapsed ? palette.selRing : color;
         this.ctx.lineWidth = hovered ? 2 : 1.4;
         this.ctx.stroke();
-        this.ctx.fillStyle = item.collapsed ? "#06131f" : palette.text;
+        this.ctx.fillStyle = item.collapsed ? (this.state.light ? "#ffffff" : "#06131f") : palette.text;
         this.ctx.font = `700 ${Math.max(8.5, buttonRadius * 0.95)}px ui-monospace, sans-serif`;
         this.ctx.textAlign = "center";
         this.ctx.textBaseline = "middle";

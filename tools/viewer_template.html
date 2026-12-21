@@ -36,13 +36,13 @@
     --text: #0f172a;
     --text2: #334155;
     --muted: #64748b;
-    --accent: #0284c7;
-    --accent-bg: rgba(2, 132, 199, 0.10);
+    --accent: #0369a1;
+    --accent-bg: rgba(3, 105, 161, 0.10);
     --hard: #ea580c;
     --soft: #2563eb;
     --rel: #9333ea;
-    --down: #059669;
-    --gold: #d97706;
+    --down: #047857;
+    --gold: #b45309;
     --shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
   }
   * { box-sizing: border-box; }
@@ -1391,9 +1391,9 @@ function pal() {
   return state.light ? {
     bg: "#f6f8fc", grid: "rgba(100,116,139,0.16)",
     edgeIdle: "rgba(100,116,139,0.18)",
-    hard: "#ea580c", soft: "#2563eb", rel: "#9333ea", down: "#059669", gold: "#d97706",
+    hard: "#ea580c", soft: "#2563eb", rel: "#9333ea", down: "#047857", gold: "#b45309",
     text: "#0f172a", sub: "#64748b", cardBg: "#ffffff", cardBorder: "#cbd5e1",
-    labelBg: "rgba(255,255,255,0.92)", selRing: "#0284c7", clusterAlpha: 0.08
+    labelBg: "rgba(255,255,255,0.92)", selRing: "#0369a1", clusterAlpha: 0.08
   } : {
     bg: "#080c12", grid: "rgba(148,163,184,0.10)",
     edgeIdle: "rgba(148,163,184,0.13)",
@@ -1404,7 +1404,7 @@ function pal() {
 }
 
 function nodeColor(gn) {
-  if (gn.isAnchor) return "#fbbf24";
+  if (gn.isAnchor) return pal().gold;
   if (state.colorBy === "layer") return layerColor(gn.layer);
   return domColor(gn.domain);
 }
@@ -1482,7 +1482,7 @@ function drawGraph(P) {
       ctx.beginPath(); ctx.arc(scx, scy, sr, 0, Math.PI * 2); ctx.fill();
 
       // Cluster title
-      ctx.globalAlpha = hi ? 0.25 : 0.72;
+      ctx.globalAlpha = hi ? 0.25 : (state.light ? 0.92 : 0.72);
       ctx.font = `700 ${Math.max(11, Math.min(16, 15 * view.k))}px -apple-system, 'PingFang SC', sans-serif`;
       ctx.fillStyle = col;
       ctx.textAlign = "center";
@@ -1986,7 +1986,7 @@ function drawTree(P) {
       ctx.strokeStyle = it.collapsed ? P.selRing : col;
       ctx.lineWidth = 1.4;
       ctx.stroke();
-      ctx.fillStyle = it.collapsed ? "#06131f" : P.text;
+      ctx.fillStyle = it.collapsed ? (state.light ? "#ffffff" : "#06131f") : P.text;
       ctx.font = `700 ${Math.max(8.5, br * 0.95)}px ui-monospace, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
