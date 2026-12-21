@@ -6,6 +6,7 @@ knet —— 执行锚点反推式知识网络：编译器 + 校验器 + 文档�
 用法:
     python tools/knet.py build      # 解析 src/ → 校验 → 生成 data/ web/graph.html docs/04
     python tools/knet.py validate   # 只校验，不写文件
+    python tools/knet.py check      # 校验源文件 + 检查已编译产物（data/*.json、web/graph.html）是否同步
     python tools/knet.py stats      # 打印统计
 
 源格式（src/nodes/*.knet）:
@@ -78,6 +79,8 @@ REL_TYPES = {"implements", "alternative", "part-of", "uses", "contrast", "diagno
 SYMMETRIC = {"alternative", "contrast", "bridges"}
 ID_RE = re.compile(r"^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$")
 ANCHOR_REF_RE = re.compile(r"^(A\d+):(S\d+)$")
+STEP_CODE_RE = re.compile(r"^S\d+$")
+URL_RE = re.compile(r"^https?://[^\s]+$")
 STRENGTHS = {"hard", "soft"}
 
 
@@ -217,6 +220,8 @@ def parse_node_file(path: Path, issues):
                 continue
             key = ALIASES.get(key, key)
             key = {"source": "sources", "anchor": "anchors"}.get(key, key)
+            if key in cur:
+                issues.append(Issue("error", "P11", f"{path.name}:{line_no}", f"字段 {key} 重复定义（会覆盖前值）"))
             try:
                 if key in ("kind", "domain", "status", "root"):
                     cur[key] = value
@@ -311,14 +316,20 @@ def parse_anchor_file(path: Path, issues):
 
 # --------------------------------------------------------------------------- graph
 
-def build_graph():
+def build_graph(src_dir: Path | None = None):
+    src_root = Path(src_dir) if src_dir is not None else SRC
     issues = []
     nodes = []
     anchors = []
-    for path in sorted((SRC / "nodes").glob("*.knet")):
-        nodes.extend(parse_node_file(path, issues))
-    for path in sorted((SRC / "anchors").glob("*.knet")):
-        anchors.extend(parse_anchor_file(path, issues))
+    nodes_dir = src_root / "nodes"
+    anchors_dir = src_root / "anchors"
+    edges_dir = src_root / "edges"
+    if nodes_dir.exists():
+        for path in sorted(nodes_dir.glob("*.knet")):
+            nodes.extend(parse_node_file(path, issues))
+    if anchors_dir.exists():
+        for path in sorted(anchors_dir.glob("*.knet")):
+            anchors.extend(parse_anchor_file(path, issues))
 
     node_ids = [n["id"] for n in nodes]
     dup = [k for k, v in Counter(node_ids).items() if v > 1]
@@ -331,19 +342,38 @@ def build_graph():
             continue
         by_id[n["id"]] = n
 
-    for path in sorted((SRC / "edges").glob("*.knet")):
-        for a, t, b, where in parse_edge_file(path, issues):
-            if t not in REL_TYPES:
-                issues.append(Issue("error", "E13", where, f"关联边类型非法：{t}"))
-                continue
-            if a not in by_id or b not in by_id:
-                issues.append(Issue("error", "E13", where, f"关联边端点不存在：{a} -> {b}"))
-                continue
-            by_id[a].setdefault("rel", []).append({"type": t, "to": b})
+    if edges_dir.exists():
+        for path in sorted(edges_dir.glob("*.knet")):
+            for a, t, b, where in parse_edge_file(path, issues):
+                if t not in REL_TYPES:
+                    issues.append(Issue("error", "E13", where, f"关联边类型非法：{t}"))
+                    continue
+                if a not in by_id or b not in by_id:
+                    issues.append(Issue("error", "E13", where, f"关联边端点不存在：{a} -> {b}"))
+                    continue
+                by_id[a].setdefault("rel", []).append({"type": t, "to": b})
 
+    anchor_ids_seen = set()
     anchor_steps = {}
     for a in anchors:
+        awhere = a.get("_where", a["id"])
+        if a["id"] in anchor_ids_seen:
+            issues.append(Issue("error", "E16", awhere, f"重复锚点 id：{a['id']}"))
+        anchor_ids_seen.add(a["id"])
+        for req in ("name", "story", "done"):
+            if not str(a.get(req, "")).strip():
+                issues.append(Issue("error", "E16", awhere, f"锚点缺少必填字段：{req}"))
+        if len(a["steps"]) < 3:
+            issues.append(Issue("error", "E17", awhere, f"锚点至少需要 3 个阶段，当前仅 {len(a['steps'])} 个"))
+        seen_step_codes = set()
         for s in a["steps"]:
+            if not STEP_CODE_RE.match(s["code"]):
+                issues.append(Issue("error", "E16", awhere, f"阶段编号非法：{s['code']!r}"))
+            if not s["label"]:
+                issues.append(Issue("error", "E16", awhere, f"阶段 {s['code']} 缺少标题"))
+            if s["code"] in seen_step_codes:
+                issues.append(Issue("error", "E16", awhere, f"阶段编号重复：{a['id']}:{s['code']}"))
+            seen_step_codes.add(s["code"])
             anchor_steps[f"{a['id']}:{s['code']}"] = s
 
     for n in nodes:
@@ -378,6 +408,10 @@ def build_graph():
             issues.append(Issue("error", "E03", where, f"layer 非法：{n['layer']}"))
         if n["vol"] not in VOLS:
             issues.append(Issue("error", "E03", where, f"vol 非法：{n['vol']}"))
+        if not (isinstance(n["depth"], int) and 1 <= n["depth"] <= 5):
+            issues.append(Issue("error", "E03", where, f"depth 必须在 1..5 之间：{n['depth']!r}"))
+        if not (isinstance(n["level"], int) and 1 <= n["level"] <= 5):
+            issues.append(Issue("error", "E03", where, f"level 必须在 1..5 之间：{n['level']!r}"))
         if n["kind"] == "anchor" and n["layer"] != 0:
             issues.append(Issue("error", "E04", where, "kind=anchor 必须 layer=0"))
         if n["kind"] == "capability" and n["layer"] not in (1, 2):
@@ -387,12 +421,31 @@ def build_graph():
         for f in ("name", "summary", "why"):
             if not str(n.get(f, "")).strip():
                 issues.append(Issue("error", "E05", where, f"必填字段为空：{f}"))
+        if len(str(n.get("name", "")).strip()) < 2:
+            issues.append(Issue("error", "E05", where, f"name 太短：{n['name']!r}"))
         if len(n["summary"]) < 8:
             issues.append(Issue("error", "E05", where, f"summary 太短：{n['summary']!r}"))
         if len(n["why"]) < 8:
             issues.append(Issue("error", "E05", where, f"why 太短：{n['why']!r}"))
         if n["kind"] != "anchor" and not n["cando"]:
             issues.append(Issue("error", "E20", where, "capability/foundation 必须有 cando（可验收动作）"))
+        for item in n["cando"]:
+            if len(item) < 4:
+                issues.append(Issue("error", "E20", where, f"cando 条目过短（<4 字）：{item!r}"))
+        for field in ("cando", "anchors", "aliases"):
+            vals = n[field]
+            if len(vals) != len(set(vals)):
+                dups = sorted(k for k, v in Counter(vals).items() if v > 1)
+                issues.append(Issue("error", "E21", where, f"{field} 存在重复项：{dups}"))
+        for src in n["sources"]:
+            if len(src.get("title", "").strip()) < 2:
+                issues.append(Issue("error", "E22", where, f"source 标题过短：{src!r}"))
+            url = src.get("url", "")
+            if url and not URL_RE.match(url):
+                issues.append(Issue("error", "E22", where, f"source URL 非法（须 http(s):// 且无空格）：{url!r}"))
+        for st in n["stack"]:
+            if not st.get("stack") or not st.get("landing"):
+                issues.append(Issue("error", "E23", where, f"stack 项缺少技术栈名或落点：{st!r}"))
         if n["layer"] >= 3 and not n["sources"]:
             issues.append(Issue("warn", "E19", where, "机制/理论节点缺 source"))
         if n["layer"] >= 4 and not n["sources"]:
@@ -433,6 +486,7 @@ def build_graph():
                 continue
             key = (min(n["id"], r["to"]), max(n["id"], r["to"]), r["type"]) if r["type"] in SYMMETRIC else (n["id"], r["to"], r["type"])
             if key in rel_pairs:
+                issues.append(Issue("error", "E15", where, f"重复关联边：{n['id']} -{r['type']}-> {r['to']}"))
                 continue
             rel_pairs.add(key)
         for ref in n["anchors"]:
@@ -846,6 +900,61 @@ def report(g):
     return not errors
 
 
+def check_compiled(g) -> list[str]:
+    """校验 data/*.json 与 web/graph.html 是否与当前 src/ 同步。"""
+    mismatches = []
+    expected_nodes = sorted((clean(n) for n in g["nodes"]), key=lambda x: x["id"])
+    expected_prereq = []
+    for (a, b) in sorted(g["prereq"]):
+        e = {"topicId": a, "prerequisiteId": b, "strength": strength_of(g, a, b)}
+        why = reason_of(g, a, b)
+        if why:
+            e["reason"] = why
+        expected_prereq.append(e)
+    expected_rel = [
+        {"from": a, "to": b, "type": t, "symmetric": t in SYMMETRIC}
+        for (a, b, t) in sorted(g["rel_pairs"])
+    ]
+    expected_anchors = [{k: v for k, v in a.items() if not k.startswith("_")} for a in g["anchors"]]
+    expected_stats = json.loads(json.dumps(g["stats"], ensure_ascii=False))
+
+    def load_json(path: Path):
+        if not path.exists():
+            mismatches.append(f"缺少产物文件：{path.relative_to(ROOT)}")
+            return None
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    nodes_j = load_json(DATA / "nodes.json")
+    edges_j = load_json(DATA / "edges.json")
+    anchors_j = load_json(DATA / "anchors.json")
+    stats_j = load_json(DATA / "stats.json")
+    graph_j = load_json(DATA / "graph.json")
+
+    if nodes_j is not None and nodes_j != expected_nodes:
+        mismatches.append("data/nodes.json 与 src/ 不同步，请运行 python tools/knet.py build")
+    if edges_j is not None and (edges_j.get("prereq") != expected_prereq or edges_j.get("rel") != expected_rel):
+        mismatches.append("data/edges.json 与 src/ 不同步，请运行 python tools/knet.py build")
+    if anchors_j is not None and anchors_j != expected_anchors:
+        mismatches.append("data/anchors.json 与 src/ 不同步，请运行 python tools/knet.py build")
+    if stats_j is not None and stats_j != expected_stats:
+        mismatches.append("data/stats.json 与 src/ 不同步，请运行 python tools/knet.py build")
+    if graph_j is not None:
+        if (graph_j.get("nodes") != expected_nodes
+                or graph_j.get("prereq") != expected_prereq
+                or graph_j.get("rel") != expected_rel
+                or graph_j.get("anchors") != expected_anchors
+                or graph_j.get("stats") != expected_stats):
+            mismatches.append("data/graph.json 与 src/ 不同步，请运行 python tools/knet.py build")
+        tpl_path = ROOT / "tools" / "viewer_template.html"
+        html_path = WEB / "graph.html"
+        if tpl_path.exists() and html_path.exists():
+            payload = json.dumps(graph_j, ensure_ascii=False, separators=(",", ":"))
+            expected_html = tpl_path.read_text(encoding="utf-8").replace("/*__GRAPH__*/", payload)
+            if html_path.read_text(encoding="utf-8") != expected_html:
+                mismatches.append("web/graph.html 与模板或 data/graph.json 不同步，请运行 python tools/knet.py build")
+    return mismatches
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "build"
     g = build_graph()
@@ -853,6 +962,17 @@ def main():
     ok = report(g)
     if cmd == "validate":
         return 0 if ok else 1
+    if cmd == "check":
+        if not ok:
+            return 1
+        mismatches = check_compiled(g)
+        if mismatches:
+            for m in mismatches:
+                print(f"[ERROR] SYNC {m}")
+            print("CHECK FAILED (compiled artifacts out of sync)")
+            return 1
+        print("CHECK PASSED (src and compiled artifacts in sync)")
+        return 0
     if cmd in ("build", "stats"):
         if cmd == "build":
             if not ok:
@@ -861,7 +981,7 @@ def main():
             emit(g)
             print("已写出 data/*.json, web/graph.html, docs/04-知识网络总览.md")
         return 0 if ok else 1
-    print("用法: python tools/knet.py [build|validate|stats]")
+    print("用法: python tools/knet.py [build|validate|check|stats]")
     return 2
 
 

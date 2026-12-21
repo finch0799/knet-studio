@@ -16,7 +16,6 @@ summary=用 IDL 定义服务与消息，生成强类型客户端，适合内部�
 why=内部调用用 REST 会带来大量手写序列化与文档漂移，用 RPC 又容易把接口当本地函数。
 cando=为一个内部服务写出 proto 并处理字段兼容; 说明 RPC 与 REST 各自适合的边界
 prereq=cs.compress(hard); cs.net.http(soft)
-rel=alternative->be.http
 anchor=A1:S4
 source=gRPC 概念|https://grpc.io/docs/what-is-grpc/core-concepts/|exact
 
