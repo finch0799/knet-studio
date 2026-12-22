@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-and-web:
+    name: Python Data & Server Tests
+    runs-on: ubuntu-latest
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: 'utf-8'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Compile-check Python modules & scripts
+        run: python -m py_compile server/*.py tools/knet.py desktop/scripts/*.py
+
+      - name: Validate knet sources & compiled artifact sync
+        run: |
+          python tools/knet.py validate
+          python tools/knet.py check
+
+      - name: Run Python data integrity & server regression tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Check frontend ES Modules syntax
+        run: |
+          for f in web/app/*.js; do
+            echo "Checking $f"
+            node --check "$f"
+          done
+
+  desktop-rust:
+    name: Desktop Tauri Rust Check (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Cargo check & test (locked)
+        working-directory: desktop/src-tauri
+        run: |
+          cargo check --locked
+          cargo test --locked

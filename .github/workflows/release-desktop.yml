@@ -1,0 +1,240 @@
+name: Build Portable Desktop (Windows)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Optional Draft Release tag (e.g. v0.2.0-preview)
+        type: string
+        default: ''
+      upload_artifact:
+        description: Also upload portable ZIP & SHA256 to Actions Artifacts
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows-portable:
+    name: Windows Portable (win-x64)
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: 'utf-8'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Run pre-build validation & tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python tools/knet.py validate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/knet.py check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem web/app/*.js | ForEach-Object {
+            Write-Host "Checking $($_.Name)"
+            node --check $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Compile Rust Tauri v2 desktop binary (release)
+        working-directory: desktop/src-tauri
+        run: cargo build --release --locked
+
+      - name: Assemble standalone Windows portable directory
+        run: python desktop/scripts/pack_portable.py --skip-cargo --no-zip
+
+      - name: Pack Windows portable ZIP & SHA256 (excluding data/)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location desktop/dist
+          try {
+            # Never ship local runtime data/ files or Python caches in the portable archive.
+            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue knet-Studio-win-x64/data
+            New-Item -ItemType Directory -Force knet-Studio-win-x64/data | Out-Null
+            Get-ChildItem -Path knet-Studio-win-x64 -Recurse -Directory -Filter '__pycache__' -ErrorAction SilentlyContinue |
+              Remove-Item -Recurse -Force
+
+            # Windows' bundled bsdtar crashes (0xC0000005) on non-ASCII entry names on English
+            # runners. Use 7-Zip with forced UTF-8 zip names instead; fall back to .NET if 7z is absent.
+            $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
+            if (-not $sevenZip) {
+              $candidate = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+              if (Test-Path $candidate) { $sevenZip = $candidate }
+            }
+
+            $archive = '../../knet-Studio-win-x64.zip'
+            Remove-Item -Force -ErrorAction SilentlyContinue $archive
+            if ($sevenZip) {
+              & $sevenZip a -tzip -mcu=on -mx=9 $archive knet-Studio-win-x64
+              if ($LASTEXITCODE -ne 0) { throw "7z.exe failed with exit code $LASTEXITCODE" }
+            } else {
+              Add-Type -AssemblyName System.IO.Compression.FileSystem
+              [System.IO.Compression.ZipFile]::CreateFromDirectory(
+                (Resolve-Path 'knet-Studio-win-x64').Path,
+                $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($archive),
+                [System.IO.Compression.CompressionLevel]::Optimal,
+                $true
+              )
+            }
+          } finally {
+            Pop-Location
+          }
+          $hash = (Get-FileHash 'knet-Studio-win-x64.zip' -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  knet-Studio-win-x64.zip" | Set-Content -Encoding ascii 'knet-Studio-win-x64.zip.sha256'
+          Get-Content 'knet-Studio-win-x64.zip.sha256'
+
+      - name: Verify portable ZIP integrity & run live runtime smoke test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $smokeScript = @'
+          import json
+          import os
+          import subprocess
+          import tempfile
+          import threading
+          import urllib.request
+          import zipfile
+          from pathlib import Path
+
+          zip_path = Path("knet-Studio-win-x64.zip")
+          assert zip_path.is_file(), f"Missing zip: {zip_path}"
+          with zipfile.ZipFile(zip_path, "r") as zf:
+              bad = zf.testzip()
+              assert bad is None, f"Corrupt zip entry: {bad}"
+              names = [n.replace("\\", "/") for n in zf.namelist()]
+              print(f"ZIP entries: {len(names)}, size: {zip_path.stat().st_size / (1024 * 1024):.2f} MB")
+              for required in (
+                  "knet-Studio-win-x64/knet-studio.exe",
+                  "knet-Studio-win-x64/portable.flag",
+                  "knet-Studio-win-x64/使用说明.txt",
+                  "knet-Studio-win-x64/详细使用说明.md",
+                  "knet-Studio-win-x64/runtime/boot_desktop.py",
+                  "knet-Studio-win-x64/runtime/python/python.exe",
+                  "knet-Studio-win-x64/runtime/app/server/app.py",
+                  "knet-Studio-win-x64/runtime/app/web/app/index.html",
+                  "knet-Studio-win-x64/runtime/app/data/graph.json",
+              ):
+                  assert required in names, f"Missing required zip entry: {required}"
+              leaked = [
+                  n for n in names
+                  if (n.startswith("knet-Studio-win-x64/data/") and n != "knet-Studio-win-x64/data/")
+                  or "__pycache__" in n
+                  or n.endswith(".db")
+                  or n.endswith("/config.json")
+              ]
+              assert not leaked, f"Leaked runtime/cache entries in zip: {leaked[:10]}"
+
+              with tempfile.TemporaryDirectory(prefix="knet-ci-smoke-") as td:
+                  zf.extractall(td)
+                  app_dir = Path(td) / "knet-Studio-win-x64"
+                  py_bin = app_dir / "runtime" / "python" / "python.exe"
+                  boot_py = app_dir / "runtime" / "boot_desktop.py"
+                  data_dir = app_dir / "data"
+                  env = os.environ.copy()
+                  env.pop("PYTHONHOME", None)
+                  env.pop("PYTHONPATH", None)
+                  env["PYTHONNOUSERSITE"] = "1"
+                  env["PYTHONUTF8"] = "1"
+                  env["PYTHONIOENCODING"] = "utf-8"
+                  env["PYTHONUNBUFFERED"] = "1"
+                  env["PYTHONDONTWRITEBYTECODE"] = "1"
+                  env["KNET_DATA_DIR"] = str(data_dir)
+                  proc = subprocess.Popen(
+                      [str(py_bin), "-s", "-u", str(boot_py)],
+                      stdin=subprocess.PIPE,
+                      stdout=subprocess.PIPE,
+                      stderr=subprocess.PIPE,
+                      text=True,
+                      encoding="utf-8",
+                      env=env,
+                  )
+                  watchdog = threading.Timer(30.0, proc.kill)
+                  watchdog.start()
+                  ready = None
+                  try:
+                      for line in proc.stdout:
+                          line = line.strip()
+                          print("BOOT:", line)
+                          if line.startswith("KNET_READY "):
+                              ready = json.loads(line[len("KNET_READY "):])
+                              break
+                      watchdog.cancel()
+                      assert ready and ready.get("url"), "Did not receive KNET_READY"
+                      url = ready["url"]
+                      with urllib.request.urlopen(url + "/api/health", timeout=10) as r:
+                          health = json.loads(r.read().decode("utf-8"))
+                          assert r.status == 200 and health.get("ok"), f"Bad health: {health}"
+                      with urllib.request.urlopen(url + "/api/graph", timeout=10) as r:
+                          graph = json.loads(r.read().decode("utf-8"))
+                          assert r.status == 200 and len(graph.get("nodes", [])) >= 316, (
+                              f"Unexpected graph node count: {len(graph.get('nodes', []))}"
+                          )
+                      with urllib.request.urlopen(url + "/", timeout=10) as r:
+                          html = r.read().decode("utf-8")
+                          assert r.status == 200 and "knet" in html.lower()
+                      print(f"SMOKE OK: {url}, nodes={len(graph['nodes'])}")
+                  finally:
+                      watchdog.cancel()
+                      if proc.stdin:
+                          proc.stdin.close()
+                      rc = proc.wait(timeout=15)
+                      stderr_out = proc.stderr.read() if proc.stderr else ""
+                      assert rc == 0, f"Portable runtime exited with {rc}, stderr={stderr_out}"
+                      print("GRACEFUL SHUTDOWN OK (exit 0)")
+          '@
+          $smokeScript | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload portable archive artifact (opt-in)
+        if: github.event_name == 'workflow_dispatch' && inputs.upload_artifact == true
+        uses: actions/upload-artifact@v7
+        with:
+          name: knet-studio-portable-win-x64
+          retention-days: 3
+          path: |
+            knet-Studio-win-x64.zip
+            knet-Studio-win-x64.zip.sha256
+
+      - name: Attach portable archive & SHA256 to Draft GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
+          draft: true
+          generate_release_notes: true
+          files: |
+            knet-Studio-win-x64.zip
+            knet-Studio-win-x64.zip.sha256
