@@ -1,6 +1,6 @@
 [package]
 name = "knet-studio"
-version = "0.1.0"
+version = "0.2.0"
 description = "knet Studio — Agent-driven Knowledge Tree & Network Desktop App"
 authors = ["finch0799"]
 license = "MIT"
